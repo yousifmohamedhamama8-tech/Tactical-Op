@@ -1,0 +1,868 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.PersonPin
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.R
+import com.example.engine.CameraMode
+import com.example.engine.GraphicsQuality
+import com.example.engine.SimulationSnapshot
+import com.example.engine.TimeOfDay
+import com.example.ui.theme.DesertGold
+import com.example.ui.theme.TacticalBorder
+import com.example.ui.theme.TacticalCyan
+import com.example.ui.theme.TacticalOlive
+import com.example.ui.theme.TacticalSurface
+import com.example.ui.theme.TacticalSurfaceElevated
+import com.example.ui.theme.TacticalTextPrimary
+import com.example.ui.theme.TacticalTextSecondary
+import com.example.world.BaseSectorsMetadata
+import com.example.world.SectorZoneInfo
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+@Composable
+fun TacticalHudOverlay(
+    uiState: BaseHudUiState,
+    onJoystickMove: (Float, Float) -> Unit,
+    onTogglePanel: (HudPanel) -> Unit,
+    onClosePanel: () -> Unit,
+    onSelectSector: (SectorZoneInfo) -> Unit,
+    onSelectQuality: (GraphicsQuality) -> Unit,
+    onSelectTimeOfDay: (TimeOfDay) -> Unit,
+    onToggleCameraMode: () -> Unit,
+    onToggleSprint: () -> Unit,
+    onResetCamera: () -> Unit,
+    onToggleHud: () -> Unit
+) {
+    if (uiState.activePanel != HudPanel.NONE) {
+        BackHandler(onBack = onClosePanel)
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        // Minimal HUD Restore Button when HUD is hidden
+        if (!uiState.hudVisible) {
+            Surface(
+                color = TacticalSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, TacticalBorder),
+                modifier = Modifier.align(Alignment.TopEnd)
+            ) {
+                IconButton(
+                    onClick = onToggleHud,
+                    modifier = Modifier.testTag("restore_hud_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Visibility,
+                        contentDescription = stringResource(R.string.cd_hud_toggle),
+                        tint = DesertGold,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+            return
+        }
+
+        // 1. TOP-LEFT: Base Designation, Active Sector, Compass Heading & Coordinates
+        TopLeftTelemetryCard(
+            snapshot = uiState.snapshot,
+            cameraMode = uiState.cameraMode,
+            modifier = Modifier.align(Alignment.TopStart)
+        )
+
+        // 2. TOP-RIGHT: Tactical Action Controls (Sectors, Graphics, Camera Mode, Reset, Hide HUD)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.align(Alignment.TopEnd)
+        ) {
+            HudActionPill(
+                icon = Icons.Filled.Map,
+                label = stringResource(R.string.btn_sectors),
+                contentDescription = stringResource(R.string.cd_sectors_button),
+                isActive = uiState.activePanel == HudPanel.SECTORS,
+                testTag = "sectors_button",
+                onClick = { onTogglePanel(HudPanel.SECTORS) }
+            )
+            HudActionPill(
+                icon = Icons.Filled.Tune,
+                label = stringResource(R.string.btn_graphics),
+                contentDescription = stringResource(R.string.cd_graphics_button),
+                isActive = uiState.activePanel == HudPanel.GRAPHICS,
+                testTag = "graphics_button",
+                onClick = { onTogglePanel(HudPanel.GRAPHICS) }
+            )
+            HudActionPill(
+                icon = if (uiState.cameraMode == CameraMode.TPS_FOLLOW) Icons.Filled.PersonPin else Icons.Filled.FlightTakeoff,
+                label = if (uiState.cameraMode == CameraMode.TPS_FOLLOW) "TPS" else "AERIAL",
+                contentDescription = stringResource(R.string.cd_camera_toggle),
+                isActive = uiState.cameraMode == CameraMode.AERIAL_RECON,
+                testTag = "camera_mode_button",
+                onClick = onToggleCameraMode
+            )
+            Surface(
+                color = TacticalSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, TacticalBorder)
+            ) {
+                IconButton(
+                    onClick = onResetCamera,
+                    modifier = Modifier.testTag("reset_camera_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.MyLocation,
+                        contentDescription = stringResource(R.string.cd_reset_view),
+                        tint = TacticalTextPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Surface(
+                color = TacticalSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, TacticalBorder)
+            ) {
+                IconButton(
+                    onClick = onToggleHud,
+                    modifier = Modifier.testTag("hide_hud_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.VisibilityOff,
+                        contentDescription = stringResource(R.string.cd_hud_toggle),
+                        tint = TacticalTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+        }
+
+        // 3. BOTTOM-LEFT: Virtual TPS Movement Thumbstick
+        VirtualThumbstick(
+            onMove = onJoystickMove,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(start = 8.dp, bottom = 6.dp)
+        )
+
+        // 4. BOTTOM-CENTER: Subtle Control Hint Strip
+        Surface(
+            color = TacticalSurface.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.6f)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 4.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.hint_controls),
+                style = MaterialTheme.typography.labelSmall,
+                color = TacticalTextSecondary,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+
+        // 5. BOTTOM-RIGHT: Sprint Toggle + Interactive Tactical Base Minimap
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Bottom,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = 4.dp, bottom = 4.dp)
+        ) {
+            Surface(
+                color = if (uiState.isSprinting) DesertGold else TacticalSurface,
+                shape = CircleShape,
+                border = BorderStroke(1.5.dp, if (uiState.isSprinting) DesertGold else TacticalBorder),
+                modifier = Modifier
+                    .size(54.dp)
+                    .clip(CircleShape)
+                    .clickable(onClick = onToggleSprint)
+                    .testTag("sprint_toggle_button")
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.DirectionsRun,
+                        contentDescription = stringResource(R.string.cd_sprint_toggle),
+                        tint = if (uiState.isSprinting) Color(0xFF121714) else TacticalTextPrimary,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = if (uiState.isSprinting) "RUN" else "WALK",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (uiState.isSprinting) Color(0xFF121714) else TacticalTextSecondary
+                    )
+                }
+            }
+
+            TacticalMinimap(
+                snapshot = uiState.snapshot,
+                onClick = { onTogglePanel(HudPanel.SECTORS) },
+                modifier = Modifier.testTag("tactical_minimap")
+            )
+        }
+
+        // 6. SLIDE-IN SIDE DRAWER: Sectors Fast Travel OR Graphics/Lighting Settings
+        AnimatedVisibility(
+            visible = uiState.activePanel != HudPanel.NONE,
+            enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
+            exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(top = 54.dp, bottom = 6.dp)
+        ) {
+            when (uiState.activePanel) {
+                HudPanel.SECTORS -> SectorQuickTravelPanel(
+                    activeSectorId = uiState.snapshot.currentSector.id,
+                    onSelectSector = onSelectSector,
+                    onClose = onClosePanel
+                )
+                HudPanel.GRAPHICS -> GraphicsAndLightingPanel(
+                    uiState = uiState,
+                    onSelectQuality = onSelectQuality,
+                    onSelectTimeOfDay = onSelectTimeOfDay,
+                    onClose = onClosePanel
+                )
+                HudPanel.NONE -> Unit
+            }
+        }
+    }
+}
+
+@Composable
+private fun TopLeftTelemetryCard(
+    snapshot: SimulationSnapshot,
+    cameraMode: CameraMode,
+    modifier: Modifier = Modifier
+) {
+    // Convert cameraYawDeg (180 = North -Z, 0 = South +Z, 90 = East +X, -90 = West -X) to compass degrees 0..359
+    val compassDeg = (((180f - snapshot.cameraYawDeg) % 360f) + 360f) % 360f
+    val cardinal = when (((compassDeg + 22.5f) / 45f).toInt() % 8) {
+        0 -> "N"
+        1 -> "NE"
+        2 -> "E"
+        3 -> "SE"
+        4 -> "S"
+        5 -> "SW"
+        6 -> "W"
+        else -> "NW"
+    }
+
+    Surface(
+        color = TacticalSurface,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, TacticalBorder),
+        modifier = modifier
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(TacticalOlive)
+                )
+                Text(
+                    text = stringResource(R.string.base_designation),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DesertGold
+                )
+                Text(
+                    text = "| ${snapshot.fps} FPS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalCyan
+                )
+            }
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = "${snapshot.currentSector.code}  ${stringResource(snapshot.currentSector.nameResId)}",
+                style = MaterialTheme.typography.titleSmall,
+                color = TacticalTextPrimary
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "HDG ${compassDeg.roundToInt().toString().padStart(3, '0')}° $cardinal",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalTextSecondary
+                )
+                Text(
+                    text = "POS ${snapshot.playerX.roundToInt()}E, ${(-snapshot.playerZ).roundToInt()}N",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalTextSecondary
+                )
+                Text(
+                    text = if (cameraMode == CameraMode.TPS_FOLLOW) stringResource(R.string.tps_mode_label) else stringResource(R.string.orbit_mode_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DesertGold
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HudActionPill(
+    icon: ImageVector,
+    label: String,
+    contentDescription: String,
+    isActive: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        color = if (isActive) DesertGold else TacticalSurface,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, if (isActive) DesertGold else TacticalBorder),
+        modifier = Modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(horizontal = 12.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = if (isActive) Color(0xFF121714) else DesertGold,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = label.uppercase(),
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = if (isActive) Color(0xFF121714) else TacticalTextPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun VirtualThumbstick(
+    onMove: (Float, Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val outerRadiusDp = 56.dp
+    var knobOffset by remember { mutableStateOf(Offset.Zero) }
+
+    Box(
+        modifier = modifier
+            .size(outerRadiusDp * 2)
+            .testTag("tps_virtual_joystick")
+            .pointerInput(Unit) {
+                val maxR = (size.width * 0.5f) * 0.72f
+                detectDragGestures(
+                    onDragEnd = {
+                        knobOffset = Offset.Zero
+                        onMove(0f, 0f)
+                    },
+                    onDragCancel = {
+                        knobOffset = Offset.Zero
+                        onMove(0f, 0f)
+                    },
+                    onDrag = { change, dragAmount ->
+                        change.consume()
+                        val rawX = knobOffset.x + dragAmount.x
+                        val rawY = knobOffset.y + dragAmount.y
+                        val dist = hypot(rawX, rawY)
+                        val clamped = if (dist > maxR) {
+                            Offset(rawX / dist * maxR, rawY / dist * maxR)
+                        } else {
+                            Offset(rawX, rawY)
+                        }
+                        knobOffset = clamped
+                        // Screen up (-Y) maps to forward (+1f)
+                        onMove((clamped.x / maxR).coerceIn(-1f, 1f), (-clamped.y / maxR).coerceIn(-1f, 1f))
+                    }
+                )
+            }
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+            val outerR = size.minDimension * 0.46f
+            val knobR = size.minDimension * 0.21f
+
+            // Outer tactical ring
+            drawCircle(
+                color = Color(0x88141C19),
+                radius = outerR,
+                center = center
+            )
+            drawCircle(
+                color = TacticalBorder,
+                radius = outerR,
+                center = center,
+                style = Stroke(width = 2.dp.toPx())
+            )
+            // Subtle directional ticks
+            for (deg in listOf(0, 90, 180, 270)) {
+                val r = deg * (PI / 180.0)
+                val p1 = Offset(center.x + cos(r).toFloat() * (outerR - 7.dp.toPx()), center.y + sin(r).toFloat() * (outerR - 7.dp.toPx()))
+                val p2 = Offset(center.x + cos(r).toFloat() * (outerR - 2.dp.toPx()), center.y + sin(r).toFloat() * (outerR - 2.dp.toPx()))
+                drawLine(color = DesertGold.copy(alpha = 0.65f), start = p1, end = p2, strokeWidth = 2.dp.toPx())
+            }
+
+            // Inner thumb knob
+            val knobCenter = center + knobOffset
+            drawCircle(
+                color = DesertGold.copy(alpha = 0.28f),
+                radius = knobR + 4.dp.toPx(),
+                center = knobCenter
+            )
+            drawCircle(
+                color = DesertGold,
+                radius = knobR,
+                center = knobCenter
+            )
+            drawCircle(
+                color = Color(0xFF18201E),
+                radius = knobR * 0.42f,
+                center = knobCenter
+            )
+        }
+    }
+}
+
+@Composable
+private fun TacticalMinimap(
+    snapshot: SimulationSnapshot,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        color = TacticalSurface,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.2.dp, TacticalBorder),
+        modifier = modifier
+            .size(width = 162.dp, height = 132.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val pad = 6.dp.toPx()
+                val mapW = size.width - pad * 2
+                val mapH = size.height - pad * 2
+                val worldW = BaseSectorsMetadata.BASE_HALF_W * 2f // 280
+                val worldH = BaseSectorsMetadata.BASE_HALF_D * 2f // 240
+
+                fun wxToMx(wx: Float) = pad + ((wx + BaseSectorsMetadata.BASE_HALF_W) / worldW) * mapW
+                fun wzToMz(wz: Float) = pad + ((wz + BaseSectorsMetadata.BASE_HALF_D) / worldH) * mapH
+
+                // Perimeter wall outline
+                drawRect(
+                    color = Color(0xFF1E2823),
+                    topLeft = Offset(pad, pad),
+                    size = Size(mapW, mapH)
+                )
+                drawRect(
+                    color = TacticalBorder,
+                    topLeft = Offset(pad, pad),
+                    size = Size(mapW, mapH),
+                    style = Stroke(width = 1.5.dp.toPx())
+                )
+
+                // Sector zone colored blocks
+                for (i in 0 until BaseSectorsMetadata.SECTORS.size - 1) {
+                    val s = BaseSectorsMetadata.SECTORS[i]
+                    val l = wxToMx(s.minX)
+                    val t = wzToMz(s.minZ)
+                    val r = wxToMx(s.maxX)
+                    val b = wzToMz(s.maxZ)
+                    val isCurrent = (s.id == snapshot.currentSector.id)
+                    drawRect(
+                        color = Color(s.colorArgb).copy(alpha = if (isCurrent) 0.55f else 0.24f),
+                        topLeft = Offset(l, t),
+                        size = Size((r - l).coerceAtLeast(2f), (b - t).coerceAtLeast(2f))
+                    )
+                }
+
+                // Main road arteries
+                val roadCol = Color(0xFF6B7772)
+                drawLine(roadCol, Offset(wxToMx(0f), wzToMz(120f)), Offset(wxToMx(0f), wzToMz(-38f)), strokeWidth = 2.5f)
+                drawLine(roadCol, Offset(wxToMx(-130f), wzToMz(48f)), Offset(wxToMx(130f), wzToMz(48f)), strokeWidth = 2.2f)
+                drawLine(roadCol, Offset(wxToMx(-130f), wzToMz(-44f)), Offset(wxToMx(130f), wzToMz(-44f)), strokeWidth = 2.2f)
+                drawLine(roadCol, Offset(wxToMx(-44f), wzToMz(-44f)), Offset(wxToMx(-44f), wzToMz(48f)), strokeWidth = 1.8f)
+                drawLine(roadCol, Offset(wxToMx(44f), wzToMz(-44f)), Offset(wxToMx(44f), wzToMz(48f)), strokeWidth = 1.8f)
+
+                // Player marker & camera FOV cone
+                val px = wxToMx(snapshot.playerX.coerceIn(-140f, 140f))
+                val pz = wzToMz(snapshot.playerZ.coerceIn(-120f, 120f))
+                val camRad = snapshot.cameraYawDeg * (PI / 180.0)
+                val fx = sin(camRad).toFloat()
+                val fz = cos(camRad).toFloat()
+                val rx = -fz
+                val rz = fx
+
+                val coneLen = 16.dp.toPx()
+                val coneHalfW = 9.dp.toPx()
+                val conePath = Path().apply {
+                    moveTo(px, pz)
+                    lineTo(px + fx * coneLen + rx * coneHalfW, pz + fz * coneLen + rz * coneHalfW)
+                    lineTo(px + fx * coneLen - rx * coneHalfW, pz + fz * coneLen - rz * coneHalfW)
+                    close()
+                }
+                drawPath(conePath, color = DesertGold.copy(alpha = 0.34f))
+                drawCircle(color = DesertGold, radius = 3.6.dp.toPx(), center = Offset(px, pz))
+                drawCircle(color = Color.White, radius = 1.5.dp.toPx(), center = Offset(px, pz))
+            }
+
+            Text(
+                text = "N",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Bold,
+                color = DesertGold,
+                modifier = Modifier.align(Alignment.TopCenter)
+            )
+            Text(
+                text = "MAP",
+                style = MaterialTheme.typography.labelSmall,
+                color = TacticalTextSecondary,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SectorQuickTravelPanel(
+    activeSectorId: String,
+    onSelectSector: (SectorZoneInfo) -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(
+        color = TacticalSurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, TacticalBorder),
+        modifier = Modifier
+            .width(276.dp)
+            .fillMaxHeight()
+            .testTag("sectors_drawer_panel")
+    ) {
+        Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(Icons.Filled.Explore, contentDescription = null, tint = DesertGold, modifier = Modifier.size(18.dp))
+                    Text(
+                        text = stringResource(R.string.panel_sectors_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = DesertGold
+                    )
+                }
+                IconButton(
+                    onClick = onClose,
+                    modifier = Modifier.testTag("close_sectors_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.cd_close_panel),
+                        tint = TacticalTextSecondary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            HorizontalDivider(color = TacticalBorder)
+            Spacer(modifier = Modifier.height(6.dp))
+            LazyColumn(
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                contentPadding = PaddingValues(bottom = 8.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                items(BaseSectorsMetadata.SECTORS) { sector ->
+                    val selected = (sector.id == activeSectorId)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) DesertGold.copy(alpha = 0.20f) else Color(0x66121A17))
+                            .border(
+                                width = 1.dp,
+                                color = if (selected) DesertGold else TacticalBorder.copy(alpha = 0.6f),
+                                shape = RoundedCornerShape(8.dp)
+                            )
+                            .clickable { onSelectSector(sector) }
+                            .padding(horizontal = 10.dp)
+                            .testTag("sector_item_${sector.id}")
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(10.dp)
+                                .clip(CircleShape)
+                                .background(Color(sector.colorArgb))
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(sector.nameResId),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (selected) DesertGold else TacticalTextPrimary,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "${sector.code}  •  JUMP TPS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TacticalTextSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GraphicsAndLightingPanel(
+    uiState: BaseHudUiState,
+    onSelectQuality: (GraphicsQuality) -> Unit,
+    onSelectTimeOfDay: (TimeOfDay) -> Unit,
+    onClose: () -> Unit
+) {
+    Surface(
+        color = TacticalSurfaceElevated,
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, TacticalBorder),
+        modifier = Modifier
+            .width(288.dp)
+            .fillMaxHeight()
+            .testTag("graphics_drawer_panel")
+    ) {
+        LazyColumn(
+            contentPadding = PaddingValues(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize()
+        ) {
+            item {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = stringResource(R.string.panel_graphics_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = DesertGold
+                    )
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.testTag("close_graphics_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.cd_close_panel),
+                            tint = TacticalTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                HorizontalDivider(color = TacticalBorder)
+            }
+
+            item {
+                Text(
+                    text = stringResource(R.string.label_quality_preset),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TacticalTextSecondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    GraphicsQuality.entries.forEach { preset ->
+                        val active = uiState.graphicsQuality == preset
+                        Surface(
+                            color = if (active) DesertGold else Color(0x66121A17),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (active) DesertGold else TacticalBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSelectQuality(preset) }
+                                .testTag("quality_${preset.name.lowercase()}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = preset.label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) Color(0xFF121714) else TacticalTextPrimary
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                Text(
+                    text = stringResource(R.string.label_time_of_day),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TacticalTextSecondary
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TimeOfDay.entries.chunked(2).forEach { pair ->
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            pair.forEach { tod ->
+                                val active = uiState.timeOfDay == tod
+                                Surface(
+                                    color = if (active) TacticalOlive else Color(0x66121A17),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, if (active) TacticalOlive else TacticalBorder),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onSelectTimeOfDay(tod) }
+                                        .testTag("tod_${tod.name.lowercase()}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Text(
+                                            text = tod.label,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = if (active) Color(0xFF121714) else TacticalTextPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item {
+                HorizontalDivider(color = TacticalBorder)
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = stringResource(R.string.label_render_stats),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = DesertGold
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                val snap = uiState.snapshot
+                val q = uiState.graphicsQuality
+                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    StatLine("Frame Rate", "${snap.fps} FPS")
+                    StatLine("Draw Calls", "${snap.drawCalls}")
+                    StatLine("Visible Triangles", "${snap.visibleTriangles}")
+                    StatLine("Frustum Culled Sectors", "${snap.culledChunks}")
+                    StatLine("Shadow Map", if (q.shadowsEnabled) "${q.shadowMapSize}px ${if (q.pcfShadows) "PCF" else "Hard"}" else "Off")
+                    StatLine("LOD Detail Range", "${q.detailLodDistance.toInt()}m / ${q.maxDrawDistance.toInt()}m")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatLine(label: String, value: String) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(text = label, style = MaterialTheme.typography.labelSmall, color = TacticalTextSecondary)
+        Text(text = value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalTextPrimary)
+    }
+}

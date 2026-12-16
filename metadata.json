@@ -1,0 +1,6 @@
+{
+  "name": "Base Command 3D",
+  "description": "Realistic 3D third-person military base simulation environment for Android in landscape mode.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

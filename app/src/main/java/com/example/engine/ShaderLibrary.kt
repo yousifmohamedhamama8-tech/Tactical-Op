@@ -1,0 +1,457 @@
+package com.example.engine
+
+import android.opengl.GLES30
+import android.util.Log
+
+/**
+ * Compiles and manages OpenGL ES 3.00 shaders for:
+ * 1. Physically Based Rendering (Cook-Torrance GGX + Screen-Space Micro-Bump + PCF Shadow Mapping + Baked Vertex AO + Atmospheric Fog + ACES Filmic Tonemapping)
+ * 2. Directional Sun Shadow Depth Pass
+ * 3. Atmospheric Rayleigh/Mie Sky Dome Pass
+ */
+class ShaderLibrary {
+
+    var pbrProgram = 0; private set
+    var shadowProgram = 0; private set
+    var skyProgram = 0; private set
+
+    // PBR Uniforms
+    var uPbrMvp = -1
+    var uPbrModel = -1
+    var uPbrLightVP = -1
+    var uPbrCameraPos = -1
+    var uPbrSunDir = -1
+    var uPbrSunColor = -1
+    var uPbrSunIntensity = -1
+    var uPbrSkyZenith = -1
+    var uPbrSkyHorizon = -1
+    var uPbrGroundAmbient = -1
+    var uPbrFogColor = -1
+    var uPbrFogDensity = -1
+    var uPbrNightFactor = -1
+    var uPbrRoughness = -1
+    var uPbrMetallic = -1
+    var uPbrBumpStrength = -1
+    var uPbrEmissiveFactor = -1
+    var uPbrNightWindowGlow = -1
+    var uPbrShadowsEnabled = -1
+    var uPbrPcfEnabled = -1
+    var uPbrShadowTexelSize = -1
+    var uPbrAlbedoTex = -1
+    var uPbrShadowMap = -1
+
+    // Shadow Uniforms
+    var uShadowLightMvp = -1
+
+    // Sky Uniforms
+    var uSkyInvViewProj = -1
+    var uSkySunDir = -1
+    var uSkySunColor = -1
+    var uSkyZenith = -1
+    var uSkyHorizon = -1
+    var uSkyTime = -1
+
+    fun init() {
+        release()
+        pbrProgram = linkProgram(PBR_VERTEX_SHADER, PBR_FRAGMENT_SHADER)
+        shadowProgram = linkProgram(SHADOW_VERTEX_SHADER, SHADOW_FRAGMENT_SHADER)
+        skyProgram = linkProgram(SKY_VERTEX_SHADER, SKY_FRAGMENT_SHADER)
+
+        uPbrMvp = GLES30.glGetUniformLocation(pbrProgram, "uMVP")
+        uPbrModel = GLES30.glGetUniformLocation(pbrProgram, "uModel")
+        uPbrLightVP = GLES30.glGetUniformLocation(pbrProgram, "uLightVP")
+        uPbrCameraPos = GLES30.glGetUniformLocation(pbrProgram, "uCameraPos")
+        uPbrSunDir = GLES30.glGetUniformLocation(pbrProgram, "uSunDir")
+        uPbrSunColor = GLES30.glGetUniformLocation(pbrProgram, "uSunColor")
+        uPbrSunIntensity = GLES30.glGetUniformLocation(pbrProgram, "uSunIntensity")
+        uPbrSkyZenith = GLES30.glGetUniformLocation(pbrProgram, "uSkyZenith")
+        uPbrSkyHorizon = GLES30.glGetUniformLocation(pbrProgram, "uSkyHorizon")
+        uPbrGroundAmbient = GLES30.glGetUniformLocation(pbrProgram, "uGroundAmbient")
+        uPbrFogColor = GLES30.glGetUniformLocation(pbrProgram, "uFogColor")
+        uPbrFogDensity = GLES30.glGetUniformLocation(pbrProgram, "uFogDensity")
+        uPbrNightFactor = GLES30.glGetUniformLocation(pbrProgram, "uNightFactor")
+        uPbrRoughness = GLES30.glGetUniformLocation(pbrProgram, "uRoughness")
+        uPbrMetallic = GLES30.glGetUniformLocation(pbrProgram, "uMetallic")
+        uPbrBumpStrength = GLES30.glGetUniformLocation(pbrProgram, "uBumpStrength")
+        uPbrEmissiveFactor = GLES30.glGetUniformLocation(pbrProgram, "uEmissiveFactor")
+        uPbrNightWindowGlow = GLES30.glGetUniformLocation(pbrProgram, "uNightWindowGlow")
+        uPbrShadowsEnabled = GLES30.glGetUniformLocation(pbrProgram, "uShadowsEnabled")
+        uPbrPcfEnabled = GLES30.glGetUniformLocation(pbrProgram, "uPcfEnabled")
+        uPbrShadowTexelSize = GLES30.glGetUniformLocation(pbrProgram, "uShadowTexelSize")
+        uPbrAlbedoTex = GLES30.glGetUniformLocation(pbrProgram, "uAlbedoTex")
+        uPbrShadowMap = GLES30.glGetUniformLocation(pbrProgram, "uShadowMap")
+
+        uShadowLightMvp = GLES30.glGetUniformLocation(shadowProgram, "uLightMVP")
+
+        uSkyInvViewProj = GLES30.glGetUniformLocation(skyProgram, "uInvViewProj")
+        uSkySunDir = GLES30.glGetUniformLocation(skyProgram, "uSunDir")
+        uSkySunColor = GLES30.glGetUniformLocation(skyProgram, "uSunColor")
+        uSkyZenith = GLES30.glGetUniformLocation(skyProgram, "uSkyZenith")
+        uSkyHorizon = GLES30.glGetUniformLocation(skyProgram, "uSkyHorizon")
+        uSkyTime = GLES30.glGetUniformLocation(skyProgram, "uTime")
+    }
+
+    fun release() {
+        if (pbrProgram != 0) GLES30.glDeleteProgram(pbrProgram)
+        if (shadowProgram != 0) GLES30.glDeleteProgram(shadowProgram)
+        if (skyProgram != 0) GLES30.glDeleteProgram(skyProgram)
+        pbrProgram = 0
+        shadowProgram = 0
+        skyProgram = 0
+    }
+
+    private fun linkProgram(vsSrc: String, fsSrc: String): Int {
+        val vs = compileShader(GLES30.GL_VERTEX_SHADER, vsSrc)
+        val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fsSrc)
+        val prog = GLES30.glCreateProgram()
+        GLES30.glAttachShader(prog, vs)
+        GLES30.glAttachShader(prog, fs)
+        GLES30.glLinkProgram(prog)
+        val status = IntArray(1)
+        GLES30.glGetProgramiv(prog, GLES30.GL_LINK_STATUS, status, 0)
+        if (status[0] == 0) {
+            val log = GLES30.glGetProgramInfoLog(prog)
+            Log.e(TAG, "Program link failed: $log")
+            GLES30.glDeleteProgram(prog)
+            throw RuntimeException("OpenGL Program link failed: $log")
+        }
+        GLES30.glDeleteShader(vs)
+        GLES30.glDeleteShader(fs)
+        return prog
+    }
+
+    private fun compileShader(type: Int, src: String): Int {
+        val shader = GLES30.glCreateShader(type)
+        GLES30.glShaderSource(shader, src)
+        GLES30.glCompileShader(shader)
+        val status = IntArray(1)
+        GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
+        if (status[0] == 0) {
+            val log = GLES30.glGetShaderInfoLog(shader)
+            Log.e(TAG, "Shader compile failed ($type): $log")
+            GLES30.glDeleteShader(shader)
+            throw RuntimeException("OpenGL Shader compile failed: $log")
+        }
+        return shader
+    }
+
+    companion object {
+        private const val TAG = "ShaderLibrary"
+
+        private val SHADOW_VERTEX_SHADER = """
+            #version 300 es
+            precision highp float;
+            layout(location = 0) in vec3 aPos;
+            uniform mat4 uLightMVP;
+            void main() {
+                gl_Position = uLightMVP * vec4(aPos, 1.0);
+            }
+        """.trimIndent()
+
+        private val SHADOW_FRAGMENT_SHADER = """
+            #version 300 es
+            precision mediump float;
+            void main() {
+                // Depth buffer written automatically
+            }
+        """.trimIndent()
+
+        private val SKY_VERTEX_SHADER = """
+            #version 300 es
+            precision highp float;
+            layout(location = 0) in vec2 aPos;
+            out vec2 vNdc;
+            void main() {
+                vNdc = aPos;
+                gl_Position = vec4(aPos, 0.9999, 1.0);
+            }
+        """.trimIndent()
+
+        private val SKY_FRAGMENT_SHADER = """
+            #version 300 es
+            precision highp float;
+            in vec2 vNdc;
+            out vec4 fragColor;
+
+            uniform mat4 uInvViewProj;
+            uniform vec3 uSunDir;
+            uniform vec3 uSunColor;
+            uniform vec3 uSkyZenith;
+            uniform vec3 uSkyHorizon;
+            uniform float uTime;
+
+            float hash(vec2 p) {
+                return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+            }
+
+            float noise(vec2 p) {
+                vec2 i = floor(p);
+                vec2 f = fract(p);
+                vec2 u = f * f * (3.0 - 2.0 * f);
+                return mix(
+                    mix(hash(i + vec2(0.0, 0.0)), hash(i + vec2(1.0, 0.0)), u.x),
+                    mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+                    u.y
+                );
+            }
+
+            float fbm(vec2 p) {
+                float v = 0.0;
+                float a = 0.5;
+                for (int i = 0; i < 4; i++) {
+                    v += a * noise(p);
+                    p *= 2.05;
+                    a *= 0.5;
+                }
+                return v;
+            }
+
+            void main() {
+                vec4 farClip = uInvViewProj * vec4(vNdc, 1.0, 1.0);
+                vec4 nearClip = uInvViewProj * vec4(vNdc, -1.0, 1.0);
+                vec3 dir = normalize((farClip.xyz / farClip.w) - (nearClip.xyz / nearClip.w));
+
+                float elev = clamp(dir.y, 0.0, 1.0);
+                float horizonCurve = pow(1.0 - elev, 2.4);
+                vec3 sky = mix(uSkyZenith, uSkyHorizon, horizonCurve);
+
+                // Mie scattering solar glow + crisp solar disc
+                float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+                float mieHalo = pow(sunDot, 10.0) * 0.32 + pow(sunDot, 96.0) * 0.55;
+                float sunDisc = smoothstep(0.9985, 0.9996, sunDot) * 2.2;
+                sky += uSunColor * (mieHalo + sunDisc);
+
+                // Subtle high-altitude procedural clouds
+                if (dir.y > 0.03) {
+                    vec2 cloudUv = dir.xz / (dir.y + 0.14) * 1.15 + vec2(uTime * 0.004, uTime * 0.0015);
+                    float c = fbm(cloudUv);
+                    float cloudMask = smoothstep(0.50, 0.80, c) * smoothstep(0.03, 0.24, dir.y) * 0.35;
+                    vec3 cloudCol = mix(uSkyHorizon * 1.05, uSunColor * 1.15, pow(sunDot, 3.0) * 0.5 + 0.3);
+                    sky = mix(sky, cloudCol, cloudMask);
+                }
+
+                // Ground below horizon fallback
+                if (dir.y < 0.0) {
+                    sky = mix(uSkyHorizon, uSkyHorizon * 0.55, clamp(-dir.y * 4.0, 0.0, 1.0));
+                }
+
+                // ACES Filmic tonemap + gamma
+                vec3 mapped = (sky * (2.51 * sky + 0.03)) / (sky * (2.43 * sky + 0.59) + 0.14);
+                mapped = pow(clamp(mapped, 0.0, 1.0), vec3(1.0 / 2.2));
+                fragColor = vec4(mapped, 1.0);
+            }
+        """.trimIndent()
+
+        private val PBR_VERTEX_SHADER = """
+            #version 300 es
+            precision highp float;
+
+            layout(location = 0) in vec3 aPos;
+            layout(location = 1) in vec3 aNormal;
+            layout(location = 2) in vec2 aUV;
+            layout(location = 3) in vec4 aColorAO;
+
+            uniform mat4 uMVP;
+            uniform mat4 uModel;
+            uniform mat4 uLightVP;
+
+            out vec3 vWorldPos;
+            out vec3 vWorldNormal;
+            out vec2 vUV;
+            out vec4 vColorAO;
+            out vec4 vLightSpacePos;
+
+            void main() {
+                vec4 worldPos = uModel * vec4(aPos, 1.0);
+                vWorldPos = worldPos.xyz;
+                vWorldNormal = normalize(mat3(uModel) * aNormal);
+                vUV = aUV;
+                vColorAO = aColorAO;
+                // Slight normal offset prevents shadow acne on sloped surfaces
+                vec4 offsetWorld = vec4(worldPos.xyz + vWorldNormal * 0.14, 1.0);
+                vLightSpacePos = uLightVP * offsetWorld;
+                gl_Position = uMVP * vec4(aPos, 1.0);
+            }
+        """.trimIndent()
+
+        private val PBR_FRAGMENT_SHADER = """
+            #version 300 es
+            precision highp float;
+
+            in vec3 vWorldPos;
+            in vec3 vWorldNormal;
+            in vec2 vUV;
+            in vec4 vColorAO;
+            in vec4 vLightSpacePos;
+
+            out vec4 fragColor;
+
+            uniform sampler2D uAlbedoTex;
+            uniform sampler2D uShadowMap;
+
+            uniform vec3 uCameraPos;
+            uniform vec3 uSunDir;
+            uniform vec3 uSunColor;
+            uniform float uSunIntensity;
+            uniform vec3 uSkyZenith;
+            uniform vec3 uSkyHorizon;
+            uniform vec3 uGroundAmbient;
+            uniform vec3 uFogColor;
+            uniform float uFogDensity;
+            uniform float uNightFactor;
+
+            uniform float uRoughness;
+            uniform float uMetallic;
+            uniform float uBumpStrength;
+            uniform float uEmissiveFactor;
+            uniform float uNightWindowGlow;
+            uniform int uShadowsEnabled;
+            uniform int uPcfEnabled;
+            uniform float uShadowTexelSize;
+
+            const float PI = 3.14159265359;
+
+            float DistributionGGX(vec3 N, vec3 H, float roughness) {
+                float a = roughness * roughness;
+                float a2 = a * a;
+                float NdotH = max(dot(N, H), 0.0);
+                float NdotH2 = NdotH * NdotH;
+                float denom = (NdotH2 * (a2 - 1.0) + 1.0);
+                return a2 / max(PI * denom * denom, 0.0001);
+            }
+
+            float GeometrySchlickGGX(float NdotV, float roughness) {
+                float r = roughness + 1.0;
+                float k = (r * r) / 8.0;
+                return NdotV / max(NdotV * (1.0 - k) + k, 0.0001);
+            }
+
+            float GeometrySmith(vec3 N, vec3 V, vec3 L, float roughness) {
+                float NdotV = max(dot(N, V), 0.0);
+                float NdotL = max(dot(N, L), 0.0);
+                return GeometrySchlickGGX(NdotV, roughness) * GeometrySchlickGGX(NdotL, roughness);
+            }
+
+            vec3 FresnelSchlick(float cosTheta, vec3 F0) {
+                return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+            }
+
+            float computeShadow(vec4 lightSpacePos, float NdotL) {
+                if (uShadowsEnabled == 0) return 1.0;
+                vec3 proj = lightSpacePos.xyz / lightSpacePos.w;
+                proj = proj * 0.5 + 0.5;
+                if (proj.z > 0.999 || proj.x < 0.01 || proj.x > 0.99 || proj.y < 0.01 || proj.y > 0.99) {
+                    return 1.0;
+                }
+                float bias = max(0.0018 * (1.0 - NdotL), 0.0005);
+                float shadow = 0.0;
+                if (uPcfEnabled == 1) {
+                    for (int x = -1; x <= 1; x++) {
+                        for (int y = -1; y <= 1; y++) {
+                            float depth = texture(uShadowMap, proj.xy + vec2(float(x), float(y)) * uShadowTexelSize).r;
+                            shadow += (proj.z - bias > depth) ? 0.0 : 1.0;
+                        }
+                    }
+                    shadow /= 9.0;
+                } else {
+                    float depth = texture(uShadowMap, proj.xy).r;
+                    shadow = (proj.z - bias > depth) ? 0.0 : 1.0;
+                }
+                // Soft fade near shadow box border to eliminate hard cutoff
+                vec2 edgeDist = min(proj.xy, 1.0 - proj.xy);
+                float fade = smoothstep(0.01, 0.12, min(edgeDist.x, edgeDist.y));
+                return mix(1.0, shadow, fade);
+            }
+
+            void main() {
+                vec3 texSample = texture(uAlbedoTex, vUV).rgb;
+                vec3 albedoSrgb = texSample * vColorAO.rgb;
+                vec3 albedo = pow(max(albedoSrgb, vec3(0.001)), vec3(2.2));
+                float ao = clamp(vColorAO.a, 0.22, 1.0);
+
+                vec3 N = normalize(vWorldNormal);
+                vec3 V = normalize(uCameraPos - vWorldPos);
+                vec3 L = normalize(uSunDir);
+
+                // Screen-space procedural micro-bump from texture luminance gradient
+                if (uBumpStrength > 0.01) {
+                    float h = dot(texSample, vec3(0.299, 0.587, 0.114));
+                    vec3 dpdx = dFdx(vWorldPos);
+                    vec3 dpdy = dFdy(vWorldPos);
+                    float dhdx = dFdx(h);
+                    float dhdy = dFdy(h);
+                    vec3 r1 = cross(dpdy, N);
+                    vec3 r2 = cross(N, dpdx);
+                    float det = dot(dpdx, r1);
+                    if (abs(det) > 1e-6) {
+                        vec3 surfGrad = sign(det) * (dhdx * r1 + dhdy * r2);
+                        float distFade = clamp(1.0 - length(uCameraPos - vWorldPos) / 140.0, 0.0, 1.0);
+                        N = normalize(N - surfGrad * (uBumpStrength * 0.45 * distFade));
+                    }
+                }
+
+                vec3 H = normalize(V + L);
+                float NdotL = max(dot(N, L), 0.0);
+                float NdotV = max(dot(N, V), 0.001);
+
+                float rough = clamp(uRoughness, 0.06, 0.98);
+                float metal = clamp(uMetallic, 0.0, 1.0);
+                vec3 F0 = mix(vec3(0.04), albedo, metal);
+
+                // Cook-Torrance Direct Sun BRDF
+                float NDF = DistributionGGX(N, H, rough);
+                float G = GeometrySmith(N, V, L, rough);
+                vec3 F = FresnelSchlick(max(dot(H, V), 0.0), F0);
+
+                vec3 kS = F;
+                vec3 kD = (vec3(1.0) - kS) * (1.0 - metal);
+                vec3 numerator = NDF * G * F;
+                float denom = max(4.0 * NdotV * NdotL, 0.001);
+                vec3 specular = numerator / denom;
+
+                float visibility = computeShadow(vLightSpacePos, NdotL);
+                vec3 directLight = (kD * albedo / PI + specular) * (uSunColor * uSunIntensity) * NdotL * visibility;
+
+                // Hemisphere Sky/Ground Ambient + Environment Fresnel Reflection
+                float hemi = N.y * 0.5 + 0.5;
+                vec3 skyAmb = mix(uSkyHorizon, uSkyZenith, 0.45);
+                vec3 ambientIrradiance = mix(uGroundAmbient, skyAmb, hemi) * 0.62;
+                vec3 ambientDiffuse = kD * albedo * ambientIrradiance * ao;
+
+                // Approximate environment specular reflection for glass & metallic vehicles
+                vec3 R = reflect(-V, N);
+                float rElev = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
+                vec3 envColor = mix(uGroundAmbient * 0.7, mix(uSkyHorizon, uSkyZenith, clamp(R.y, 0.0, 1.0)), rElev);
+                vec3 envFresnel = FresnelSchlick(NdotV, F0);
+                vec3 ambientSpec = envColor * envFresnel * (1.0 - rough * 0.85) * (0.45 + 0.55 * ao);
+
+                // Emissive lights & interior lit windows at golden hour / dusk
+                vec3 emissive = vec3(0.0);
+                if (uEmissiveFactor > 0.01) {
+                    float boost = mix(0.55, 2.4, uNightFactor);
+                    emissive += albedo * uEmissiveFactor * boost;
+                }
+                if (uNightWindowGlow > 0.01 && uNightFactor > 0.05) {
+                    // Subtle warm interior light behind architectural glass panes
+                    float paneMask = smoothstep(0.35, 0.55, texSample.b);
+                    vec3 warmOffice = vec3(1.0, 0.76, 0.42);
+                    emissive += warmOffice * (uNightWindowGlow * uNightFactor * 0.75 * paneMask);
+                }
+
+                vec3 color = directLight + ambientDiffuse + ambientSpec + emissive;
+
+                // Atmospheric distance perspective fog
+                float dist = length(uCameraPos - vWorldPos);
+                float fogFactor = 1.0 - exp(-pow(dist * uFogDensity, 1.45));
+                fogFactor = clamp(fogFactor, 0.0, 0.92);
+                color = mix(color, uFogColor, fogFactor);
+
+                // ACES Filmic Tone Mapping + Gamma 2.2
+                color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
+                color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
+
+                fragColor = vec4(color, 1.0);
+            }
+        """.trimIndent()
+    }
+}

@@ -1,0 +1,97 @@
+package com.example.ui
+
+import android.opengl.GLSurfaceView
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.engine.GraphicsQuality
+import com.example.engine.MilitaryBaseRenderer
+import com.example.engine.SimulationSnapshot
+import com.example.engine.TimeOfDay
+import com.example.engine.TpsController
+
+@Composable
+fun MilitaryBaseViewport(
+    controller: TpsController,
+    graphicsQuality: GraphicsQuality,
+    timeOfDay: TimeOfDay,
+    onTelemetryUpdate: (SimulationSnapshot) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+
+    val renderer = remember(controller) {
+        MilitaryBaseRenderer(
+            controller = controller,
+            onTelemetryUpdate = onTelemetryUpdate
+        )
+    }
+
+    LaunchedEffect(graphicsQuality) {
+        renderer.graphicsQuality = graphicsQuality
+    }
+    LaunchedEffect(timeOfDay) {
+        renderer.timeOfDay = timeOfDay
+    }
+
+    val glSurfaceView = remember(context, renderer) {
+        GLSurfaceView(context).apply {
+            setEGLContextClientVersion(3)
+            setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+            preserveEGLContextOnPause = true
+            setRenderer(renderer)
+            renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+        }
+    }
+
+    DisposableEffect(lifecycleOwner, glSurfaceView) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_RESUME -> glSurfaceView.onResume()
+                Lifecycle.Event.ON_PAUSE -> glSurfaceView.onPause()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            glSurfaceView.onPause()
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("viewport_3d_surface")
+    ) {
+        AndroidView(
+            factory = { glSurfaceView },
+            modifier = Modifier.fillMaxSize()
+        )
+        // Full-screen transparent orbit drag receiver beneath HUD controls
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("camera_orbit_pad")
+                .pointerInput(controller) {
+                    detectDragGestures { change, dragAmount ->
+                        change.consume()
+                        controller.addCameraDrag(dragAmount.x, dragAmount.y)
+                    }
+                }
+        )
+    }
+}

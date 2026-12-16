@@ -1,0 +1,407 @@
+package com.example.world
+
+import com.example.engine.AABB
+import com.example.engine.LodTier
+import com.example.engine.MaterialType
+import com.example.engine.MeshBuilder
+import com.example.engine.SectorRenderChunk
+import com.example.engine.Vec3
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * Builds the terrain, distant horizon ridges, internal road network,
+ * Main Entrance & Security Checkpoint (Area A), Perimeter Security & Watchtowers (Area B),
+ * Main Administration Complex / HQ (Area C), and Central Parade Ground (Area E).
+ */
+object BaseCoreZonesBuilder {
+
+    fun buildTerrainAndRoadsChunk(): SectorRenderChunk {
+        val mb = MeshBuilder("terrain_and_roads")
+
+        // 1. Vast arid/steppe base terrain (900m x 900m)
+        mb.addGroundQuad(0f, 0.0f, 0f, 920f, 920f, MaterialType.TERRAIN_GROUND, Palette.EARTH_BASE[0], Palette.EARTH_BASE[1], Palette.EARTH_BASE[2], 0f, 18f)
+        // Compacted gravel interior compound base ground
+        mb.addGroundQuad(0f, 0.015f, 0f, 276f, 236f, MaterialType.TERRAIN_GROUND, Palette.GRAVEL_PAD[0], Palette.GRAVEL_PAD[1], Palette.GRAVEL_PAD[2], 0f, 12f)
+
+        // Distant Low-Poly Horizon Mountain Ridges (adds convincing atmospheric depth outside perimeter)
+        val ridgeCount = 24
+        for (i in 0 until ridgeCount) {
+            val a0 = (i.toFloat() / ridgeCount) * PI * 2.0
+            val a1 = ((i + 1).toFloat() / ridgeCount) * PI * 2.0
+            val rInner = 290f + ((i * 37) % 45)
+            val rPeak = 370f + ((i * 53) % 50)
+            val peakH = 26f + ((i * 29) % 34)
+            val midA = (a0 + a1) * 0.5
+
+            val p0 = Vec3(cos(a0).toFloat() * rInner, 0f, sin(a0).toFloat() * rInner)
+            val p1 = Vec3(cos(a1).toFloat() * rInner, 0f, sin(a1).toFloat() * rInner)
+            val p2 = Vec3(cos(midA).toFloat() * rPeak, peakH, sin(midA).toFloat() * rPeak)
+            val p3 = Vec3(cos(a0).toFloat() * rPeak, peakH * 0.72f, sin(a0).toFloat() * rPeak)
+            mb.addQuadPoints(p0, p1, p2, p3, MaterialType.TERRAIN_GROUND, Palette.EARTH_DARK[0], Palette.EARTH_DARK[1], Palette.EARTH_DARK[2], 6f, 3f, LodTier.BASE, 0.8f, 0.8f, 1f, 0.95f)
+        }
+
+        // 2. Internal Asphalt Road Network (Y = 0.05f)
+        // External approach highway leading to Main Gate
+        addRoadStrip(mb, 0f, 152f, 16f, 68f, horizontal = false, dashedCenter = true)
+        // Central Main Boulevard (Gate to Parade Ground to HQ)
+        addRoadStrip(mb, 0f, 82f, 14f, 76f, horizontal = false, dashedCenter = true)
+        // South Cross Avenue (Z = 48, connecting Training, Main Gate, Parade, Support)
+        addRoadStrip(mb, 0f, 48f, 256f, 11f, horizontal = true, dashedCenter = true)
+        // North Cross Avenue (Z = -44, connecting Barracks, HQ, Motor Pool, Air Def, Missile Unit)
+        addRoadStrip(mb, 0f, -44f, 256f, 12f, horizontal = true, dashedCenter = true)
+
+        // West & East North-South Sector Connector Avenues (X = -44 and X = +44)
+        addRoadStrip(mb, -44f, 4f, 10f, 98f, horizontal = false, dashedCenter = true)
+        addRoadStrip(mb, 44f, 4f, 10f, 98f, horizontal = false, dashedCenter = true)
+        // Heavy-vehicle access arteries into Air Defense (NW) and Ballistic Missile (NE) zones
+        addRoadStrip(mb, -70f, -64f, 12f, 38f, horizontal = false, dashedCenter = false)
+        addRoadStrip(mb, 70f, -64f, 14f, 38f, horizontal = false, dashedCenter = false)
+
+        // Continuous Interior Perimeter Patrol Road (X = ±130, Z = ±112)
+        addRoadStrip(mb, 0f, -113f, 266f, 7.5f, horizontal = true, dashedCenter = false, aged = true)
+        addRoadStrip(mb, 0f, 113f, 266f, 7.5f, horizontal = true, dashedCenter = false, aged = true)
+        addRoadStrip(mb, -131f, 0f, 7.5f, 232f, horizontal = false, dashedCenter = false, aged = true)
+        addRoadStrip(mb, 131f, 0f, 7.5f, 232f, horizontal = false, dashedCenter = false, aged = true)
+
+        // 3. Concrete Sidewalks, Curbs & Drainage Grates along Central Boulevard & Cross Avenues
+        mb.addBox(-8.2f, 0f, 84f, 2.2f, 0.16f, 64f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        mb.addBox(8.2f, 0f, 84f, 2.2f, 0.16f, 64f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        // Storm drainage grates along boulevard curb
+        for (z in listOf(60f, 76f, 92f, 106f)) {
+            mb.addGroundQuad(-6.6f, 0.065f, z, 0.65f, 1.1f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 0.8f, LodTier.DETAIL)
+            mb.addGroundQuad(6.6f, 0.065f, z, 0.65f, 1.1f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 0.8f, LodTier.DETAIL)
+        }
+
+        // Crosswalk stripes at main intersection (Z = 48)
+        for (i in -3..3) {
+            mb.addGroundQuad(i * 1.5f, 0.08f, 54.5f, 0.7f, 2.8f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(i * 1.5f, 0.08f, 41.5f, 0.7f, 2.8f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        }
+
+        // 4. Streetlights & Directional Road Signs along Major Arteries
+        for (z in listOf(64f, 82f, 100f)) {
+            ArchitecturalModules.addStreetlight(mb, -8.5f, z, 90f)
+            ArchitecturalModules.addStreetlight(mb, 8.5f, z, -90f)
+        }
+        for (x in listOf(-100f, -72f, -32f, 32f, 72f, 100f)) {
+            ArchitecturalModules.addStreetlight(mb, x, 54.2f, 180f)
+            ArchitecturalModules.addStreetlight(mb, x, -37.2f, 180f)
+        }
+        for (z in listOf(-24f, 6f, 30f)) {
+            ArchitecturalModules.addStreetlight(mb, -50f, z, 90f)
+            ArchitecturalModules.addStreetlight(mb, 50f, z, -90f)
+        }
+        // Directional base sector signs at main junctions
+        ArchitecturalModules.addRoadSign(mb, -9.2f, 54.5f, 0f, Palette.OLIVE_DRAB)
+        ArchitecturalModules.addRoadSign(mb, 9.2f, 54.5f, 0f, Palette.OLIVE_DRAB)
+        ArchitecturalModules.addRoadSign(mb, -49.5f, -37.5f, 0f, Palette.OLIVE_DARK)
+        ArchitecturalModules.addRoadSign(mb, 49.5f, -37.5f, 0f, Palette.HAZARD_RED)
+
+        // Landscaped grass strips & cypress trees flanking Central Entrance Boulevard
+        mb.addGroundQuad(-24f, 0.04f, 80f, 24f, 46f, MaterialType.FOLIAGE, Palette.GRASS_MILITARY[0], Palette.GRASS_MILITARY[1], Palette.GRASS_MILITARY[2], 0f, 6f)
+        mb.addGroundQuad(24f, 0.04f, 80f, 24f, 46f, MaterialType.FOLIAGE, Palette.GRASS_MILITARY[0], Palette.GRASS_MILITARY[1], Palette.GRASS_MILITARY[2], 0f, 6f)
+        for (z in listOf(62f, 74f, 86f, 98f)) {
+            ArchitecturalModules.addTree(mb, -14.5f, z, 1.05f, cypress = true)
+            ArchitecturalModules.addTree(mb, 14.5f, z, 1.05f, cypress = true)
+        }
+
+        return mb.buildAndUpload()
+    }
+
+    private fun addRoadStrip(
+        mb: MeshBuilder,
+        cx: Float,
+        cz: Float,
+        w: Float,
+        d: Float,
+        horizontal: Boolean,
+        dashedCenter: Boolean,
+        aged: Boolean = false
+    ) {
+        val col = if (aged) Palette.ASPHALT_AGED else Palette.ASPHALT_ROAD
+        mb.addGroundQuad(cx, 0.05f, cz, w, d, MaterialType.ASPHALT, col[0], col[1], col[2], 0f, 6f)
+
+        // Edge road markings
+        if (horizontal) {
+            mb.addGroundQuad(cx, 0.075f, cz - d * 0.44f, w - 1f, 0.16f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 4f, LodTier.DETAIL)
+            mb.addGroundQuad(cx, 0.075f, cz + d * 0.44f, w - 1f, 0.16f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 4f, LodTier.DETAIL)
+            if (dashedCenter) {
+                var x = cx - w * 0.5f + 4f
+                while (x < cx + w * 0.5f - 4f) {
+                    mb.addGroundQuad(x, 0.078f, cz, 3.6f, 0.18f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+                    x += 8.5f
+                }
+            }
+        } else {
+            mb.addGroundQuad(cx - w * 0.44f, 0.075f, cz, 0.16f, d - 1f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 4f, LodTier.DETAIL)
+            mb.addGroundQuad(cx + w * 0.44f, 0.075f, cz, 0.16f, d - 1f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 4f, LodTier.DETAIL)
+            if (dashedCenter) {
+                var z = cz - d * 0.5f + 4f
+                while (z < cz + d * 0.5f - 4f) {
+                    mb.addGroundQuad(cx, 0.078f, z, 0.18f, 3.6f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+                    z += 8.5f
+                }
+            }
+        }
+    }
+
+    /**
+     * AREA A: Main Entrance Gate, Dual Guard Booths, Security Checkpoint, Barriers & Entrance Signage.
+     */
+    fun buildMainEntranceChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+        val mb = MeshBuilder("area_a_main_entrance")
+        val gz = 120f
+
+        // Heavy reinforced concrete checkpoint plaza apron
+        mb.addGroundQuad(0f, 0.06f, gz, 38f, 22f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 5f)
+
+        // Monumental Overhead Military Entrance Gantry / Archway
+        val pylonX = 11.2f
+        // Left & Right Heavy Concrete Gate Pylons
+        for (sx in floatArrayOf(-pylonX, pylonX)) {
+            mb.addBox(sx, 0f, gz, 3.4f, 8.6f, 4.2f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 3.5f)
+            mb.addBox(sx, 0f, gz, 3.8f, 1.4f, 4.6f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+            mb.addBox(sx, 8.6f, gz, 3.9f, 0.45f, 4.7f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
+            colliders.add(AABB(sx - 1.9f, 0f, gz - 2.3f, sx + 1.9f, 9.0f, gz + 2.3f))
+        }
+        // Overhead Canopy Deck & Command Fascia Spanning Entryway (Clearance height 6.4m)
+        mb.addBox(0f, 6.4f, gz, 26.8f, 1.85f, 5.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 4f)
+        mb.addBox(0f, 8.25f, gz, 27.6f, 0.42f, 5.8f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_ROOF[0], Palette.HANGAR_ROOF[1], Palette.HANGAR_ROOF[2], 0f, 4f)
+        // Gold & Olive Base Identification Fascia Sign Board (Both Front & Back)
+        mb.addBox(0f, 6.75f, gz + 2.66f, 15.5f, 1.15f, 0.16f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, LodTier.DETAIL)
+        mb.addBox(0f, 7.18f, gz + 2.76f, 11.2f, 0.28f, 0.08f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(0f, 6.75f, gz - 2.66f, 15.5f, 1.15f, 0.16f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, LodTier.DETAIL)
+        mb.addBox(0f, 7.18f, gz - 2.76f, 11.2f, 0.28f, 0.08f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+
+        // Overhead Canopy Recessed Floodlights
+        for (lx in floatArrayOf(-6.5f, -2.2f, 2.2f, 6.5f)) {
+            mb.addBox(lx, 6.32f, gz, 1.1f, 0.12f, 0.85f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_COOL[0], Palette.LAMP_COOL[1], Palette.LAMP_COOL[2], 0f, 1f, LodTier.DETAIL)
+        }
+        // Top Warning Beacons on Gatehouse Roof
+        mb.addBox(-11.2f, 9.1f, gz, 0.35f, 0.35f, 0.35f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(11.2f, 9.1f, gz, 0.35f, 0.35f, 0.35f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], 0f, 1f, LodTier.DETAIL)
+
+        // Dual Security Guard Booths (Left & Right of Lanes + Center Divider Island)
+        for (side in floatArrayOf(-8.0f, 8.0f)) {
+            // Raised curb island
+            mb.addBox(side, 0f, gz + 0.5f, 3.2f, 0.25f, 6.2f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 2f)
+            // Armored booth base + wraparound observation glass + canopy roof + AC unit
+            mb.addBox(side, 0.25f, gz + 0.5f, 2.5f, 1.15f, 3.6f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
+            mb.addBox(side, 1.40f, gz + 0.5f, 2.38f, 1.25f, 3.45f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.4f)
+            mb.addBox(side, 2.65f, gz + 0.5f, 3.1f, 0.32f, 4.3f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2.5f)
+            mb.addBox(side, 2.97f, gz + 0.2f, 0.9f, 0.45f, 0.7f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], 0f, 1f, LodTier.DETAIL)
+            colliders.add(AABB(side - 1.5f, 0f, gz - 1.8f, side + 1.5f, 3.4f, gz + 2.8f))
+        }
+
+        // Center Checkpoint Island & Dual Red/White Security Boom Barriers
+        mb.addBox(0f, 0f, gz + 0.8f, 1.45f, 0.26f, 8.5f, MaterialType.CONCRETE, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f)
+        // Boom barrier housings & horizontal striped arms (one raised to allow entry, one lowered)
+        mb.addBox(-0.35f, 0.26f, gz + 2.8f, 0.52f, 1.15f, 0.52f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(-3.3f, 1.05f, gz + 2.8f, 5.4f, 0.14f, 0.12f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(-2.2f, 1.06f, gz + 2.8f, 1.1f, 0.15f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(-4.6f, 1.06f, gz + 2.8f, 1.1f, 0.15f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+
+        // Right lane boom barrier raised open for vehicle/player passage
+        mb.addBox(0.35f, 0.26f, gz - 1.2f, 0.52f, 1.15f, 0.52f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(0.85f, 1.1f, gz - 1.2f, 0.14f, 4.6f, 0.12f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+
+        // Reinforced Jersey Barriers & Protective Steel Bollards flanking approach
+        for (i in 0..3) {
+            ArchitecturalModules.addJerseyBarrier(mb, colliders, -14.5f - i * 3.4f, gz + 5.5f, 0f, 3.1f, striped = (i % 2 == 0))
+            ArchitecturalModules.addJerseyBarrier(mb, colliders, 14.5f + i * 3.4f, gz + 5.5f, 0f, 3.1f, striped = (i % 2 == 0))
+        }
+        for (bx in floatArrayOf(-6.2f, -9.8f, 6.2f, 9.8f)) {
+            ArchitecturalModules.addBollard(mb, bx, gz + 4.8f)
+            ArchitecturalModules.addBollard(mb, bx, gz - 4.8f)
+        }
+
+        // Stop bar pavement markings
+        mb.addGroundQuad(-3.8f, 0.085f, gz + 7.2f, 5.4f, 0.65f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(3.8f, 0.085f, gz - 7.2f, 5.4f, 0.65f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+
+        // Parked Armored Security Patrol Vehicle inside Checkpoint Layby
+        VehicleAndPropModules.addArmoredPatrolVehicle(mb, colliders, -13.5f, gz - 11.5f, 155f, Palette.OLIVE_DRAB)
+
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * AREA B: Continuous Reinforced Perimeter Wall, 8 Watchtowers, Security Lights & Service Gates.
+     */
+    fun buildPerimeterChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+        val mb = MeshBuilder("area_b_perimeter_security")
+        val hw = BaseSectorsMetadata.BASE_HALF_W // 140
+        val hd = BaseSectorsMetadata.BASE_HALF_D // 120
+
+        // North Wall (-Z)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, -hd, hw, -hd)
+        // South Wall (+Z), split cleanly around Main Entrance Gate (-12.8..+12.8)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, hd, -12.8f, hd)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, 12.8f, hd, hw, hd)
+        // West Wall (-X)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, -hd, -hw, hd)
+        // East Wall (+X)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, -hd, hw, hd)
+
+        // 8 Elevated Perimeter Watchtowers (4 corners + 4 mid-flanks)
+        val towerCoords = listOf(
+            -hw + 4f to -hd + 4f,
+            hw - 4f to -hd + 4f,
+            -hw + 4f to hd - 4f,
+            hw - 4f to hd - 4f,
+            0f to -hd + 4f,
+            -hw + 4f to 0f,
+            hw - 4f to 0f,
+            -46f to hd - 4f
+        )
+        for ((tx, tz) in towerCoords) {
+            ArchitecturalModules.addWatchtower(mb, colliders, tx, tz)
+        }
+
+        // Security Floodlight Poles ringing the inner patrol road
+        var px = -120f
+        while (px <= 120f) {
+            ArchitecturalModules.addStreetlight(mb, px, -hd + 3.0f, 0f, height = 8.4f)
+            if (kotlin.math.abs(px) > 18f) {
+                ArchitecturalModules.addStreetlight(mb, px, hd - 3.0f, 180f, height = 8.4f)
+            }
+            px += 30f
+        }
+        var pz = -96f
+        while (pz <= 96f) {
+            ArchitecturalModules.addStreetlight(mb, -hw + 3.0f, pz, 90f, height = 8.4f)
+            ArchitecturalModules.addStreetlight(mb, hw - 3.0f, pz, -90f, height = 8.4f)
+            pz += 32f
+        }
+
+        // Heavy Armored Secondary Service Gates on East & West Walls
+        for (sx in floatArrayOf(-hw + 0.5f, hw - 0.5f)) {
+            mb.addBox(sx, 0f, 48f, 0.9f, 4.6f, 9.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+            mb.addBox(sx, 4.4f, 48f, 1.1f, 0.35f, 10.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        }
+
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * AREA C (Main Administration HQ) & AREA E (Central Parade Ground).
+     */
+    fun buildHqAndParadeChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+        val mb = MeshBuilder("area_ce_hq_and_parade")
+
+        // === AREA E: CENTRAL PARADE GROUND (X: -36..+36, Z: 6..40) ===
+        mb.addGroundQuad(0f, 0.045f, 23f, 72f, 34f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 5f)
+        // Outer white ceremonial border line
+        mb.addGroundQuad(0f, 0.08f, 7.5f, 68f, 0.32f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 4f, LodTier.DETAIL)
+        mb.addGroundQuad(0f, 0.08f, 38.5f, 68f, 0.32f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 4f, LodTier.DETAIL)
+        mb.addGroundQuad(-34f, 0.08f, 23f, 0.32f, 31f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 4f, LodTier.DETAIL)
+        mb.addGroundQuad(34f, 0.08f, 23f, 0.32f, 31f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 4f, LodTier.DETAIL)
+
+        // Battalion formation drill lines & gold command center emblem
+        for (bx in floatArrayOf(-20f, 0f, 20f)) {
+            mb.addGroundQuad(bx, 0.08f, 25f, 14f, 0.22f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(bx, 0.08f, 31f, 14f, 0.22f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(bx, 0.08f, 19f, 14f, 0.22f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        }
+        // Center Ceremonial Star/Compass Square
+        mb.addGroundQuad(0f, 0.082f, 23f, 7.2f, 7.2f, MaterialType.MARKING_PAINT, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 45f, 4f, LodTier.DETAIL)
+        mb.addGroundQuad(0f, 0.085f, 23f, 5.2f, 5.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 3f, LodTier.DETAIL)
+
+        // Raised Reviewing Stand / Ceremonial Dais on North edge of Parade Ground (Z = 6.5)
+        mb.addBox(0f, 0f, 6.2f, 18f, 1.05f, 4.4f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
+        mb.addStairs(0f, 0f, 9.2f, 5.2f, 1.05f, 1.8f, 5, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, LodTier.DETAIL)
+        // Dais canopy & slender columns
+        mb.addBox(0f, 4.15f, 6.2f, 18.8f, 0.34f, 4.9f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        for (cx in floatArrayOf(-8.4f, -3.2f, 3.2f, 8.4f)) {
+            mb.addBox(cx, 1.05f, 4.3f, 0.26f, 3.1f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
+            mb.addBox(cx, 1.05f, 8.1f, 0.26f, 3.1f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
+        }
+        colliders.add(AABB(-9.2f, 0f, 3.9f, 9.2f, 4.5f, 8.6f))
+
+        // 3 Ceremonial Flagpoles (Central 17.5m + Flanking 13.8m) behind Reviewing Stand
+        for ((fx, fh, fz) in BaseSectorsMetadata.FLAGPOLE_POSITIONS) {
+            VehicleAndPropModules.addFlagpoleBase(mb, fx, fz, fh)
+        }
+
+        // Parade Ground Perimeter Lighting Masts & Bollards
+        for (px in floatArrayOf(-35f, 35f)) {
+            for (pz in floatArrayOf(10f, 36f)) {
+                ArchitecturalModules.addStreetlight(mb, px, pz, if (px < 0) 90f else -90f, height = 9.5f)
+            }
+        }
+        for (bx in -32..32 step 8) {
+            ArchitecturalModules.addBollard(mb, bx.toFloat(), 40.2f)
+        }
+
+        // === AREA C: MAIN ADMINISTRATION COMPLEX / HQ (X: -40..+40, Z: -38..-4) ===
+        // Landscaped forecourt & Officer Parking Lot between Parade Ground & HQ
+        mb.addGroundQuad(0f, 0.04f, -18f, 78f, 42f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 5f)
+        mb.addGroundQuad(-24f, 0.055f, -7.5f, 22f, 11f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+        mb.addGroundQuad(24f, 0.055f, -7.5f, 22f, 11f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+        // Parking bay white stripes + concrete wheel stops
+        for (i in 0..5) {
+            val sx = -32.5f + i * 3.4f
+            mb.addGroundQuad(sx, 0.08f, -7.5f, 0.14f, 5.2f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(-sx, 0.08f, -7.5f, 0.14f, 5.2f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        }
+        // Landscaped green planters + cypress trees framing HQ main walk
+        mb.addGroundQuad(-10.5f, 0.08f, -9f, 5.5f, 8.5f, MaterialType.FOLIAGE, Palette.GRASS_MILITARY[0], Palette.GRASS_MILITARY[1], Palette.GRASS_MILITARY[2], 0f, 4f)
+        mb.addGroundQuad(10.5f, 0.08f, -9f, 5.5f, 8.5f, MaterialType.FOLIAGE, Palette.GRASS_MILITARY[0], Palette.GRASS_MILITARY[1], Palette.GRASS_MILITARY[2], 0f, 4f)
+        ArchitecturalModules.addTree(mb, -10.5f, -7.5f, 1.0f, cypress = true)
+        ArchitecturalModules.addTree(mb, 10.5f, -7.5f, 1.0f, cypress = true)
+        ArchitecturalModules.addTree(mb, -10.5f, -11.5f, 0.9f, cypress = false)
+        ArchitecturalModules.addTree(mb, 10.5f, -11.5f, 0.9f, cypress = false)
+
+        // Central 3-Story Headquarters Main Building (36m x 15m, 3 floors + rooftop penthouse & comms tower)
+        ArchitecturalModules.addDetailedBuilding(
+            mb = mb,
+            colliders = colliders,
+            cx = 0f, cz = -26f,
+            width = 36f, depth = 15f,
+            floors = 3, floorHeight = 3.6f,
+            yawDeg = 0f,
+            wallMat = MaterialType.CONCRETE,
+            wallColor = Palette.CONCRETE_LIGHT,
+            trimColor = Palette.CONCRETE_DARK,
+            accentColor = Palette.OLIVE_DRAB,
+            hasEntrancePortico = true,
+            hasRoofPenthouse = true
+        )
+        // Left & Right 2-Story Connected Administration Wings
+        ArchitecturalModules.addDetailedBuilding(
+            mb = mb,
+            colliders = colliders,
+            cx = -26.5f, cz = -24.5f,
+            width = 16.5f, depth = 12.5f,
+            floors = 2, floorHeight = 3.5f,
+            yawDeg = 0f,
+            wallMat = MaterialType.CONCRETE,
+            wallColor = Palette.CONCRETE_SAND,
+            trimColor = Palette.CONCRETE_DARK,
+            accentColor = Palette.OLIVE_DRAB,
+            hasEntrancePortico = true
+        )
+        ArchitecturalModules.addDetailedBuilding(
+            mb = mb,
+            colliders = colliders,
+            cx = 26.5f, cz = -24.5f,
+            width = 16.5f, depth = 12.5f,
+            floors = 2, floorHeight = 3.5f,
+            yawDeg = 0f,
+            wallMat = MaterialType.CONCRETE,
+            wallColor = Palette.CONCRETE_SAND,
+            trimColor = Palette.CONCRETE_DARK,
+            accentColor = Palette.OLIVE_DRAB,
+            hasEntrancePortico = true
+        )
+
+        // Static Command Staff Patrol Vehicles in HQ Officer Parking
+        VehicleAndPropModules.addArmoredPatrolVehicle(mb, colliders, -22.2f, -7.8f, 0f, Palette.OLIVE_DRAB)
+        VehicleAndPropModules.addArmoredPatrolVehicle(mb, colliders, 22.2f, -7.8f, 0f, Palette.KHAKI_SAND)
+        VehicleAndPropModules.addArmoredPatrolVehicle(mb, colliders, 29.0f, -7.8f, 0f, Palette.OLIVE_DRAB)
+
+        return mb.buildAndUpload()
+    }
+}
