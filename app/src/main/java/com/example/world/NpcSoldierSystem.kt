@@ -20,7 +20,16 @@ enum class NpcRole {
     TRAIN_GROUP_C_RANGE,
     TRAIN_GROUP_C_LEADER,
     BASE_PATROL,
-    COURTYARD_RESTING
+    COURTYARD_RESTING,
+    // Phase 03 Living Base Personnel Roles
+    RADAR_OPERATOR,
+    RADAR_SUPERVISOR,
+    MISSILE_OPERATOR,
+    MISSILE_COMMANDER,
+    MECHANIC_WORKING,
+    MECHANIC_CARRIER,
+    OFFICER_SCHEDULE,
+    CONVERSING_PAIR
 }
 
 enum class NpcState {
@@ -34,7 +43,12 @@ enum class NpcState {
     RESTING,
     SITTING,
     SALUTING,
-    RETURNING
+    RETURNING,
+    // Phase 03 Living Base States
+    OPERATING_CONSOLE,
+    MAINTENANCE_WORK,
+    CONVERSING,
+    CARRYING_PROP
 }
 
 class NpcSoldier(
@@ -51,6 +65,7 @@ class NpcSoldier(
     val homeYawDeg: Float,
     val waypoints: List<Pair<Float, Float>> = emptyList(),
     val carriesWeaponProp: Boolean = false,
+    val carriesToolbox: Boolean = false,
     val saluteEligible: Boolean = true,
     val phaseOffset: Float = 0f,
     val greetingLine: String = "Standing ready, Sir."
@@ -81,13 +96,23 @@ class NpcSoldier(
         NpcRole.TRAIN_GROUP_C_LEADER -> NpcState.SUPERVISING
         NpcRole.BASE_PATROL -> NpcState.PATROLLING
         NpcRole.COURTYARD_RESTING -> NpcState.SITTING
+        NpcRole.RADAR_OPERATOR -> NpcState.OPERATING_CONSOLE
+        NpcRole.RADAR_SUPERVISOR -> NpcState.SUPERVISING
+        NpcRole.MISSILE_OPERATOR -> NpcState.OPERATING_CONSOLE
+        NpcRole.MISSILE_COMMANDER -> NpcState.SUPERVISING
+        NpcRole.MECHANIC_WORKING -> NpcState.MAINTENANCE_WORK
+        NpcRole.MECHANIC_CARRIER -> NpcState.CARRYING_PROP
+        NpcRole.OFFICER_SCHEDULE -> NpcState.PATROLLING
+        NpcRole.CONVERSING_PAIR -> NpcState.CONVERSING
     }
 
     fun isInIncompatibleActivity(): Boolean {
         return state == NpcState.TRAINING_PT ||
             state == NpcState.TRAINING_FORMATION ||
             state == NpcState.TRAINING_RANGE ||
-            state == NpcState.SITTING
+            state == NpcState.SITTING ||
+            state == NpcState.OPERATING_CONSOLE ||
+            state == NpcState.MAINTENANCE_WORK
     }
 
     fun triggerManualGreeting() {
@@ -109,6 +134,7 @@ class NpcSoldier(
         playerY: Float,
         playerZ: Float,
         colliders: List<AABB>,
+        vehicles: List<DrivableVehicle>,
         onSaluteTriggered: (NpcSoldier) -> Unit
     ) {
         stateTimer += dt
@@ -176,11 +202,15 @@ class NpcSoldier(
             NpcState.PATROLLING, NpcState.WALKING -> {
                 if (waypoints.size >= 2) {
                     val target = waypoints[waypointIndex]
-                    val reached = stepTowards(target.first, target.second, speed = if (role == NpcRole.WATCHTOWER_GUARD) 1.05f else 1.75f, dt = dt, colliders = colliders)
+                    val moveSpeed = when (role) {
+                        NpcRole.WATCHTOWER_GUARD -> 1.05f
+                        NpcRole.OFFICER_SCHEDULE -> 1.95f
+                        else -> 1.75f
+                    }
+                    val reached = stepTowards(target.first, target.second, speed = moveSpeed, dt = dt, colliders = colliders, vehicles = vehicles)
                     if (reached) {
                         waypointIndex = (waypointIndex + 1) % waypoints.size
                         stateTimer = 0f
-                        // Brief natural pause/look around at patrol endpoints
                         if (role == NpcRole.WATCHTOWER_GUARD || waypointIndex == 0) {
                             state = NpcState.RESTING
                         }
@@ -191,19 +221,51 @@ class NpcSoldier(
                 }
             }
 
+            NpcState.CARRYING_PROP -> {
+                if (waypoints.size >= 2) {
+                    val target = waypoints[waypointIndex]
+                    val reached = stepTowards(target.first, target.second, speed = 1.55f, dt = dt, colliders = colliders, vehicles = vehicles)
+                    if (reached) {
+                        waypointIndex = (waypointIndex + 1) % waypoints.size
+                        stateTimer = 0f
+                        state = NpcState.RESTING
+                    }
+                    HumanoidPose.setCarryingProp(targetPose, walkPhase, 0.52f)
+                } else {
+                    HumanoidPose.setIdle(targetPose, worldTime, phaseOffset, false)
+                }
+            }
+
+            NpcState.OPERATING_CONSOLE -> {
+                isCurrentlyMoving = false
+                yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                HumanoidPose.setConsoleTyping(targetPose, worldTime, phaseOffset)
+            }
+
+            NpcState.MAINTENANCE_WORK -> {
+                isCurrentlyMoving = false
+                yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                HumanoidPose.setMaintenanceWork(targetPose, worldTime, phaseOffset)
+            }
+
+            NpcState.CONVERSING -> {
+                isCurrentlyMoving = false
+                yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                HumanoidPose.setConversing(targetPose, worldTime, phaseOffset)
+            }
+
             NpcState.SUPERVISING -> {
                 // Leaders alternate between supervising in place and pacing around their group waypoints
                 val cycle = (worldTime + phaseOffset * 3f) % 14f
                 if (waypoints.size >= 2 && cycle > 8.5f) {
                     val target = waypoints[waypointIndex]
-                    val reached = stepTowards(target.first, target.second, speed = 1.45f, dt = dt, colliders = colliders)
+                    val reached = stepTowards(target.first, target.second, speed = 1.35f, dt = dt, colliders = colliders, vehicles = vehicles)
                     if (reached) {
                         waypointIndex = (waypointIndex + 1) % waypoints.size
                     }
                     HumanoidPose.setLocomotion(targetPose, walkPhase, 0.48f, isSprinting = false, isCrouching = false, holdingWeapon = false)
                 } else {
                     isCurrentlyMoving = false
-                    // Face toward assigned squad / checkpoint
                     yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
                     HumanoidPose.setSupervising(targetPose, worldTime, phaseOffset)
                 }
@@ -244,7 +306,7 @@ class NpcSoldier(
             }
 
             NpcState.RETURNING -> {
-                val reached = stepTowards(homeX, homeZ, speed = 1.6f, dt = dt, colliders = colliders)
+                val reached = stepTowards(homeX, homeZ, speed = 1.6f, dt = dt, colliders = colliders, vehicles = vehicles)
                 if (reached) {
                     state = defaultStateFor(role)
                 }
@@ -256,7 +318,14 @@ class NpcSoldier(
         pose.blendTowards(targetPose, 1f - exp(-9.5f * dt))
     }
 
-    private fun stepTowards(tx: Float, tz: Float, speed: Float, dt: Float, colliders: List<AABB>): Boolean {
+    private fun stepTowards(
+        tx: Float,
+        tz: Float,
+        speed: Float,
+        dt: Float,
+        colliders: List<AABB>,
+        vehicles: List<DrivableVehicle>
+    ): Boolean {
         val dx = tx - x
         val dz = tz - z
         val dist = hypot(dx, dz)
@@ -269,11 +338,17 @@ class NpcSoldier(
         var nextX = x + nx * speed * dt
         var nextZ = z + nz * speed * dt
 
-        // Ground-level NPCs avoid walking through walls, buildings, and vehicles
-        if (y < 1.0f) {
+        // Ground-level outdoor NPCs avoid walking through walls, buildings, and drivable vehicles
+        if (y < 0.40f) {
             for (box in colliders) {
                 if (box.maxY < 0.35f) continue
                 if (box.pushOutCircleXZ(nextX, nextZ, 0.45f, pushScratch)) {
+                    nextX = pushScratch[0]
+                    nextZ = pushScratch[1]
+                }
+            }
+            for (veh in vehicles) {
+                if (veh.worldColliderAabb().pushOutCircleXZ(nextX, nextZ, 0.55f, pushScratch)) {
                     nextX = pushScratch[0]
                     nextZ = pushScratch[1]
                 }
@@ -730,6 +805,247 @@ class NpcSoldierManager {
                 greetingLine = "Pvt. Ramirez: Mess hall open for personnel, Sir."
             )
         )
+        // ============================================================
+        // PHASE 03 LIVING BASE ADDITIONS (+20 Personnel = 64 Total)
+        // ============================================================
+
+        // 7. RADAR CONTROL ROOM PERSONNEL (5: 3 Seated Operators, 1 Walking Tech, 1 Supervisor)
+        // Located inside existing Air Defense Ops Building (-56, -66), floor Y = 0.57f
+        val radarSeatZs = floatArrayOf(-70.2f, -67.4f, -61.8f)
+        val radarOpNames = arrayOf("Spc. Park (Radar Track)", "Cpl. Diaz (Airspace Ops)", "Pfc. Weber (Comms Link)")
+        for ((idx, sz) in radarSeatZs.withIndex()) {
+            soldiers.add(
+                NpcSoldier(
+                    id = "radar_op_${idx + 1}",
+                    displayName = radarOpNames[idx],
+                    role = NpcRole.RADAR_OPERATOR,
+                    appearance = if (idx % 2 == 0) SoldierAppearance.REGULAR_OLIVE else SoldierAppearance.DESERT_PATROL,
+                    x = -55.32f, y = 0.57f, z = sz, yawDeg = 90f,
+                    homeX = -55.32f, homeZ = sz, homeYawDeg = 90f,
+                    saluteEligible = false,
+                    phaseOffset = idx * 0.85f
+                )
+            )
+        }
+        soldiers.add(
+            NpcSoldier(
+                id = "radar_supervisor",
+                displayName = "Capt. Chen (Radar Supervisor)",
+                role = NpcRole.RADAR_SUPERVISOR,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = -58.2f, y = 0.57f, z = -64.0f, yawDeg = 90f,
+                homeX = -58.2f, homeZ = -64.0f, homeYawDeg = 90f,
+                waypoints = listOf(-58.2f to -69.5f, -58.2f to -62.5f),
+                saluteEligible = true,
+                phaseOffset = 0.4f,
+                greetingLine = "Capt. Chen: Radar array tracking clean across all sectors, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "radar_tech_walk",
+                displayName = "Spc. Alvarez (Systems Tech)",
+                role = NpcRole.BASE_PATROL,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = -59.2f, y = 0.57f, z = -70.0f, yawDeg = 0f,
+                homeX = -59.2f, homeZ = -70.0f, homeYawDeg = 0f,
+                waypoints = listOf(-59.2f to -70.5f, -59.2f to -62.0f),
+                saluteEligible = true,
+                phaseOffset = 1.1f,
+                greetingLine = "Spc. Alvarez: Server racks and telemetry links nominal, Sir."
+            )
+        )
+
+        // 8. BALLISTIC MISSILE CONTROL ROOM PERSONNEL (5: 3 Seated Operators, 1 Support Officer, 1 Commander)
+        // Located inside existing Area H Telemetry Building (54, -66), floor Y = 0.57f
+        val missileSeatZs = floatArrayOf(-62.4f, -66.0f, -69.6f)
+        val missileOpNames = arrayOf("Spc. Turner (Telemetry)", "Cpl. Sato (Pad Status)", "Pfc. Jensen (Range Safety)")
+        for ((idx, sz) in missileSeatZs.withIndex()) {
+            soldiers.add(
+                NpcSoldier(
+                    id = "missile_op_${idx + 1}",
+                    displayName = missileOpNames[idx],
+                    role = NpcRole.MISSILE_OPERATOR,
+                    appearance = if (idx == 1) SoldierAppearance.DESERT_PATROL else SoldierAppearance.REGULAR_OLIVE,
+                    x = 53.05f, y = 0.57f, z = sz, yawDeg = -90f,
+                    homeX = 53.05f, homeZ = sz, homeYawDeg = -90f,
+                    saluteEligible = false,
+                    phaseOffset = idx * 0.92f
+                )
+            )
+        }
+        soldiers.add(
+            NpcSoldier(
+                id = "missile_commander",
+                displayName = "Col. Mercer (Launch Commander)",
+                role = NpcRole.MISSILE_COMMANDER,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = 56.8f, y = 0.57f, z = -63.2f, yawDeg = -90f,
+                homeX = 56.8f, homeZ = -63.2f, homeYawDeg = -90f,
+                waypoints = listOf(56.8f to -62.5f, 56.8f to -69.5f),
+                saluteEligible = true,
+                phaseOffset = 0.5f,
+                greetingLine = "Col. Mercer: Command console ready for visual simulation, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "missile_support_officer",
+                displayName = "Lt. Okafor (Ops Officer)",
+                role = NpcRole.CONVERSING_PAIR,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = 57.6f, y = 0.57f, z = -69.4f, yawDeg = -90f,
+                homeX = 57.6f, homeZ = -69.4f, homeYawDeg = -90f,
+                saluteEligible = true,
+                phaseOffset = 0.9f,
+                greetingLine = "Lt. Okafor: All control-room consoles reporting green, Sir."
+            )
+        )
+
+        // 9. MOTOR POOL MECHANICS & WORKSHOP PERSONNEL (4: 2 Active Engine Mechanics, 1 Toolbox Carrier, 1 Inspector)
+        soldiers.add(
+            NpcSoldier(
+                id = "mech_bay_1",
+                displayName = "Sgt. Kowalski (Lead Mechanic)",
+                role = NpcRole.MECHANIC_WORKING,
+                appearance = SoldierAppearance.DESERT_PATROL,
+                x = 81.4f, y = 0.06f, z = -18.5f, yawDeg = 90f,
+                homeX = 81.4f, homeZ = -18.5f, homeYawDeg = 90f,
+                saluteEligible = false,
+                phaseOffset = 0.25f,
+                greetingLine = "Sgt. Kowalski: Bay 01 cargo truck engine servicing underway."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "mech_bay_2",
+                displayName = "Spc. Hassan (Field Mechanic)",
+                role = NpcRole.MECHANIC_WORKING,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = 81.4f, y = 0.06f, z = 1.5f, yawDeg = 90f,
+                homeX = 81.4f, homeZ = 1.5f, homeYawDeg = 90f,
+                saluteEligible = false,
+                phaseOffset = 1.35f,
+                greetingLine = "Spc. Hassan: Bay 02 tactical utility inspection in progress."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "mech_carrier_1",
+                displayName = "Pfc. Delgado (Parts Tech)",
+                role = NpcRole.MECHANIC_CARRIER,
+                appearance = SoldierAppearance.DESERT_PATROL,
+                x = 90.0f, y = 0.05f, z = 10.5f, yawDeg = 180f,
+                homeX = 90.0f, homeZ = 10.5f, homeYawDeg = 180f,
+                waypoints = listOf(90.0f to 11.5f, 80.2f to 1.5f, 80.2f to -18.5f, 94.0f to -14.0f),
+                carriesToolbox = true,
+                saluteEligible = true,
+                phaseOffset = 0.65f,
+                greetingLine = "Pfc. Delgado: Delivering diagnostic toolkit to Bay 01, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "mech_inspector_4",
+                displayName = "Cpl. Becker (Motor Inspector)",
+                role = NpcRole.OFFICER_SCHEDULE,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = 76.0f, y = 0.05f, z = 6.0f, yawDeg = 90f,
+                homeX = 76.0f, homeZ = 6.0f, homeYawDeg = 90f,
+                waypoints = listOf(76.0f to 6.0f, 76.0f to -22.0f, 64.0f to -22.0f, 64.0f to 6.0f),
+                saluteEligible = true,
+                phaseOffset = 0.45f,
+                greetingLine = "Cpl. Becker: Drivable fleet vehicles fueled and cleared, Sir."
+            )
+        )
+
+        // 10. LIVING BASE SCHEDULED OFFICERS, CONVERSING PAIR & FACILITY CARRIERS (6)
+        soldiers.add(
+            NpcSoldier(
+                id = "officer_sched_1",
+                displayName = "Maj. Sterling (Base Duty Officer)",
+                role = NpcRole.OFFICER_SCHEDULE,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = 18f, y = 0.05f, z = 18f, yawDeg = 0f,
+                homeX = 18f, homeZ = 18f, homeYawDeg = 0f,
+                waypoints = listOf(18f to -2f, 18f to 42f, 44f to 42f, 44f to -2f),
+                saluteEligible = true,
+                phaseOffset = 0.30f,
+                greetingLine = "Maj. Sterling: All sectors operating on daily schedule, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "officer_sched_2",
+                displayName = "Lt. Harper (Logistics Officer)",
+                role = NpcRole.OFFICER_SCHEDULE,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = -24f, y = 0.05f, z = 20f, yawDeg = 180f,
+                homeX = -24f, homeZ = 20f, homeYawDeg = 180f,
+                waypoints = listOf(-24f to 44f, -48f to 44f, -48f to -4f, -24f to -4f),
+                saluteEligible = true,
+                phaseOffset = 0.72f,
+                greetingLine = "Lt. Harper: Supply and barracks rounds complete, Sir."
+            )
+        )
+        // Conversing soldier pair near Canteen Terrace
+        soldiers.add(
+            NpcSoldier(
+                id = "conv_soldier_1",
+                displayName = "Cpl. Flynn (Off-Duty)",
+                role = NpcRole.CONVERSING_PAIR,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = 92.4f, y = 0.05f, z = 57.5f, yawDeg = 90f,
+                homeX = 92.4f, homeZ = 57.5f, homeYawDeg = 90f,
+                saluteEligible = true,
+                phaseOffset = 0.15f,
+                greetingLine = "Cpl. Flynn: Good afternoon, Sir!"
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "conv_soldier_2",
+                displayName = "Pvt. Kim (Off-Duty)",
+                role = NpcRole.CONVERSING_PAIR,
+                appearance = SoldierAppearance.DESERT_PATROL,
+                x = 94.0f, y = 0.05f, z = 57.5f, yawDeg = -90f,
+                homeX = 94.0f, homeZ = 57.5f, homeYawDeg = -90f,
+                saluteEligible = true,
+                phaseOffset = 1.65f,
+                greetingLine = "Pvt. Kim: Standing by for next shift, Sir!"
+            )
+        )
+        // Two equipment-carrying runners walking between Medical, HQ, and Motor Pool
+        soldiers.add(
+            NpcSoldier(
+                id = "supply_carrier_1",
+                displayName = "Spc. Ross (Supply Runner)",
+                role = NpcRole.MECHANIC_CARRIER,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = 58f, y = 0.05f, z = 44f, yawDeg = 180f,
+                homeX = 58f, homeZ = 44f, homeYawDeg = 180f,
+                waypoints = listOf(58f to 52f, 58f to 16f, 74f to 16f, 74f to 52f),
+                carriesToolbox = true,
+                saluteEligible = true,
+                phaseOffset = 0.44f,
+                greetingLine = "Spc. Ross: Transferring field kit to Motor Pool, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "supply_carrier_2",
+                displayName = "Pfc. Ortiz (Comms Runner)",
+                role = NpcRole.MECHANIC_CARRIER,
+                appearance = SoldierAppearance.DESERT_PATROL,
+                x = -36f, y = 0.05f, z = -34f, yawDeg = 0f,
+                homeX = -36f, homeZ = -34f, homeYawDeg = 0f,
+                waypoints = listOf(-36f to -34f, -36f to -64f, -48f to -64f, -48f to -34f),
+                carriesToolbox = true,
+                saluteEligible = true,
+                phaseOffset = 0.98f,
+                greetingLine = "Pfc. Ortiz: Carrying relay pack to Radar Ops, Sir."
+            )
+        )
     }
 
     fun updateAll(
@@ -739,6 +1055,7 @@ class NpcSoldierManager {
         playerY: Float,
         playerZ: Float,
         colliders: List<AABB>,
+        vehicles: List<DrivableVehicle> = emptyList(),
         onSaluteSound: () -> Unit
     ) {
         frameCounter++
@@ -757,7 +1074,7 @@ class NpcSoldierManager {
                     dt * 4f
                 }
             }
-            npc.update(stepDt, worldTime, playerX, playerY, playerZ, colliders) { salutingNpc ->
+            npc.update(stepDt, worldTime, playerX, playerY, playerZ, colliders, vehicles) { salutingNpc ->
                 lastSaluteEventText = salutingNpc.greetingLine
                 lastSaluteTimestamp = worldTime
                 onSaluteSound()

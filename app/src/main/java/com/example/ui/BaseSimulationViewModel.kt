@@ -4,6 +4,8 @@ import androidx.lifecycle.ViewModel
 import com.example.engine.BaseAudioEngine
 import com.example.engine.CameraMode
 import com.example.engine.GraphicsQuality
+import com.example.engine.LaunchSimPhase
+import com.example.engine.PlayerAnimState
 import com.example.engine.PlayerPosture
 import com.example.engine.SimulationSnapshot
 import com.example.engine.TimeOfDay
@@ -30,13 +32,33 @@ data class BaseHudUiState(
         currentSector = BaseSectorsMetadata.SECTORS.first(),
         insideBuildingName = null,
         posture = PlayerPosture.STANDING,
+        animState = PlayerAnimState.IDLE,
         isWeaponEquipped = false,
+        isAiming = false,
+        isReloading = false,
+        ammoInMag = 30,
+        ammoReserve = 120,
         isGrounded = true,
         interactionPrompt = null,
         saluteBannerText = null,
-        activeNpcCount = 44,
+        isDrivingVehicle = false,
+        activeVehicleName = null,
+        activeVehicleSpeedKmh = 0,
+        activeVehicleGear = "N",
+        activeVehicleHeadlightsOn = false,
+        drivableVehicleCount = 6,
+        activeStationId = null,
+        activeStationType = null,
+        activeStationLabel = null,
+        launchPhase = LaunchSimPhase.IDLE,
+        launchCountdownSec = 0,
+        launchAltitudeMeters = 0,
+        maintRepairActive = false,
+        maintRepairProgress = 0f,
+        maintConditionPercent = 100,
+        activeNpcCount = 64,
         visibleNpcCount = 0,
-        interactiveDoorCount = 7,
+        interactiveDoorCount = 9,
         fps = 60,
         drawCalls = 0,
         visibleTriangles = 0,
@@ -92,25 +114,31 @@ class BaseSimulationViewModel : ViewModel() {
         _uiState.update { it.copy(isSprinting = next) }
     }
 
-    fun triggerJump() {
-        tpsController.triggerJump()
-    }
+    fun triggerJump() = tpsController.triggerJump()
+    fun toggleCrouch() = tpsController.toggleCrouch()
+    fun toggleSit() = tpsController.toggleSit()
+    fun toggleWeapon() = tpsController.toggleWeaponEquipped()
+    fun triggerInteract() = tpsController.triggerContextInteraction()
 
-    fun toggleCrouch() {
-        tpsController.toggleCrouch()
-    }
+    // Phase 03 Weapon Actions
+    fun setFireHeld(held: Boolean) = tpsController.setFireHeld(held)
+    fun toggleAim() = tpsController.toggleAim()
+    fun triggerReload() = tpsController.triggerReload()
 
-    fun toggleSit() {
-        tpsController.toggleSit()
-    }
+    // Phase 03 Vehicle Controls
+    fun setVehicleSteer(v: Float) = tpsController.setVehicleSteer(v)
+    fun setVehicleThrottle(v: Float) = tpsController.setVehicleThrottle(v)
+    fun setVehicleBrake(v: Float) = tpsController.setVehicleBrake(v)
+    fun setVehicleReverse(v: Float) = tpsController.setVehicleReverse(v)
+    fun toggleVehicleHeadlights() = tpsController.triggerToggleHeadlights()
+    fun exitVehicle() = tpsController.triggerExitVehicle()
 
-    fun toggleWeapon() {
-        tpsController.toggleWeaponEquipped()
-    }
-
-    fun triggerInteract() {
-        tpsController.triggerContextInteraction()
-    }
+    // Phase 03 Control Room & Maintenance Station Actions
+    fun exitStation() = tpsController.triggerExitStation()
+    fun armLaunchSim() = tpsController.triggerArmLaunch()
+    fun startLaunchSim() = tpsController.triggerStartLaunchSim()
+    fun cancelLaunchSim() = tpsController.triggerCancelLaunch()
+    fun startMaintenanceRepair() = tpsController.triggerStartMaintenanceRepair()
 
     fun toggleAudioMute() {
         val next = !_uiState.value.isAudioMuted
@@ -146,3 +174,4 @@ class BaseSimulationViewModel : ViewModel() {
         audioEngine.release()
     }
 }
+

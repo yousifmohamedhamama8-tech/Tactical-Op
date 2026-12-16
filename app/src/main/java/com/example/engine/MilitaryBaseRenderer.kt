@@ -8,27 +8,34 @@ import android.util.Log
 import com.example.world.BaseCoreZonesBuilder
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseSpecializedZonesBuilder
+import com.example.world.DrivableVehicleManager
 import com.example.world.EnterableFloorZone
 import com.example.world.InteractiveDoor
+import com.example.world.InteractiveStation
 import com.example.world.NaturalSurroundingsBuilder
 import com.example.world.NpcSoldierManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
  * Full OpenGL ES 3.0 Physically Based Rendering (PBR) Renderer for the 3D Military Base Environment.
- * Phase 02 preserves all 10 approved base zones untouched and adds:
- * - 44 Animated NPC Soldiers with Frustum Culling + Distance-Based LOD Stand-Ins
- * - Articulated Hierarchical Player Rig (Walk, Run, Jump, Crouch, Sit, Equipped/Stowed Fictional Prop)
- * - 7 Enterable Buildings with Swinging Double Doors & Furnished Interiors
- * - 4 Surrounding Desert Mountain, Mesa, Rock & Vegetation Quadrant Chunks
- * - Procedural Ambient & Event Audio Integration
+ * Preserves 100% of Phase 01 + Phase 02 base zones, 44 original soldiers, 7 interiors & surroundings,
+ * and integrates Phase 03 systems:
+ * - 6 Drivable Military Vehicles with animated steering/rotating wheels, suspension tilt, headlights & brake lights
+ * - 2 Enterable Control Rooms (Radar Ops & Ballistic Missile Control Room) = 9 enterable buildings total
+ * - Active Motor Pool Maintenance Bays & 64 Total Living Base Personnel (with carried toolboxes & console ops)
+ * - Fictional Personal Weapon Muzzle Flash & Raycast Impact Sparks
+ * - Fictional Visual Launch Rocket & Smoke Plume Showcase
  */
 class MilitaryBaseRenderer(
     val controller: TpsController,
@@ -47,8 +54,11 @@ class MilitaryBaseRenderer(
     private val worldColliders = ArrayList<AABB>()
     private val interactiveDoors = ArrayList<InteractiveDoor>()
     private val enterableFloorZones = ArrayList<EnterableFloorZone>()
+    private val interactiveStations = ArrayList<InteractiveStation>()
+    private val vehicleManager = DrivableVehicleManager()
     private val npcManager = NpcSoldierManager()
     private var dynamicProps: DynamicPropMeshes? = null
+    private var phase3Meshes: Phase3DynamicMeshes? = null
 
     // Sky fullscreen triangle VAO
     private var skyVao = 0
@@ -70,6 +80,7 @@ class MilitaryBaseRenderer(
     private val invViewProjMatrix = FloatArray(16)
     private val identityMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
     private val torsoMatrix = FloatArray(16)
+    private val vehicleMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
     private val lightViewMatrix = FloatArray(16)
@@ -111,33 +122,38 @@ class MilitaryBaseRenderer(
         worldColliders.clear()
         interactiveDoors.clear()
         enterableFloorZones.clear()
+        interactiveStations.clear()
         dynamicProps?.release()
+        phase3Meshes?.release()
 
-        // 1. All 10 locked military base zones (with furnished interiors inside 7 existing buildings)
+        // 1. All 10 locked military base zones (now with 9 enterable buildings including Radar & Missile Control Rooms)
         staticChunks.add(BaseCoreZonesBuilder.buildTerrainAndRoadsChunk())
         staticChunks.add(BaseCoreZonesBuilder.buildMainEntranceChunk(worldColliders))
         staticChunks.add(BaseCoreZonesBuilder.buildPerimeterChunk(worldColliders))
         staticChunks.add(BaseCoreZonesBuilder.buildHqAndParadeChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(BaseSpecializedZonesBuilder.buildBarracksChunk(worldColliders, interactiveDoors, enterableFloorZones))
-        staticChunks.add(BaseSpecializedZonesBuilder.buildVehicleGarageChunk(worldColliders, interactiveDoors, enterableFloorZones))
-        staticChunks.add(BaseSpecializedZonesBuilder.buildAirDefenseChunk(worldColliders))
-        staticChunks.add(BaseSpecializedZonesBuilder.buildMissileUnitChunk(worldColliders))
+        staticChunks.add(BaseSpecializedZonesBuilder.buildVehicleGarageChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
+        staticChunks.add(BaseSpecializedZonesBuilder.buildAirDefenseChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
+        staticChunks.add(BaseSpecializedZonesBuilder.buildMissileUnitChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
         staticChunks.add(BaseSpecializedZonesBuilder.buildTrainingAreaChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(BaseSpecializedZonesBuilder.buildSupportFacilitiesChunk(worldColliders, interactiveDoors, enterableFloorZones))
 
         // 2. Natural Desert Mountain, Mesa, Rock & Arid Vegetation Surroundings outside perimeter
         staticChunks.addAll(NaturalSurroundingsBuilder.buildAllQuadrants())
 
-        // 3. Dynamic Soldier Rigs, Fictional Weapon Prop, Door Leaves, Radar & Flags
+        // 3. Dynamic Soldier Rigs, Fictional Weapon Prop, Door Leaves, Radar, Flags & Phase 03 Vehicle/FX Meshes
         dynamicProps = DynamicPropsBuilder.buildAll()
+        phase3Meshes = VehicleMeshesBuilder.buildAll()
 
-        // 4. Populate all 44 animated soldiers across Gate, Watchtowers, Training Groups & Patrols
+        // 4. Populate all 6 Drivable Military Vehicles + 64 Animated Living Base Personnel
+        vehicleManager.populateFleet()
         npcManager.populateBaseSoldiers()
 
         Log.i(
             TAG,
             "Built ${staticChunks.size} chunks, ${worldColliders.size} colliders, " +
-                "${interactiveDoors.size} enterable doors, ${npcManager.soldiers.size} NPC soldiers."
+                "${interactiveDoors.size} enterable doors, ${interactiveStations.size} interactive stations, " +
+                "${vehicleManager.vehicles.size} drivable vehicles, ${npcManager.soldiers.size} personnel."
         )
     }
 
@@ -222,7 +238,7 @@ class MilitaryBaseRenderer(
             rebuildShadowMap(quality.shadowMapSize)
         }
 
-        // 1. Update Animated Doors, Player Controller, NPC Soldiers & Ambient Audio Context
+        // 1. Update Animated Doors, Player/Vehicle Controller, Unoccupied Vehicles, NPC Soldiers & Audio Context
         for (door in interactiveDoors) {
             door.update(dt)
         }
@@ -232,9 +248,17 @@ class MilitaryBaseRenderer(
             staticColliders = worldColliders,
             doors = interactiveDoors,
             floorZones = enterableFloorZones,
+            stations = interactiveStations,
+            vehicleManager = vehicleManager,
             npcManager = npcManager,
             audioEngine = audioEngine
         )
+        // Gently coast any unoccupied vehicle to a clean stop if exited while rolling
+        for (veh in vehicleManager.vehicles) {
+            if (!veh.isOccupied && abs(veh.speedMps) > 0.01f) {
+                veh.updatePhysics(dt, 0f, 0.65f, 0f, 0f, worldColliders, interactiveDoors, vehicleManager.vehicles)
+            }
+        }
         npcManager.updateAll(
             dt = dt,
             worldTime = elapsedSeconds,
@@ -242,21 +266,29 @@ class MilitaryBaseRenderer(
             playerY = controller.playerY,
             playerZ = controller.playerZ,
             colliders = worldColliders,
+            vehicles = vehicleManager.vehicles,
             onSaluteSound = { audioEngine.playSaluteSnap() }
         )
 
-        // Modulate subtle training-ground & indoor audio ambience based on player position
+        // Positional ambient audio factors: Training Area, Motor Pool Workshop, and Control Rooms
         val distToTraining = hypot(controller.playerX + 84f, controller.playerZ - 81f)
         val trainingFactor = (1f - (distToTraining / 68f)).coerceIn(0f, 1f)
+        val distToWorkshop = hypot(controller.playerX - 88f, controller.playerZ + 6f)
+        val workshopFactor = (1f - (distToWorkshop / 42f)).coerceIn(0f, 1f)
+        val inControlRoom = controller.insideBuildingName?.let {
+            it.contains("RADAR", ignoreCase = true) || it.contains("MISSILE", ignoreCase = true)
+        } == true
         audioEngine.setEnvironmentState(
             trainingFactor = trainingFactor,
-            isIndoors = controller.insideBuildingName != null
+            isIndoors = controller.insideBuildingName != null,
+            workshopFactor = workshopFactor,
+            controlRoomAmbience = if (inControlRoom) 1f else 0f
         )
 
-        // 2. Setup Projection, View & Frustum (extend far plane so distant desert mountains never clip)
+        // 2. Setup Projection, View & Frustum
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         val farPlane = max(quality.maxDrawDistance + 240f, 680f)
-        Matrix.perspectiveM(projMatrix, 0, 56f, aspect, 0.30f, farPlane)
+        Matrix.perspectiveM(projMatrix, 0, if (controller.isAiming) 46f else 56f, aspect, 0.30f, farPlane)
         Matrix.setLookAtM(
             viewMatrix, 0,
             controller.camPosX, controller.camPosY, controller.camPosZ,
@@ -268,7 +300,7 @@ class MilitaryBaseRenderer(
         frustum.extractFromVP(viewProjMatrix)
 
         // 3. Directional Sun Light Ortho Shadow Matrix
-        val shadowRadius = if (controller.cameraMode == CameraMode.AERIAL_RECON) 135f else 82f
+        val shadowRadius = if (controller.cameraMode == CameraMode.AERIAL_RECON) 135f else 84f
         val snapStep = (shadowRadius * 2f) / currentShadowSize.coerceAtLeast(256)
         val focusX = floor(controller.playerX / snapStep) * snapStep
         val focusZ = floor(controller.playerZ / snapStep) * snapStep
@@ -299,7 +331,7 @@ class MilitaryBaseRenderer(
 
             val shadowMaxDistSq = (shadowRadius + 65f) * (shadowRadius + 65f)
             for (chunk in staticChunks) {
-                if (chunk.name.startsWith("surroundings_")) continue // Distant mountains don't need near shadow map
+                if (chunk.name.startsWith("surroundings_")) continue
                 if (chunk.bounds.distanceSqToPoint(focusX, 0f, focusZ) > shadowMaxDistSq) continue
                 for (mesh in chunk.meshes) {
                     if (!mesh.material.castsShadow) continue
@@ -308,7 +340,6 @@ class MilitaryBaseRenderer(
                     drawCalls++
                 }
             }
-            // Cast shadows for player, nearby soldiers & doors
             drawDynamicEntities(shadowPass = true, quality = quality)
 
             GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
@@ -391,16 +422,16 @@ class MilitaryBaseRenderer(
             }
         }
 
-        // 7. Dynamic Entities Pass (Player, 44 NPCs with LOD, Swinging Doors, Radar, Flags)
+        // 7. Dynamic Entities Pass (Player, 64 NPCs, 6 Drivable Vehicles, Doors, Radar, Flags, FX & Launch Sim)
         val dynStats = drawDynamicEntities(shadowPass = false, quality = quality)
         drawCalls += dynStats.draws
         visibleTris += dynStats.tris
         visibleNpcs = dynStats.visibleNpcs
 
-        // 8. Telemetry publish every 200ms
+        // 8. Telemetry publish every 160ms
         fpsAccumTime += dt
         fpsFrameCount++
-        if (fpsAccumTime >= 0.20f) {
+        if (fpsAccumTime >= 0.16f) {
             currentFps = (fpsFrameCount / fpsAccumTime).toInt().coerceIn(1, 120)
             fpsAccumTime = 0f
             fpsFrameCount = 0
@@ -410,6 +441,8 @@ class MilitaryBaseRenderer(
             } else {
                 null
             }
+            val actVeh = controller.activeVehicle
+            val actSt = controller.activeStation
             onTelemetryUpdate(
                 SimulationSnapshot(
                     playerX = controller.playerX,
@@ -419,10 +452,35 @@ class MilitaryBaseRenderer(
                     currentSector = sector,
                     insideBuildingName = controller.insideBuildingName,
                     posture = controller.posture,
+                    animState = controller.animState,
                     isWeaponEquipped = controller.isWeaponEquipped,
+                    isAiming = controller.isAiming,
+                    isReloading = controller.isReloading,
+                    ammoInMag = controller.ammoInMag,
+                    ammoReserve = controller.ammoReserve,
                     isGrounded = controller.isGrounded,
                     interactionPrompt = controller.currentInteractionPrompt,
                     saluteBannerText = saluteBanner,
+                    isDrivingVehicle = actVeh != null,
+                    activeVehicleName = actVeh?.category?.displayName,
+                    activeVehicleSpeedKmh = actVeh?.speedKmh() ?: 0,
+                    activeVehicleGear = when {
+                        actVeh == null -> "N"
+                        actVeh.isReversing -> "R"
+                        abs(actVeh.speedMps) > 0.25f -> "D"
+                        else -> "N"
+                    },
+                    activeVehicleHeadlightsOn = actVeh?.headlightsOn ?: false,
+                    drivableVehicleCount = vehicleManager.vehicles.size,
+                    activeStationId = actSt?.id,
+                    activeStationType = actSt?.stationType,
+                    activeStationLabel = actSt?.label,
+                    launchPhase = controller.launchPhase,
+                    launchCountdownSec = kotlin.math.ceil(controller.launchCountdownTimer.toDouble()).toInt().coerceAtLeast(0),
+                    launchAltitudeMeters = controller.launchRocketY.roundToInt(),
+                    maintRepairActive = controller.maintRepairActive,
+                    maintRepairProgress = controller.maintRepairProgress,
+                    maintConditionPercent = controller.currentMaintenanceCondition(),
                     activeNpcCount = npcManager.soldiers.size,
                     visibleNpcCount = visibleNpcs,
                     interactiveDoorCount = interactiveDoors.size,
@@ -473,26 +531,32 @@ class MilitaryBaseRenderer(
 
     private fun drawDynamicEntities(shadowPass: Boolean, quality: GraphicsQuality): DynamicStats {
         val props = dynamicProps ?: return DynamicStats(0, 0, 0)
+        val p3 = phase3Meshes
         var draws = 0
         var tris = 0
         var visibleNpcs = 0
 
-        // A. Articulated Third-Person Player (always full detail, visible stowed or equipped fictional rifle prop)
+        // A. Articulated Third-Person Player (full detail, with optional muzzle flash on shot)
+        val playerHoldingWeapon = controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
+        val playerStowedWeapon = !controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
         drawHumanoid(
             rig = props.playerRig,
             rifleProp = props.fictionalRifleProp,
+            toolboxProp = p3?.mechanicToolbox,
+            muzzleFlashProp = if (controller.muzzleFlashTimer > 0f && playerHoldingWeapon) p3?.muzzleFlash else null,
             x = controller.playerX,
             y = controller.playerY,
             z = controller.playerZ,
             yawDeg = controller.playerYawDeg,
             pose = controller.playerPose,
-            holdingWeapon = controller.isWeaponEquipped,
-            stowedOnBack = !controller.isWeaponEquipped,
+            holdingWeapon = playerHoldingWeapon,
+            stowedOnBack = playerStowedWeapon,
+            carryingToolbox = false,
             shadowPass = shadowPass,
             useLod = false
         ).let { draws += it.first; tris += it.second }
 
-        // B. 44 Animated NPC Soldiers with Frustum Culling + Distance LOD Optimization
+        // B. 64 Animated Living Base Personnel with Frustum Culling + Distance LOD Optimization
         val npcMaxDist = when (quality) {
             GraphicsQuality.LOW -> 135f
             GraphicsQuality.MEDIUM -> 185f
@@ -528,6 +592,8 @@ class MilitaryBaseRenderer(
             drawHumanoid(
                 rig = rig,
                 rifleProp = props.fictionalRifleProp,
+                toolboxProp = p3?.mechanicToolbox,
+                muzzleFlashProp = null,
                 x = npc.x,
                 y = npc.y,
                 z = npc.z,
@@ -535,12 +601,60 @@ class MilitaryBaseRenderer(
                 pose = npc.pose,
                 holdingWeapon = npc.carriesWeaponProp && npc.state != com.example.world.NpcState.SALUTING,
                 stowedOnBack = npc.carriesWeaponProp && npc.state == com.example.world.NpcState.SALUTING,
+                carryingToolbox = npc.carriesToolbox && npc.state != com.example.world.NpcState.SALUTING,
                 shadowPass = shadowPass,
                 useLod = useLod
             ).let { draws += it.first; tris += it.second }
         }
 
-        // C. Interactive Swinging Double Doors on all 7 Enterable Buildings
+        // C. 6 Drivable Military Vehicles (Animated Steering/Spinning Wheels, Suspension Pitch/Roll, Headlights & Brake Lights)
+        if (p3 != null) {
+            val vehMaxDistSq = (quality.maxDrawDistance + 40f) * (quality.maxDrawDistance + 40f)
+            for (veh in vehicleManager.vehicles) {
+                val meshSet = p3.vehicles[veh.category] ?: continue
+                val dx = veh.x - controller.camPosX
+                val dz = veh.z - controller.camPosZ
+                if (!shadowPass) {
+                    if (dx * dx + dz * dz > vehMaxDistSq) continue
+                    if (!frustum.intersectsAABB(veh.worldColliderAabb())) continue
+                } else {
+                    val pdx = veh.x - controller.playerX
+                    val pdz = veh.z - controller.playerZ
+                    if (pdx * pdx + pdz * pdz > 88f * 88f) continue
+                }
+
+                // Chassis transform with smooth suspension pitch (accel/brake) and body roll (turning)
+                Matrix.setIdentityM(vehicleMatrix, 0)
+                Matrix.translateM(vehicleMatrix, 0, veh.x, 0f, veh.z)
+                Matrix.rotateM(vehicleMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
+                Matrix.rotateM(vehicleMatrix, 0, veh.suspensionPitchDeg, 1f, 0f, 0f)
+                Matrix.rotateM(vehicleMatrix, 0, veh.suspensionRollDeg, 0f, 0f, 1f)
+
+                drawDynamicChunk(meshSet.chassis, vehicleMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+                if (!shadowPass) {
+                    val hlMesh = if (veh.headlightsOn || timeOfDay.nightFactor > 0.45f) meshSet.headlightsOn else meshSet.headlightsOff
+                    val blMesh = if (veh.isBraking) meshSet.brakeLightsOn else meshSet.brakeLightsOff
+                    drawDynamicChunk(hlMesh, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    drawDynamicChunk(blMesh, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                }
+
+                // Render each individually mounted wheel with steering (front axles) and forward spin
+                for (wm in veh.wheelMounts) {
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, veh.x, 0f, veh.z)
+                    Matrix.rotateM(modelMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
+                    Matrix.translateM(modelMatrix, 0, wm.localX, wm.localY, wm.localZ)
+                    if (wm.isSteerable) {
+                        Matrix.rotateM(modelMatrix, 0, veh.steerAngleDeg, 0f, 1f, 0f)
+                    }
+                    Matrix.rotateM(modelMatrix, 0, veh.wheelSpinDeg, 1f, 0f, 0f)
+                    drawDynamicChunk(meshSet.wheel, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                }
+            }
+        }
+
+        // D. Interactive Swinging Double Doors on all 9 Enterable Buildings
         val doorMaxDistSq = (quality.detailLodDistance + 45f) * (quality.detailLodDistance + 45f)
         for (door in interactiveDoors) {
             val dx = door.centerX - controller.camPosX
@@ -551,20 +665,18 @@ class MilitaryBaseRenderer(
             ) continue
 
             val swingDeg = door.openFraction * 92f
-            // Left door leaf swings outward around left hinge
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, door.leftHingeX, door.centerY, door.leftHingeZ)
             Matrix.rotateM(modelMatrix, 0, door.yawDeg - swingDeg, 0f, 1f, 0f)
             drawDynamicChunk(props.doorLeafLeft, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-            // Right door leaf swings outward around right hinge
             Matrix.setIdentityM(modelMatrix, 0)
             Matrix.translateM(modelMatrix, 0, door.rightHingeX, door.centerY, door.rightHingeZ)
             Matrix.rotateM(modelMatrix, 0, door.yawDeg + swingDeg, 0f, 1f, 0f)
             drawDynamicChunk(props.doorLeafRight, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
         }
 
-        // D. Rotating Surveillance Radar Dish in Air Defense Unit Area
+        // E. Rotating Surveillance Radar Dish in Air Defense Unit Area
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(
             modelMatrix, 0,
@@ -575,7 +687,7 @@ class MilitaryBaseRenderer(
         Matrix.rotateM(modelMatrix, 0, (elapsedSeconds * 20f) % 360f, 0f, 1f, 0f)
         drawDynamicChunk(props.radarDish, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-        // E. Ceremonial Waving Flags atop Parade Ground Flagpoles
+        // F. Ceremonial Waving Flags atop Parade Ground Flagpoles
         if (!shadowPass) {
             for ((idx, triple) in BaseSectorsMetadata.FLAGPOLE_POSITIONS.withIndex()) {
                 val (fx, fh, fz) = triple
@@ -587,16 +699,47 @@ class MilitaryBaseRenderer(
             }
         }
 
+        // G. Phase 03 Fictional Visual Launch Rocket + Exhaust Flame Showcase (at Pad 82, -69)
+        if (!shadowPass && p3 != null && controller.launchPhase == LaunchSimPhase.LAUNCHING) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, TpsController.LAUNCH_PAD_X, controller.launchRocketY, TpsController.LAUNCH_PAD_Z)
+            Matrix.rotateM(modelMatrix, 0, (elapsedSeconds * 16f) % 360f, 0f, 1f, 0f)
+            drawDynamicChunk(p3.simRocket, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+
+            val pulse = 0.85f + 0.28f * abs(sin(elapsedSeconds * 34f))
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, TpsController.LAUNCH_PAD_X, controller.launchRocketY, TpsController.LAUNCH_PAD_Z)
+            Matrix.scaleM(modelMatrix, 0, pulse, 0.9f + pulse * 0.45f, pulse)
+            drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+        }
+
+        // H. Phase 03 Lightweight Pooled Visual FX (Weapon Impact Sparks & Launch Smoke Plume)
+        if (!shadowPass && p3 != null) {
+            for (fx in controller.visualEffects) {
+                if (!fx.isAlive) continue
+                val lifeFrac = (fx.life / fx.maxLife).coerceIn(0f, 1f)
+                val s = fx.scale * (if (fx.isSmoke) (0.75f + (1f - lifeFrac) * 0.9f) else lifeFrac)
+                if (s < 0.03f) continue
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, fx.x, fx.y, fx.z)
+                Matrix.scaleM(modelMatrix, 0, s, s, s)
+                val fxMesh = if (fx.isSmoke) p3.smokePuff else p3.sparkEffect
+                drawDynamicChunk(fxMesh, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            }
+        }
+
         return DynamicStats(draws, tris, visibleNpcs)
     }
 
     /**
      * Renders a hierarchical articulated 3D soldier (torso -> head, shoulder-pivoted arms, optional fictional prop,
-     * and hip-pivoted legs), or a 1-draw-call LOD stand-in for distant soldiers.
+     * optional muzzle flash, optional mechanic toolbox, and hip-pivoted legs), or a 1-draw-call LOD stand-in.
      */
     private fun drawHumanoid(
         rig: HumanoidMeshSet,
         rifleProp: SectorRenderChunk,
+        toolboxProp: SectorRenderChunk?,
+        muzzleFlashProp: SectorRenderChunk?,
         x: Float,
         y: Float,
         z: Float,
@@ -604,6 +747,7 @@ class MilitaryBaseRenderer(
         pose: HumanoidPose,
         holdingWeapon: Boolean,
         stowedOnBack: Boolean,
+        carryingToolbox: Boolean,
         shadowPass: Boolean,
         useLod: Boolean
     ): Pair<Int, Int> {
@@ -633,7 +777,7 @@ class MilitaryBaseRenderer(
         Matrix.rotateM(modelMatrix, 0, pose.headPitchDeg, 1f, 0f, 0f)
         drawDynamicChunk(rig.head, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-        // 3. Left Arm (pivoting accurately on left shoulder ball joint at X = -0.29, Y = +0.50)
+        // 3. Left Arm (shoulder ball joint at X = -0.29, Y = +0.50)
         System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
         Matrix.translateM(modelMatrix, 0, -0.29f, 0.50f, 0f)
         Matrix.rotateM(modelMatrix, 0, pose.leftArmPitchDeg, 1f, 0f, 0f)
@@ -641,7 +785,7 @@ class MilitaryBaseRenderer(
         Matrix.translateM(modelMatrix, 0, 0.29f, 0f, 0f)
         drawDynamicChunk(rig.leftArm, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-        // 4. Right Arm (pivoting accurately on right shoulder ball joint at X = +0.29, Y = +0.50)
+        // 4. Right Arm (shoulder ball joint at X = +0.29, Y = +0.50)
         System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
         Matrix.translateM(modelMatrix, 0, 0.29f, 0.50f, 0f)
         Matrix.rotateM(modelMatrix, 0, pose.rightArmPitchDeg, 1f, 0f, 0f)
@@ -649,19 +793,32 @@ class MilitaryBaseRenderer(
         Matrix.translateM(modelMatrix, 0, -0.29f, 0f, 0f)
         drawDynamicChunk(rig.rightArm, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-        // 5. Optional Fictional Visual Rifle Prop (either held in hands or slung neatly across back)
+        // 4B. Optional Carried Red Mechanic Toolbox attached to Right Hand
+        if (!shadowPass && carryingToolbox && toolboxProp != null) {
+            System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+            Matrix.translateM(modelMatrix, 0, 0.38f, -0.02f, 0.08f)
+            drawDynamicChunk(toolboxProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+        }
+
+        // 5. Optional Fictional Visual Rifle Prop + Muzzle Flash
         if (!shadowPass && (holdingWeapon || stowedOnBack)) {
             System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
             if (holdingWeapon) {
-                Matrix.translateM(modelMatrix, 0, 0.14f, 0.27f, 0.36f)
+                Matrix.translateM(modelMatrix, 0, 0.14f, 0.28f, 0.38f)
                 Matrix.rotateM(modelMatrix, 0, (pose.rightArmPitchDeg + 56f) * 0.45f, 1f, 0f, 0f)
-                Matrix.rotateM(modelMatrix, 0, -14f, 0f, 1f, 0f)
+                Matrix.rotateM(modelMatrix, 0, -10f, 0f, 1f, 0f)
+                drawDynamicChunk(rifleProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                if (muzzleFlashProp != null) {
+                    Matrix.translateM(modelMatrix, 0, 0f, 0.03f, 0.62f)
+                    Matrix.rotateM(modelMatrix, 0, (elapsedSeconds * 780f) % 360f, 0f, 0f, 1f)
+                    drawDynamicChunk(muzzleFlashProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                }
             } else {
                 Matrix.translateM(modelMatrix, 0, 0.02f, 0.34f, -0.32f)
                 Matrix.rotateM(modelMatrix, 0, 90f, 0f, 1f, 0f)
                 Matrix.rotateM(modelMatrix, 0, 48f, 0f, 0f, 1f)
+                drawDynamicChunk(rifleProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
             }
-            drawDynamicChunk(rifleProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
         }
 
         // 6. Left & Right Legs (pivoting at hip Y = 0.88m)

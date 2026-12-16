@@ -18,7 +18,7 @@
     <string name="label_shadow_quality">Sun Shadow Maps</string>
     <string name="label_draw_distance">LOD Draw Distance</string>
     <string name="label_render_stats">GPU Telemetry</string>
-    <string name="hint_controls">Left Stick: Move  |  Drag Right: Look  |  Tap Actions: Jump / Crouch / Sit / Interact</string>
+    <string name="hint_controls">Left Stick: Move  |  Drag Right: Look  |  Approach Vehicles, Doors &amp; Consoles to Interact</string>
     <string name="btn_jump">JUMP</string>
     <string name="btn_crouch">CROUCH</string>
     <string name="btn_sit">SIT</string>
@@ -33,8 +33,15 @@
     <string name="cd_jump_button">Jump or stand up</string>
     <string name="cd_crouch_toggle">Toggle crouch posture</string>
     <string name="cd_sit_toggle">Toggle sit and stand posture</string>
-    <string name="cd_weapon_toggle">Equip or stow simulation rifle prop</string>
-    <string name="cd_interact_button">Interact with nearby building door or soldier</string>
+    <string name="cd_weapon_toggle">Equip or stow simulation weapon prop</string>
+    <string name="cd_weapon_fire">Fire simulation weapon</string>
+    <string name="cd_weapon_aim">Toggle weapon aiming view</string>
+    <string name="cd_weapon_reload">Reload simulation magazine</string>
+    <string name="cd_steer_left">Steer vehicle left</string>
+    <string name="cd_steer_right">Steer vehicle right</string>
+    <string name="cd_vehicle_lights">Toggle vehicle headlights</string>
+    <string name="cd_exit_vehicle">Exit military vehicle</string>
+    <string name="cd_interact_button">Interact with nearby door, vehicle, console, or soldier</string>
     <string name="cd_audio_toggle">Mute or unmute ambient audio and sound effects</string>
     <string name="cd_hud_toggle">Toggle HUD visibility</string>
     <string name="cd_reset_view">Recenter camera behind operator</string>

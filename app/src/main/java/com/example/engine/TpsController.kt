@@ -1,10 +1,15 @@
 package com.example.engine
 
+import com.example.world.DrivableVehicle
+import com.example.world.DrivableVehicleManager
 import com.example.world.EnterableFloorZone
 import com.example.world.InteractiveDoor
+import com.example.world.InteractiveStation
 import com.example.world.NpcSoldierManager
 import com.example.world.SectorZoneInfo
+import com.example.world.StationType
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.exp
@@ -22,12 +27,49 @@ enum class PlayerPosture(val label: String) {
     SITTING("SIT")
 }
 
+enum class InteractionType {
+    DOOR,
+    VEHICLE_ENTER,
+    RADAR_CONSOLE,
+    MISSILE_CONSOLE,
+    MAINTENANCE_BAY,
+    NPC_GREET
+}
+
+enum class LaunchSimPhase(val label: String) {
+    IDLE("STANDBY"),
+    ARMED("SIM ARMED"),
+    COUNTDOWN("COUNTDOWN"),
+    LAUNCHING("LAUNCH VISUAL"),
+    COMPLETE("CYCLE COMPLETE")
+}
+
 data class InteractionPrompt(
     val label: String,
-    val isDoor: Boolean,
-    val isDoorOpen: Boolean,
+    val type: InteractionType,
+    val isDoorOpen: Boolean = false,
     val targetId: String
-)
+) {
+    val isDoor: Boolean get() = type == InteractionType.DOOR
+}
+
+/**
+ * Lightweight pooled visual effect for fictional weapon impact sparks or launch smoke puffs.
+ */
+data class VisualEffectParticle(
+    var x: Float = 0f,
+    var y: Float = 0f,
+    var z: Float = 0f,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    var vz: Float = 0f,
+    var scale: Float = 0.25f,
+    var life: Float = 0f,
+    var maxLife: Float = 0.4f,
+    var isSmoke: Boolean = false
+) {
+    val isAlive: Boolean get() = life > 0f
+}
 
 data class SimulationSnapshot(
     val playerX: Float,
@@ -37,10 +79,33 @@ data class SimulationSnapshot(
     val currentSector: SectorZoneInfo,
     val insideBuildingName: String?,
     val posture: PlayerPosture,
+    val animState: PlayerAnimState,
     val isWeaponEquipped: Boolean,
+    val isAiming: Boolean,
+    val isReloading: Boolean,
+    val ammoInMag: Int,
+    val ammoReserve: Int,
     val isGrounded: Boolean,
     val interactionPrompt: InteractionPrompt?,
     val saluteBannerText: String?,
+    // Phase 03 Vehicle State
+    val isDrivingVehicle: Boolean,
+    val activeVehicleName: String?,
+    val activeVehicleSpeedKmh: Int,
+    val activeVehicleGear: String,
+    val activeVehicleHeadlightsOn: Boolean,
+    val drivableVehicleCount: Int,
+    // Phase 03 Control Room & Maintenance Station State
+    val activeStationId: String?,
+    val activeStationType: StationType?,
+    val activeStationLabel: String?,
+    val launchPhase: LaunchSimPhase,
+    val launchCountdownSec: Int,
+    val launchAltitudeMeters: Int,
+    val maintRepairActive: Boolean,
+    val maintRepairProgress: Float,
+    val maintConditionPercent: Int,
+    // Base Stats & Performance Telemetry
     val activeNpcCount: Int,
     val visibleNpcCount: Int,
     val interactiveDoorCount: Int,
@@ -51,9 +116,9 @@ data class SimulationSnapshot(
 )
 
 /**
- * Manages the Third-Person Perspective (TPS) operator movement, jump/crouch/sit/weapon states,
- * enterable building stair/floor sampling, door collision & context interaction,
- * human-scale TPS camera orbit + wall-avoidance raycasting, and Aerial Recon camera mode.
+ * Manages the Third-Person Perspective (TPS) operator movement, Phase 03 animation state machine,
+ * fictional personal weapon gameplay, drivable military vehicles, interactive Radar/Missile/Maintenance
+ * stations, cinematic fictional launch visualization, door/NPC interactions, and TPS/Vehicle/Aerial cameras.
  */
 class TpsController {
     // Player state (starts just inside Main Entrance Gate facing North into Parade Ground & HQ)
@@ -64,14 +129,78 @@ class TpsController {
     @Volatile var walkCyclePhase = 0f; private set
     @Volatile var currentSpeedNorm = 0f; private set
 
-    // Phase 02 Expanded Player Movement Abilities
+    // Phase 02 + 03 Player Movement & Animation State Machine
     @Volatile var posture = PlayerPosture.STANDING; private set
+    @Volatile var animState = PlayerAnimState.IDLE; private set
     @Volatile var isWeaponEquipped = false; private set
     @Volatile var isGrounded = true; private set
     @Volatile var insideBuildingName: String? = null; private set
     @Volatile var currentInteractionPrompt: InteractionPrompt? = null; private set
     private var verticalVelocity = 0f
     private var lastFootstepHalfCycle = 0
+    private var landingTimer = 0f
+    private var standUpTimer = 0f
+    private var doorReachTimer = 0f
+    private var vehicleTransTimer = 0f
+    private var lastTurnRateDeg = 0f
+    private var previousYawDeg = 180f
+
+    // Phase 03 Fictional Personal Weapon Gameplay (visual game mechanics only)
+    @Volatile var isAiming = false; private set
+    @Volatile var isReloading = false; private set
+    @Volatile var ammoInMag = 30; private set
+    @Volatile var ammoReserve = 120; private set
+    @Volatile var muzzleFlashTimer = 0f; private set
+    @Volatile var recoilKick = 0f; private set
+    private var fireCooldown = 0f
+    private var reloadTimer = 0f
+    @Volatile private var isFireHeld = false
+    @Volatile private var pendingSingleShot = false
+    @Volatile private var pendingReload = false
+    @Volatile private var pendingToggleAim = false
+
+    // Pooled visual FX particles (weapon impact sparks & fictional launch smoke plume)
+    val visualEffects = Array(36) { VisualEffectParticle() }
+    private var fxCursor = 0
+
+    // Phase 03 Active Vehicle State & Touch Inputs
+    @Volatile var activeVehicle: DrivableVehicle? = null; private set
+    @Volatile private var vehThrottle = 0f
+    @Volatile private var vehBrake = 0f
+    @Volatile private var vehReverse = 0f
+    @Volatile private var vehSteer = 0f
+    @Volatile private var pendingExitVehicle = false
+    @Volatile private var pendingToggleHeadlights = false
+
+    // Phase 03 Interactive Control Room & Maintenance Station State
+    @Volatile var activeStation: InteractiveStation? = null; private set
+    @Volatile private var pendingExitStation = false
+    private var savedBeforeStationX = 0f
+    private var savedBeforeStationY = 0f
+    private var savedBeforeStationZ = 0f
+    private var savedBeforeStationYaw = 180f
+
+    // Phase 03 Fictional Ballistic Launch Simulation (Game Visual Sequence Only)
+    @Volatile var launchPhase = LaunchSimPhase.IDLE; private set
+    @Volatile var launchCountdownTimer = 0f; private set
+    @Volatile var launchRocketY = 0f; private set
+    @Volatile var launchFlightTime = 0f; private set
+    private var lastCountdownBeepInt = 6
+    private var launchSmokeAccum = 0f
+    @Volatile private var pendingArmLaunch = false
+    @Volatile private var pendingStartLaunch = false
+    @Volatile private var pendingCancelLaunch = false
+
+    // Phase 03 Fictional Maintenance Repair State
+    @Volatile var maintRepairActive = false; private set
+    @Volatile var maintRepairProgress = 0f; private set
+    private var maintSoundTimer = 0f
+    private val stationConditionMap = hashMapOf(
+        "service_bay_1" to 64,
+        "service_bay_2" to 72,
+        "maint_workshop_diag" to 58
+    )
+    @Volatile private var pendingStartMaintRepair = false
 
     // Smoothly interpolated hierarchical pose for the TPS operator
     val playerPose = HumanoidPose()
@@ -111,6 +240,7 @@ class TpsController {
 
     private val pushScratch = FloatArray(2)
 
+    // --- On-Foot Controls ---
     fun setJoystickInput(nx: Float, ny: Float) {
         joyX = nx.coerceIn(-1f, 1f)
         joyY = ny.coerceIn(-1f, 1f)
@@ -131,24 +261,39 @@ class TpsController {
         pendingResetCamera = true
     }
 
-    fun triggerJump() {
-        pendingJump = true
+    fun triggerJump() { pendingJump = true }
+    fun toggleCrouch() { pendingToggleCrouch = true }
+    fun toggleSit() { pendingToggleSit = true }
+    fun toggleWeaponEquipped() { pendingToggleWeapon = true }
+    fun triggerContextInteraction() { pendingInteract = true }
+
+    // --- Phase 03 Weapon Controls ---
+    fun setFireHeld(held: Boolean) {
+        isFireHeld = held
+        if (held) pendingSingleShot = true
     }
 
-    fun toggleCrouch() {
-        pendingToggleCrouch = true
-    }
+    fun toggleAim() { pendingToggleAim = true }
+    fun triggerReload() { pendingReload = true }
 
-    fun toggleSit() {
-        pendingToggleSit = true
-    }
+    // --- Phase 03 Vehicle Controls ---
+    fun setVehicleThrottle(v: Float) { vehThrottle = v.coerceIn(0f, 1f) }
+    fun setVehicleBrake(v: Float) { vehBrake = v.coerceIn(0f, 1f) }
+    fun setVehicleReverse(v: Float) { vehReverse = v.coerceIn(0f, 1f) }
+    fun setVehicleSteer(v: Float) { vehSteer = v.coerceIn(-1f, 1f) }
+    fun triggerExitVehicle() { pendingExitVehicle = true }
+    fun triggerToggleHeadlights() { pendingToggleHeadlights = true }
 
-    fun toggleWeaponEquipped() {
-        pendingToggleWeapon = true
-    }
+    // --- Phase 03 Control Room & Maintenance Actions ---
+    fun triggerExitStation() { pendingExitStation = true }
+    fun triggerArmLaunch() { pendingArmLaunch = true }
+    fun triggerStartLaunchSim() { pendingStartLaunch = true }
+    fun triggerCancelLaunch() { pendingCancelLaunch = true }
+    fun triggerStartMaintenanceRepair() { pendingStartMaintRepair = true }
 
-    fun triggerContextInteraction() {
-        pendingInteract = true
+    fun currentMaintenanceCondition(): Int {
+        val id = activeStation?.id ?: return 100
+        return stationConditionMap[id] ?: 75
     }
 
     fun update(
@@ -157,11 +302,27 @@ class TpsController {
         staticColliders: List<AABB>,
         doors: List<InteractiveDoor>,
         floorZones: List<EnterableFloorZone>,
+        stations: List<InteractiveStation>,
+        vehicleManager: DrivableVehicleManager,
         npcManager: NpcSoldierManager,
         audioEngine: BaseAudioEngine?
     ) {
-        // 1. Apply pending teleport
+        // 0. Update lightweight visual FX particles (weapon sparks & launch smoke plume)
+        updateVisualEffects(dt)
+
+        // 1. Apply pending teleport (cleanly exits any vehicle or station first)
         pendingTeleport?.let { sec ->
+            if (activeVehicle != null) {
+                activeVehicle?.isOccupied = false
+                activeVehicle = null
+            }
+            if (activeStation != null) {
+                activeStation = null
+                maintRepairActive = false
+                launchPhase = LaunchSimPhase.IDLE
+            }
+            isAiming = false
+            isReloading = false
             playerX = sec.spawnX
             playerZ = sec.spawnZ
             playerY = sampleFloorY(playerX, playerZ, floorZones)
@@ -178,44 +339,12 @@ class TpsController {
         }
 
         if (pendingResetCamera) {
-            cameraYawDeg = playerYawDeg
+            cameraYawDeg = activeVehicle?.yawDeg ?: playerYawDeg
             cameraPitchDeg = if (cameraMode == CameraMode.TPS_FOLLOW) 13.5f else 36f
             pendingResetCamera = false
         }
 
-        // 2. Process discrete posture & equipment actions
-        if (pendingToggleWeapon) {
-            isWeaponEquipped = !isWeaponEquipped
-            audioEngine?.playWeaponToggle()
-            pendingToggleWeapon = false
-        }
-
-        if (pendingToggleCrouch) {
-            posture = if (posture == PlayerPosture.CROUCHING) PlayerPosture.STANDING else PlayerPosture.CROUCHING
-            if (posture == PlayerPosture.CROUCHING) isSprinting = false
-            pendingToggleCrouch = false
-        }
-
-        if (pendingToggleSit) {
-            posture = if (posture == PlayerPosture.SITTING) PlayerPosture.STANDING else PlayerPosture.SITTING
-            if (posture == PlayerPosture.SITTING) isSprinting = false
-            pendingToggleSit = false
-        }
-
-        if (pendingJump) {
-            if (posture == PlayerPosture.SITTING) {
-                // Standing up cleanly from a sit on first press
-                posture = PlayerPosture.STANDING
-            } else if (isGrounded && cameraMode == CameraMode.TPS_FOLLOW) {
-                posture = PlayerPosture.STANDING
-                verticalVelocity = 6.7f
-                isGrounded = false
-                audioEngine?.playJump()
-            }
-            pendingJump = false
-        }
-
-        // 3. Consume touch orbit deltas
+        // 2. Consume touch orbit deltas
         val dYaw: Float
         val dPitch: Float
         synchronized(orbitLock) {
@@ -225,16 +354,423 @@ class TpsController {
             pendingPitchDelta = 0f
         }
         cameraYawDeg = (cameraYawDeg + dYaw) % 360f
-        val minPitch = if (cameraMode == CameraMode.TPS_FOLLOW) -12f else 18f
+        val minPitch = if (cameraMode == CameraMode.TPS_FOLLOW) -10f else 18f
         val maxPitch = if (cameraMode == CameraMode.TPS_FOLLOW) 58f else 74f
         cameraPitchDeg = (cameraPitchDeg + dPitch).coerceIn(minPitch, maxPitch)
 
-        // 4. Camera-relative horizontal movement
-        val inputMag = hypot(joyX, joyY).coerceAtMost(1f)
-        if (inputMag > 0.05f) {
-            // Moving automatically stands the operator up from sitting
+        // 3. Always update the Fictional Ballistic Launch Simulation timer (even during cinematic camera)
+        updateLaunchSimulation(dt, audioEngine)
+
+        // 4. Branch cleanly by active gameplay mode: STATION vs VEHICLE vs ON-FOOT
+        val curStation = activeStation
+        val curVehicle = activeVehicle
+
+        if (curStation != null) {
+            updateStationMode(dt, worldTime, curStation, audioEngine)
+        } else if (curVehicle != null) {
+            updateVehicleDrivingMode(dt, curVehicle, staticColliders, doors, vehicleManager, audioEngine)
+        } else {
+            updateOnFootMode(
+                dt = dt,
+                worldTime = worldTime,
+                staticColliders = staticColliders,
+                doors = doors,
+                floorZones = floorZones,
+                stations = stations,
+                vehicleManager = vehicleManager,
+                npcManager = npcManager,
+                audioEngine = audioEngine
+            )
+        }
+
+        // 5. Smooth Camera Update (supports Cinematic Launch View, Vehicle Chase, Interior TPS, Exterior TPS, Aerial)
+        val desired = computeDesiredCamera(staticColliders, doors)
+        val camLerpPos = if (launchPhase == LaunchSimPhase.LAUNCHING) 4.2f else 11.5f
+        val camLerpTgt = if (launchPhase == LaunchSimPhase.LAUNCHING) 6.0f else 14.0f
+        val smoothPos = 1f - exp(-camLerpPos * dt)
+        val smoothTgt = 1f - exp(-camLerpTgt * dt)
+        camPosX += (desired[0] - camPosX) * smoothPos
+        camPosY += (desired[1] - camPosY) * smoothPos
+        camPosZ += (desired[2] - camPosZ) * smoothPos
+        camTargetX += (desired[3] - camTargetX) * smoothTgt
+        camTargetY += (desired[4] - camTargetY) * smoothTgt
+        camTargetZ += (desired[5] - camTargetZ) * smoothTgt
+    }
+
+    private fun updateStationMode(
+        dt: Float,
+        worldTime: Float,
+        station: InteractiveStation,
+        audioEngine: BaseAudioEngine?
+    ) {
+        currentInteractionPrompt = null
+        currentSpeedNorm = 0f
+        isFireHeld = false
+
+        // Position operator cleanly at console seat or standing at maintenance bay
+        playerX = station.seatX
+        playerY = station.seatY
+        playerZ = station.seatZ
+        playerYawDeg = station.seatYawDeg
+
+        // Handle Maintenance Repair Simulation progress
+        if (pendingStartMaintRepair && station.stationType == StationType.VEHICLE_MAINTENANCE && !maintRepairActive) {
+            maintRepairActive = true
+            maintRepairProgress = 0f
+            maintSoundTimer = 0f
+            audioEngine?.playMaintenanceTool()
+        }
+        pendingStartMaintRepair = false
+
+        if (maintRepairActive && station.stationType == StationType.VEHICLE_MAINTENANCE) {
+            maintRepairProgress = (maintRepairProgress + dt * 0.24f).coerceAtMost(1f)
+            maintSoundTimer += dt
+            if (maintSoundTimer >= 0.95f) {
+                maintSoundTimer = 0f
+                audioEngine?.playMaintenanceTool()
+            }
+            val startCond = stationConditionMap[station.id] ?: 68
+            if (maintRepairProgress >= 1f) {
+                stationConditionMap[station.id] = 100
+                maintRepairActive = false
+                audioEngine?.playConsoleBeep()
+            } else {
+                stationConditionMap[station.id] = (startCond + (100 - startCond) * dt * 0.3f).toInt().coerceAtMost(99)
+            }
+        }
+
+        // Handle Fictional Missile Launch Controls
+        if (station.stationType == StationType.MISSILE_CONTROL_CONSOLE) {
+            if (pendingArmLaunch && (launchPhase == LaunchSimPhase.IDLE || launchPhase == LaunchSimPhase.COMPLETE)) {
+                launchPhase = LaunchSimPhase.ARMED
+                audioEngine?.playConsoleBeep()
+            }
+            if (pendingStartLaunch && launchPhase == LaunchSimPhase.ARMED) {
+                launchPhase = LaunchSimPhase.COUNTDOWN
+                launchCountdownTimer = 5.0f
+                lastCountdownBeepInt = 6
+                launchRocketY = 0f
+                launchFlightTime = 0f
+                audioEngine?.playCountdownBeep(isFinal = false)
+            }
+            if (pendingCancelLaunch && (launchPhase == LaunchSimPhase.ARMED || launchPhase == LaunchSimPhase.COUNTDOWN)) {
+                launchPhase = LaunchSimPhase.IDLE
+                launchCountdownTimer = 0f
+                audioEngine?.playConsoleBeep()
+            }
+        }
+        pendingArmLaunch = false
+        pendingStartLaunch = false
+        pendingCancelLaunch = false
+
+        // Pose operator smoothly at station
+        when (station.stationType) {
+            StationType.RADAR_CONSOLE, StationType.MISSILE_CONTROL_CONSOLE -> {
+                animState = PlayerAnimState.OPERATING_CONSOLE
+                HumanoidPose.setConsoleTyping(targetPlayerPose, worldTime, 0.35f)
+            }
+            StationType.VEHICLE_MAINTENANCE -> {
+                animState = PlayerAnimState.MAINTENANCE_INSPECT
+                if (maintRepairActive) {
+                    HumanoidPose.setMaintenanceWork(targetPlayerPose, worldTime, 0.2f)
+                } else {
+                    HumanoidPose.setIdle(targetPlayerPose, worldTime, 0.2f, holdingWeapon = false)
+                }
+            }
+        }
+        playerPose.blendTowards(targetPlayerPose, 1f - exp(-10f * dt))
+
+        // Exit station cleanly when requested (prevent leaving mid-launch cinematic until complete or forced)
+        if (pendingExitStation) {
+            activeStation = null
+            maintRepairActive = false
+            if (launchPhase == LaunchSimPhase.ARMED || launchPhase == LaunchSimPhase.COUNTDOWN) {
+                launchPhase = LaunchSimPhase.IDLE
+            }
+            playerX = savedBeforeStationX
+            playerY = savedBeforeStationY
+            playerZ = savedBeforeStationZ
+            playerYawDeg = savedBeforeStationYaw
+            posture = PlayerPosture.STANDING
+            standUpTimer = 0.36f
+            audioEngine?.playConsoleBeep()
+            pendingExitStation = false
+        }
+    }
+
+    private fun updateLaunchSimulation(dt: Float, audioEngine: BaseAudioEngine?) {
+        when (launchPhase) {
+            LaunchSimPhase.COUNTDOWN -> {
+                launchCountdownTimer -= dt
+                val secInt = kotlin.math.ceil(launchCountdownTimer.toDouble()).toInt().coerceAtLeast(0)
+                if (secInt < lastCountdownBeepInt && secInt > 0) {
+                    lastCountdownBeepInt = secInt
+                    audioEngine?.playCountdownBeep(isFinal = false)
+                }
+                if (launchCountdownTimer <= 0f) {
+                    launchCountdownTimer = 0f
+                    launchPhase = LaunchSimPhase.LAUNCHING
+                    launchRocketY = 0f
+                    launchFlightTime = 0f
+                    launchSmokeAccum = 0f
+                    audioEngine?.playCountdownBeep(isFinal = true)
+                    audioEngine?.playLaunchRumble()
+                }
+            }
+            LaunchSimPhase.LAUNCHING -> {
+                launchFlightTime += dt
+                // Smooth accelerating vertical ascent for visual simulation display (purely kinematic game FX)
+                val accel = 4.6f
+                launchRocketY = 0.5f * accel * launchFlightTime * launchFlightTime + 2.2f * launchFlightTime
+                // Emit controlled rising exhaust smoke puffs near pad & tail
+                launchSmokeAccum += dt
+                if (launchSmokeAccum >= 0.085f && launchFlightTime < 6.8f) {
+                    launchSmokeAccum = 0f
+                    val spread = 1.4f
+                    val angle = launchFlightTime * 7.3f
+                    spawnVisualEffect(
+                        x = LAUNCH_PAD_X + cos(angle) * spread,
+                        y = (launchRocketY - 0.8f).coerceAtLeast(0.4f),
+                        z = LAUNCH_PAD_Z + sin(angle) * spread,
+                        vx = cos(angle) * 2.4f,
+                        vy = 2.6f,
+                        vz = sin(angle) * 2.4f,
+                        scale = 1.6f,
+                        maxLife = 1.45f,
+                        isSmoke = true
+                    )
+                }
+                if (launchFlightTime >= 8.2f) {
+                    launchPhase = LaunchSimPhase.COMPLETE
+                    launchRocketY = 0f
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun updateVehicleDrivingMode(
+        dt: Float,
+        vehicle: DrivableVehicle,
+        staticColliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        vehicleManager: DrivableVehicleManager,
+        audioEngine: BaseAudioEngine?
+    ) {
+        currentInteractionPrompt = null
+        insideBuildingName = null
+        isFireHeld = false
+
+        if (pendingToggleHeadlights) {
+            vehicle.headlightsOn = !vehicle.headlightsOn
+            audioEngine?.playConsoleBeep()
+            pendingToggleHeadlights = false
+        }
+
+        // Update vehicle physics & wheel animation
+        vehicle.updatePhysics(
+            dt = dt,
+            throttleInput = vehThrottle,
+            brakeInput = vehBrake,
+            reverseInput = vehReverse,
+            steerInput = vehSteer,
+            staticColliders = staticColliders,
+            doors = doors,
+            otherVehicles = vehicleManager.vehicles
+        )
+
+        // Sync player position seamlessly inside vehicle driver cab
+        val (seatX, seatY, seatZ) = vehicle.driverSeatWorldPos()
+        playerX = seatX
+        playerY = seatY
+        playerZ = seatZ
+        playerYawDeg = vehicle.yawDeg
+        currentSpeedNorm = (abs(vehicle.speedMps) / vehicle.category.maxForwardSpeed).coerceIn(0f, 1f)
+
+        // Gently auto-align follow camera behind vehicle when moving (user can still drag-orbit freely)
+        if (abs(vehicle.speedMps) > 1.2f) {
+            val followTargetYaw = if (vehicle.speedMps >= 0f) vehicle.yawDeg else (vehicle.yawDeg + 180f) % 360f
+            cameraYawDeg = lerpAngleDeg(cameraYawDeg, followTargetYaw, 1f - exp(-2.2f * dt))
+        }
+
+        // Seated driving animation with arms rotating smoothly with steering angle
+        if (vehicleTransTimer > 0f) {
+            vehicleTransTimer = (vehicleTransTimer - dt).coerceAtLeast(0f)
+            animState = PlayerAnimState.VEHICLE_TRANSITION
+            HumanoidPose.setVehicleTransition(targetPlayerPose, 1f - vehicleTransTimer / 0.35f)
+        } else {
+            animState = PlayerAnimState.DRIVING
+            HumanoidPose.setSeatedDriving(targetPlayerPose, vehicle.steerAngleDeg)
+        }
+        playerPose.blendTowards(targetPlayerPose, 1f - exp(-12f * dt))
+
+        // Engine audio feedback
+        audioEngine?.setVehicleEngineState(
+            active = true,
+            speedNorm = currentSpeedNorm,
+            throttle = (vehThrottle + vehReverse * 0.7f).coerceIn(0f, 1f)
+        )
+
+        // Exit vehicle cleanly
+        if (pendingExitVehicle) {
+            val (exitX, exitZ) = vehicle.computeSafeExitPosition(staticColliders, doors)
+            vehicle.isOccupied = false
+            activeVehicle = null
+            vehThrottle = 0f; vehBrake = 0f; vehReverse = 0f; vehSteer = 0f
+            playerX = exitX
+            playerY = 0f
+            playerZ = exitZ
+            posture = PlayerPosture.STANDING
+            isGrounded = true
+            verticalVelocity = 0f
+            vehicleTransTimer = 0.34f
+            audioEngine?.setVehicleEngineState(active = false, speedNorm = 0f, throttle = 0f)
+            audioEngine?.playVehicleEnterExit()
+            pendingExitVehicle = false
+        }
+    }
+
+    private fun updateOnFootMode(
+        dt: Float,
+        worldTime: Float,
+        staticColliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        floorZones: List<EnterableFloorZone>,
+        stations: List<InteractiveStation>,
+        vehicleManager: DrivableVehicleManager,
+        npcManager: NpcSoldierManager,
+        audioEngine: BaseAudioEngine?
+    ) {
+        audioEngine?.setVehicleEngineState(active = false, speedNorm = 0f, throttle = 0f)
+
+        // Decay transient animation timers
+        if (landingTimer > 0f) landingTimer = (landingTimer - dt).coerceAtLeast(0f)
+        if (standUpTimer > 0f) standUpTimer = (standUpTimer - dt).coerceAtLeast(0f)
+        if (doorReachTimer > 0f) doorReachTimer = (doorReachTimer - dt).coerceAtLeast(0f)
+        if (vehicleTransTimer > 0f) vehicleTransTimer = (vehicleTransTimer - dt).coerceAtLeast(0f)
+        if (muzzleFlashTimer > 0f) muzzleFlashTimer = (muzzleFlashTimer - dt).coerceAtLeast(0f)
+        if (fireCooldown > 0f) fireCooldown = (fireCooldown - dt).coerceAtLeast(0f)
+        recoilKick *= exp(-18f * dt)
+
+        // 1. Discrete posture & weapon toggles
+        if (pendingToggleWeapon) {
+            isWeaponEquipped = !isWeaponEquipped
+            if (!isWeaponEquipped) {
+                isAiming = false
+                isReloading = false
+                isFireHeld = false
+            }
+            audioEngine?.playWeaponToggle()
+            pendingToggleWeapon = false
+        }
+
+        if (pendingToggleAim) {
+            if (isWeaponEquipped && !isReloading) {
+                isAiming = !isAiming
+                if (isAiming) {
+                    isSprinting = false
+                    if (posture == PlayerPosture.SITTING) posture = PlayerPosture.STANDING
+                }
+            }
+            pendingToggleAim = false
+        }
+
+        if (pendingReload) {
+            if (isWeaponEquipped && !isReloading && ammoInMag < 30 && ammoReserve > 0) {
+                isReloading = true
+                isAiming = false
+                reloadTimer = 1.65f
+                audioEngine?.playWeaponReload()
+            }
+            pendingReload = false
+        }
+
+        if (isReloading) {
+            reloadTimer -= dt
+            if (reloadTimer <= 0f) {
+                val needed = 30 - ammoInMag
+                val taken = needed.coerceAtMost(ammoReserve)
+                ammoInMag += taken
+                ammoReserve -= taken
+                isReloading = false
+            }
+        }
+
+        // Fictional Weapon Firing (usable standing, walking, running, crouching, or aiming)
+        if (isWeaponEquipped && !isReloading && (isFireHeld || pendingSingleShot) && fireCooldown <= 0f) {
+            pendingSingleShot = false
+            if (ammoInMag > 0) {
+                ammoInMag--
+                fireCooldown = 0.145f
+                muzzleFlashTimer = 0.055f
+                recoilKick = 1.0f
+                if (posture == PlayerPosture.SITTING) posture = PlayerPosture.STANDING
+                // Align operator toward camera look direction when firing
+                playerYawDeg = lerpAngleDeg(playerYawDeg, cameraYawDeg, 0.75f)
+                audioEngine?.playWeaponShot()
+                spawnWeaponRaycastImpact(staticColliders)
+                if (ammoInMag == 0 && ammoReserve > 0) {
+                    // Auto-start reload smoothly when magazine empties
+                    isReloading = true
+                    isAiming = false
+                    reloadTimer = 1.65f
+                    audioEngine?.playWeaponReload()
+                }
+            } else if (ammoReserve > 0) {
+                isReloading = true
+                isAiming = false
+                reloadTimer = 1.65f
+                audioEngine?.playWeaponReload()
+            } else {
+                // Infinite game simulation replenishment on empty reserve
+                ammoReserve = 120
+                isReloading = true
+                reloadTimer = 1.65f
+                audioEngine?.playWeaponReload()
+            }
+        } else {
+            pendingSingleShot = false
+        }
+
+        if (pendingToggleCrouch) {
+            posture = if (posture == PlayerPosture.CROUCHING) PlayerPosture.STANDING else PlayerPosture.CROUCHING
+            if (posture == PlayerPosture.CROUCHING) isSprinting = false
+            pendingToggleCrouch = false
+        }
+
+        if (pendingToggleSit) {
             if (posture == PlayerPosture.SITTING) {
                 posture = PlayerPosture.STANDING
+                standUpTimer = 0.36f
+            } else {
+                posture = PlayerPosture.SITTING
+                isSprinting = false
+                isAiming = false
+            }
+            pendingToggleSit = false
+        }
+
+        if (pendingJump) {
+            if (posture == PlayerPosture.SITTING) {
+                posture = PlayerPosture.STANDING
+                standUpTimer = 0.36f
+            } else if (isGrounded && cameraMode == CameraMode.TPS_FOLLOW) {
+                posture = PlayerPosture.STANDING
+                isAiming = false
+                verticalVelocity = 6.7f
+                isGrounded = false
+                audioEngine?.playJump()
+            }
+            pendingJump = false
+        }
+
+        // 2. Camera-relative horizontal movement
+        previousYawDeg = playerYawDeg
+        val inputMag = hypot(joyX, joyY).coerceAtMost(1f)
+        if (inputMag > 0.05f) {
+            if (posture == PlayerPosture.SITTING) {
+                posture = PlayerPosture.STANDING
+                standUpTimer = 0.25f
             }
 
             val yawRad = cameraYawDeg * (PI / 180.0)
@@ -251,20 +787,21 @@ class TpsController {
 
             val baseSpeed = when {
                 cameraMode == CameraMode.AERIAL_RECON -> 24.0f
+                isAiming -> if (posture == PlayerPosture.CROUCHING) 2.2f else 3.2f
                 posture == PlayerPosture.CROUCHING -> 2.85f
                 isSprinting -> 10.6f
-                else -> 5.2f
+                inputMag > 0.78f -> 6.4f // Fast run when pushing thumbstick fully
+                else -> 4.3f             // Natural walking pace
             }
             val speed = baseSpeed * inputMag
             var nextX = (playerX + nx * speed * dt).coerceIn(-162f, 162f)
             var nextZ = (playerZ + nz * speed * dt).coerceIn(-142f, 155f)
 
-            // Smooth AABB collision sliding against static walls/furniture + closed interactive doors
+            // Smooth AABB collision sliding against static walls, closed doors, AND parked drivable vehicles
             val playerRadius = 0.50f
             for (iter in 0 until 3) {
                 for (box in staticColliders) {
                     if (box.maxY < 0.35f) continue
-                    // Allow jumping over low obstacles if feet clear box.maxY
                     if (playerY > box.maxY - 0.12f) continue
                     if (box.pushOutCircleXZ(nextX, nextZ, playerRadius, pushScratch)) {
                         nextX = pushScratch[0]
@@ -278,29 +815,35 @@ class TpsController {
                         nextZ = pushScratch[1]
                     }
                 }
+                for (veh in vehicleManager.vehicles) {
+                    if (veh.worldColliderAabb().pushOutCircleXZ(nextX, nextZ, playerRadius, pushScratch)) {
+                        nextX = pushScratch[0]
+                        nextZ = pushScratch[1]
+                    }
+                }
             }
             playerX = nextX
             playerZ = nextZ
 
-            // Smoothly rotate operator toward movement heading
-            val targetYaw = (atan2(nx.toDouble(), nz.toDouble()) * 180.0 / PI).toFloat()
+            // Face camera direction while aiming, otherwise face movement heading
+            val targetYaw = if (isAiming) cameraYawDeg else (atan2(nx.toDouble(), nz.toDouble()) * 180.0 / PI).toFloat()
             playerYawDeg = lerpAngleDeg(playerYawDeg, targetYaw, 1f - exp(-12f * dt))
 
             val targetNorm = when {
                 posture == PlayerPosture.CROUCHING -> inputMag * 0.52f
                 isSprinting -> inputMag
-                else -> inputMag * 0.65f
+                else -> inputMag * 0.70f
             }
             currentSpeedNorm += (targetNorm - currentSpeedNorm) * (1f - exp(-10f * dt))
 
             val cycleRate = when {
                 posture == PlayerPosture.CROUCHING -> 5.6f
                 isSprinting -> 11.4f
-                else -> 7.8f
+                inputMag > 0.78f -> 9.0f
+                else -> 7.2f
             }
             walkCyclePhase += dt * cycleRate * inputMag
 
-            // Trigger grounded footsteps smoothly at each half-cycle zero crossing
             val halfCycle = (walkCyclePhase / PI.toFloat()).toInt()
             if (isGrounded && cameraMode == CameraMode.TPS_FOLLOW && halfCycle != lastFootstepHalfCycle) {
                 lastFootstepHalfCycle = halfCycle
@@ -311,19 +854,28 @@ class TpsController {
             }
         } else {
             currentSpeedNorm += (0f - currentSpeedNorm) * (1f - exp(-10f * dt))
+            // Smooth stationary turn-in-place when aiming or turning camera > 45 deg
+            if (isAiming) {
+                playerYawDeg = lerpAngleDeg(playerYawDeg, cameraYawDeg, 1f - exp(-11f * dt))
+            }
         }
 
-        // 5. Floor / Interior Stair Elevation & Vertical Jump Physics
+        // Track angular turn velocity for turn-in-place & running turn lean
+        var yawDiff = ((playerYawDeg - previousYawDeg + 540f) % 360f) - 180f
+        if (yawDiff < -180f) yawDiff += 360f
+        val instantTurnRate = if (dt > 0.001f) yawDiff / dt else 0f
+        lastTurnRateDeg += (instantTurnRate - lastTurnRateDeg) * (1f - exp(-10f * dt))
+
+        // 3. Floor / Interior Stair Elevation & Vertical Jump Physics
         val groundY = sampleFloorY(playerX, playerZ, floorZones)
         insideBuildingName = findCurrentBuildingName(playerX, playerZ, floorZones)
 
         if (isGrounded) {
             if (playerY > groundY + 0.35f) {
-                // Stepped off an elevated edge
                 isGrounded = false
             } else {
                 playerY += (groundY - playerY) * (1f - exp(-18f * dt))
-                if (kotlin.math.abs(playerY - groundY) < 0.005f) playerY = groundY
+                if (abs(playerY - groundY) < 0.005f) playerY = groundY
             }
         } else {
             verticalVelocity -= 18.5f * dt
@@ -332,70 +884,174 @@ class TpsController {
                 playerY = groundY
                 verticalVelocity = 0f
                 isGrounded = true
+                landingTimer = 0.24f // Trigger cushioned landing compression animation
                 audioEngine?.playLand()
             }
         }
 
-        // 6. Context-Sensitive Interaction Detection (Nearest Door or Greeting Soldier)
+        // 4. Unified Context-Sensitive Interaction Detection
+        // Priority: Nearest Interactive Station (within 3.4m) > Nearest Door (within 3.9m) > Nearest Vehicle (within 4.6m) > Nearest Soldier
+        var nearestStation: InteractiveStation? = null
+        var bestStationDist = 3.4f
+        for (st in stations) {
+            val d = st.distanceTo(playerX, playerZ)
+            if (d < bestStationDist && abs(playerY - st.seatY) < 1.8f) {
+                bestStationDist = d
+                nearestStation = st
+            }
+        }
+
         var nearestDoor: InteractiveDoor? = null
-        var nearestDoorDist = 4.0f
+        var bestDoorDist = 3.9f
         for (door in doors) {
             val d = door.distanceTo(playerX, playerZ)
-            if (d < nearestDoorDist) {
-                nearestDoorDist = d
+            if (d < bestDoorDist) {
+                bestDoorDist = d
                 nearestDoor = door
             }
         }
-        val nearestNpc = if (nearestDoor == null) npcManager.findNearestGreetingNpc(playerX, playerZ) else null
+
+        val nearestVehicle = if (nearestStation == null && nearestDoor == null && insideBuildingName == null) {
+            vehicleManager.findNearestEnterableVehicle(playerX, playerZ)
+        } else null
+
+        val nearestNpc = if (nearestStation == null && nearestDoor == null && nearestVehicle == null) {
+            npcManager.findNearestGreetingNpc(playerX, playerZ)
+        } else null
 
         currentInteractionPrompt = when {
+            nearestStation != null -> {
+                val iType = when (nearestStation.stationType) {
+                    StationType.RADAR_CONSOLE -> InteractionType.RADAR_CONSOLE
+                    StationType.MISSILE_CONTROL_CONSOLE -> InteractionType.MISSILE_CONSOLE
+                    StationType.VEHICLE_MAINTENANCE -> InteractionType.MAINTENANCE_BAY
+                }
+                val verb = when (nearestStation.stationType) {
+                    StationType.VEHICLE_MAINTENANCE -> "INSPECT"
+                    else -> "OPERATE"
+                }
+                InteractionPrompt(
+                    label = "$verb · ${nearestStation.label}",
+                    type = iType,
+                    targetId = nearestStation.id
+                )
+            }
             nearestDoor != null -> InteractionPrompt(
                 label = if (nearestDoor.isOpen) "CLOSE · ${nearestDoor.buildingLabel}" else "OPEN · ${nearestDoor.buildingLabel}",
-                isDoor = true,
+                type = InteractionType.DOOR,
                 isDoorOpen = nearestDoor.isOpen,
                 targetId = nearestDoor.id
             )
+            nearestVehicle != null -> InteractionPrompt(
+                label = "DRIVE · ${nearestVehicle.category.displayName}",
+                type = InteractionType.VEHICLE_ENTER,
+                targetId = nearestVehicle.id
+            )
             nearestNpc != null -> InteractionPrompt(
                 label = "GREET · ${nearestNpc.displayName.substringBefore(" (")}",
-                isDoor = false,
-                isDoorOpen = false,
+                type = InteractionType.NPC_GREET,
                 targetId = nearestNpc.id
             )
             else -> null
         }
 
         if (pendingInteract) {
-            if (nearestDoor != null) {
-                nearestDoor.isOpen = !nearestDoor.isOpen
-                audioEngine?.playDoorToggle(nearestDoor.isOpen)
-            } else if (nearestNpc != null) {
-                nearestNpc.triggerManualGreeting()
-                npcManager.lastSaluteEventText = nearestNpc.greetingLine
-                npcManager.lastSaluteTimestamp = worldTime
-                audioEngine?.playSaluteSnap()
+            when {
+                nearestStation != null -> {
+                    savedBeforeStationX = playerX
+                    savedBeforeStationY = playerY
+                    savedBeforeStationZ = playerZ
+                    savedBeforeStationYaw = playerYawDeg
+                    activeStation = nearestStation
+                    isAiming = false
+                    isReloading = false
+                    isFireHeld = false
+                    audioEngine?.playConsoleBeep()
+                }
+                nearestDoor != null -> {
+                    nearestDoor.isOpen = !nearestDoor.isOpen
+                    doorReachTimer = 0.38f
+                    audioEngine?.playDoorToggle(nearestDoor.isOpen)
+                }
+                nearestVehicle != null -> {
+                    activeVehicle = nearestVehicle
+                    nearestVehicle.isOccupied = true
+                    isAiming = false
+                    isReloading = false
+                    isFireHeld = false
+                    isSprinting = false
+                    vehicleTransTimer = 0.35f
+                    cameraYawDeg = nearestVehicle.yawDeg
+                    cameraPitchDeg = 15.5f
+                    audioEngine?.playVehicleEnterExit()
+                }
+                nearestNpc != null -> {
+                    nearestNpc.triggerManualGreeting()
+                    npcManager.lastSaluteEventText = nearestNpc.greetingLine
+                    npcManager.lastSaluteTimestamp = worldTime
+                    audioEngine?.playSaluteSnap()
+                }
             }
             pendingInteract = false
         }
 
-        // 7. Smooth Hierarchical Player Pose Animation Blending (Zero Snapping)
+        // 5. Phase 03 Player Animation State Machine & Smooth Pose Blending
+        val turnLean = (lastTurnRateDeg * 0.14f).coerceIn(-18f, 18f)
         when {
             !isGrounded -> {
+                animState = PlayerAnimState.JUMP
                 HumanoidPose.setJump(targetPlayerPose, verticalVelocity, isWeaponEquipped)
             }
+            vehicleTransTimer > 0f -> {
+                animState = PlayerAnimState.VEHICLE_TRANSITION
+                HumanoidPose.setVehicleTransition(targetPlayerPose, 1f - vehicleTransTimer / 0.34f)
+            }
+            landingTimer > 0f && currentSpeedNorm < 0.25f -> {
+                animState = PlayerAnimState.LANDING
+                HumanoidPose.setLandingImpact(targetPlayerPose, 1f - landingTimer / 0.24f, isWeaponEquipped)
+            }
+            standUpTimer > 0f -> {
+                animState = PlayerAnimState.STAND_UP
+                HumanoidPose.setStandUp(targetPlayerPose, 1f - standUpTimer / 0.36f, isWeaponEquipped)
+            }
+            isReloading -> {
+                animState = PlayerAnimState.RELOADING
+                HumanoidPose.setWeaponReload(targetPlayerPose, 1f - (reloadTimer / 1.65f), posture == PlayerPosture.CROUCHING)
+            }
+            isAiming && isWeaponEquipped -> {
+                animState = PlayerAnimState.AIMING
+                HumanoidPose.setAimingWeapon(
+                    out = targetPlayerPose,
+                    phase = walkCyclePhase,
+                    speedNorm = currentSpeedNorm,
+                    isCrouching = posture == PlayerPosture.CROUCHING
+                )
+            }
             posture == PlayerPosture.SITTING -> {
+                animState = PlayerAnimState.SIT
                 HumanoidPose.setSit(targetPlayerPose, worldTime, 0.25f, isWeaponEquipped)
             }
             currentSpeedNorm > 0.06f -> {
+                val fastRun = !isSprinting && posture == PlayerPosture.STANDING && inputMag > 0.78f
+                animState = when {
+                    posture == PlayerPosture.CROUCHING -> PlayerAnimState.CROUCH_WALK
+                    isSprinting -> PlayerAnimState.SPRINT
+                    fastRun -> PlayerAnimState.RUN
+                    else -> PlayerAnimState.WALK
+                }
                 HumanoidPose.setLocomotion(
                     out = targetPlayerPose,
                     phase = walkCyclePhase,
                     speedNorm = currentSpeedNorm,
                     isSprinting = isSprinting && posture == PlayerPosture.STANDING,
                     isCrouching = posture == PlayerPosture.CROUCHING,
-                    holdingWeapon = isWeaponEquipped
+                    holdingWeapon = isWeaponEquipped,
+                    isFastRun = fastRun,
+                    turnLeanDeg = turnLean
                 )
             }
             posture == PlayerPosture.CROUCHING -> {
+                animState = PlayerAnimState.CROUCH_IDLE
                 HumanoidPose.setLocomotion(
                     out = targetPlayerPose,
                     phase = 0f,
@@ -405,22 +1061,100 @@ class TpsController {
                     holdingWeapon = isWeaponEquipped
                 )
             }
+            abs(lastTurnRateDeg) > 35f -> {
+                animState = PlayerAnimState.TURN_IN_PLACE
+                HumanoidPose.setTurnInPlace(targetPlayerPose, lastTurnRateDeg, worldTime, isWeaponEquipped)
+            }
             else -> {
+                animState = PlayerAnimState.IDLE
                 HumanoidPose.setIdle(targetPlayerPose, worldTime, 0.1f, isWeaponEquipped)
             }
         }
-        playerPose.blendTowards(targetPlayerPose, 1f - exp(-12f * dt))
 
-        // 8. Smooth Third-Person / Aerial Camera Update with Wall & Closed-Door Avoidance
-        val desired = computeDesiredCamera(staticColliders, doors)
-        val smoothPos = 1f - exp(-11.5f * dt)
-        val smoothTgt = 1f - exp(-14.0f * dt)
-        camPosX += (desired[0] - camPosX) * smoothPos
-        camPosY += (desired[1] - camPosY) * smoothPos
-        camPosZ += (desired[2] - camPosZ) * smoothPos
-        camTargetX += (desired[3] - camTargetX) * smoothTgt
-        camTargetY += (desired[4] - camTargetY) * smoothTgt
-        camTargetZ += (desired[5] - camTargetZ) * smoothTgt
+        // Apply crisp IK overlays (door reach & weapon recoil kick)
+        if (doorReachTimer > 0f) {
+            animState = PlayerAnimState.INTERACT_DOOR
+            HumanoidPose.applyDoorInteractReach(targetPlayerPose, 1f - doorReachTimer / 0.38f)
+        }
+        if (recoilKick > 0.02f) {
+            HumanoidPose.applyRecoilOverlay(targetPlayerPose, recoilKick)
+        }
+
+        playerPose.blendTowards(targetPlayerPose, 1f - exp(-12.5f * dt))
+    }
+
+    private fun spawnWeaponRaycastImpact(staticColliders: List<AABB>) {
+        val yawRad = cameraYawDeg * (PI / 180.0)
+        val pitchRad = (-cameraPitchDeg + 6f) * (PI / 180.0)
+        val dirX = (sin(yawRad) * cos(pitchRad)).toFloat()
+        val dirY = sin(pitchRad).toFloat()
+        val dirZ = (cos(yawRad) * cos(pitchRad)).toFloat()
+        val originX = playerX
+        val originY = playerY + (if (posture == PlayerPosture.CROUCHING) 1.05f else 1.40f)
+        val originZ = playerZ
+        val maxRange = 65f
+
+        var bestT = 1.0f
+        for (box in staticColliders) {
+            val t = box.rayIntersectSegment(originX, originY, originZ, dirX * maxRange, dirY * maxRange, dirZ * maxRange, pad = 0.05f)
+            if (t < bestT) bestT = t
+        }
+        // Check ground plane intersection too
+        if (dirY < -0.02f) {
+            val tGround = (-originY) / (dirY * maxRange)
+            if (tGround in 0.01f..bestT) bestT = tGround
+        }
+
+        if (bestT < 0.99f) {
+            val hx = originX + dirX * maxRange * bestT
+            val hy = (originY + dirY * maxRange * bestT).coerceAtLeast(0.08f)
+            val hz = originZ + dirZ * maxRange * bestT
+            // Spawn 3 subtle visual spark/dust puffs at impact point
+            for (k in 0 until 3) {
+                val ang = k * 2.1f + hx
+                spawnVisualEffect(
+                    x = hx, y = hy, z = hz,
+                    vx = cos(ang) * 1.8f,
+                    vy = 1.6f + k * 0.5f,
+                    vz = sin(ang) * 1.8f,
+                    scale = 0.16f + k * 0.04f,
+                    maxLife = 0.28f,
+                    isSmoke = (k == 2)
+                )
+            }
+        }
+    }
+
+    private fun spawnVisualEffect(
+        x: Float, y: Float, z: Float,
+        vx: Float, vy: Float, vz: Float,
+        scale: Float, maxLife: Float, isSmoke: Boolean
+    ) {
+        val p = visualEffects[fxCursor]
+        fxCursor = (fxCursor + 1) % visualEffects.size
+        p.x = x; p.y = y; p.z = z
+        p.vx = vx; p.vy = vy; p.vz = vz
+        p.scale = scale
+        p.life = maxLife
+        p.maxLife = maxLife
+        p.isSmoke = isSmoke
+    }
+
+    private fun updateVisualEffects(dt: Float) {
+        for (p in visualEffects) {
+            if (p.life <= 0f) continue
+            p.life = (p.life - dt).coerceAtLeast(0f)
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            p.z += p.vz * dt
+            if (p.isSmoke) {
+                p.scale += dt * 1.35f
+                p.vx *= exp(-1.5f * dt)
+                p.vz *= exp(-1.5f * dt)
+            } else {
+                p.vy -= 9.5f * dt
+            }
+        }
     }
 
     private fun sampleFloorY(px: Float, pz: Float, floorZones: List<EnterableFloorZone>): Float {
@@ -442,6 +1176,17 @@ class TpsController {
     }
 
     private fun computeDesiredCamera(staticColliders: List<AABB>, doors: List<InteractiveDoor>): FloatArray {
+        // 1. Cinematic External Camera during Fictional Ballistic Launch Visual Showcase
+        if (launchPhase == LaunchSimPhase.LAUNCHING) {
+            val camX = 65.5f
+            val camY = 9.5f + (launchRocketY * 0.14f).coerceAtMost(14f)
+            val camZ = -41.5f
+            val tgtX = LAUNCH_PAD_X
+            val tgtY = (launchRocketY + 5.5f).coerceAtMost(120f)
+            val tgtZ = LAUNCH_PAD_Z
+            return floatArrayOf(camX, camY, camZ, tgtX, tgtY, tgtZ)
+        }
+
         val yawRad = cameraYawDeg * (PI / 180.0)
         val pitchRad = cameraPitchDeg * (PI / 180.0)
 
@@ -450,9 +1195,59 @@ class TpsController {
         val rightX = -fwdZ
         val rightZ = fwdX
 
+        // 2. Smooth Third-Person Vehicle Chase Camera (when driving any of the 6 military vehicles)
+        val veh = activeVehicle
+        if (veh != null && cameraMode == CameraMode.TPS_FOLLOW) {
+            val focusX = veh.x
+            val focusY = veh.category.seatLocalY + 1.25f
+            val focusZ = veh.z
+            val desiredDist = (veh.category.halfLength * 2.2f + 2.8f).coerceIn(7.8f, 11.4f)
+            val cosP = cos(pitchRad).toFloat()
+            val sinP = sin(pitchRad).toFloat()
+            val ox = -fwdX * cosP * desiredDist
+            val oy = sinP * desiredDist + 1.15f
+            val oz = -fwdZ * cosP * desiredDist
+
+            var hitFrac = 1.0f
+            for (box in staticColliders) {
+                if (!box.blocksCamera) continue
+                val t = box.rayIntersectSegment(focusX, focusY, focusZ, ox, oy, oz, pad = 0.35f)
+                if (t < hitFrac) hitFrac = t
+            }
+            hitFrac = (hitFrac * 0.92f).coerceIn(0.32f, 1.0f)
+            val cx = focusX + ox * hitFrac
+            val cy = (focusY + oy * hitFrac).coerceAtLeast(1.4f)
+            val cz = focusZ + oz * hitFrac
+            return floatArrayOf(cx, cy, cz, focusX + fwdX * 3.0f, focusY + 0.25f, focusZ + fwdZ * 3.0f)
+        }
+
+        // 3. Interactive Station Framing (slightly closer over-the-shoulder view of console / maintenance bay)
+        val station = activeStation
+        if (station != null) {
+            val sRad = station.seatYawDeg * (PI / 180.0)
+            val sFwdX = sin(sRad).toFloat()
+            val sFwdZ = cos(sRad).toFloat()
+            val sRightX = -sFwdZ
+            val sRightZ = sFwdX
+            val dist = if (station.stationType == StationType.VEHICLE_MAINTENANCE) 3.8f else 2.65f
+            val cx = station.seatX - sFwdX * dist + sRightX * 0.65f
+            val cy = station.seatY + 2.15f
+            val cz = station.seatZ - sFwdZ * dist + sRightZ * 0.65f
+            val tx = station.seatX + sFwdX * 2.4f
+            val ty = station.seatY + 1.35f
+            val tz = station.seatZ + sFwdZ * 2.4f
+            return floatArrayOf(cx, cy, cz, tx, ty, tz)
+        }
+
+        // 4. Standard On-Foot Third-Person / Aiming / Aerial Recon Camera
         val isTps = (cameraMode == CameraMode.TPS_FOLLOW)
         val isIndoors = (insideBuildingName != null)
-        val shoulderOffset = if (isTps) (if (isIndoors) 0.30f else 0.42f) else 0f
+        val shoulderOffset = when {
+            !isTps -> 0f
+            isAiming -> 0.56f
+            isIndoors -> 0.30f
+            else -> 0.42f
+        }
         val postureEyeDrop = when (posture) {
             PlayerPosture.STANDING -> 0f
             PlayerPosture.CROUCHING -> -0.34f
@@ -464,7 +1259,8 @@ class TpsController {
 
         val desiredDist = when {
             !isTps -> 56.0f
-            isIndoors -> 3.6f // Tighter interior TPS framing so camera stays comfortably below ceiling
+            isAiming -> 2.75f // Tight over-the-shoulder aiming framing
+            isIndoors -> 3.6f
             else -> 5.5f
         }
         val cosP = cos(pitchRad).toFloat()
@@ -494,9 +1290,9 @@ class TpsController {
         val cy = (focusY + offsetY * hitFrac).coerceIn(playerY + 0.55f, maxIndoorCamY)
         val cz = focusZ + offsetZ * hitFrac
 
-        val lookAhead = if (isTps) 1.6f else 0f
+        val lookAhead = if (isTps) (if (isAiming) 6.0f else 1.6f) else 0f
         val tx = focusX + fwdX * lookAhead
-        val ty = focusY + (if (isTps) 0.12f else 0f)
+        val ty = focusY + (if (isTps) 0.10f else 0f)
         val tz = focusZ + fwdZ * lookAhead
 
         return floatArrayOf(cx, cy, cz, tx, ty, tz)
@@ -506,5 +1302,10 @@ class TpsController {
         var diff = ((to - from + 540f) % 360f) - 180f
         if (diff < -180f) diff += 360f
         return from + diff * alpha
+    }
+
+    companion object {
+        const val LAUNCH_PAD_X = 82f
+        const val LAUNCH_PAD_Z = -69f
     }
 }

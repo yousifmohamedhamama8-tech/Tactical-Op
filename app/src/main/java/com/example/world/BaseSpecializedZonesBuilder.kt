@@ -105,7 +105,8 @@ object BaseSpecializedZonesBuilder {
     fun buildVehicleGarageChunk(
         colliders: MutableList<AABB>,
         doors: MutableList<InteractiveDoor>,
-        floorZones: MutableList<EnterableFloorZone>
+        floorZones: MutableList<EnterableFloorZone>,
+        stations: MutableList<InteractiveStation>
     ): SectorRenderChunk {
         val mb = MeshBuilder("area_f_vehicle_garage")
 
@@ -144,7 +145,8 @@ object BaseSpecializedZonesBuilder {
             buildingId = "maint_workshop",
             buildingLabel = "MAINT WORKSHOP",
             doors = doors,
-            floorZones = floorZones
+            floorZones = floorZones,
+            stations = stations
         )
 
         // Parts Shipping Containers / Storage Sheds along South-East edge
@@ -169,6 +171,10 @@ object BaseSpecializedZonesBuilder {
         VehicleAndPropModules.addMilitaryUtilityTruck(mb, colliders, 66f, -2.2f, 90f, Palette.OLIVE_DRAB)
         VehicleAndPropModules.addArmoredPatrolVehicle(mb, colliders, 66f, 7.2f, 90f, Palette.OLIVE_DARK)
 
+        // Phase 03: Active Exterior Vehicle Inspection & Maintenance Bays in front of Hangar (X = 83..88)
+        addExteriorMaintenanceBay(mb, colliders, stations, bayId = "service_bay_1", bayLabel = "SERVICE BAY 01 · M-600", cx = 84.5f, cz = -18.5f)
+        addExteriorMaintenanceBay(mb, colliders, stations, bayId = "service_bay_2", bayLabel = "SERVICE BAY 02 · PATROL 4x4", cx = 84.5f, cz = 1.5f)
+
         // Industrial Apron Floodlights & Protective Bollards
         ArchitecturalModules.addStreetlight(mb, 58f, -28f, 90f, 9.2f)
         ArchitecturalModules.addStreetlight(mb, 58f, 18f, 90f, 9.2f)
@@ -179,11 +185,59 @@ object BaseSpecializedZonesBuilder {
         return mb.buildAndUpload()
     }
 
+    private fun addExteriorMaintenanceBay(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        stations: MutableList<InteractiveStation>,
+        bayId: String,
+        bayLabel: String,
+        cx: Float,
+        cz: Float
+    ) {
+        // Hazard striped inspection zone pad
+        mb.addGroundQuad(cx, 0.082f, cz, 7.4f, 5.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx, 0.086f, cz, 6.8f, 4.6f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f, LodTier.DETAIL)
+
+        // Parked vehicle under inspection (facing West, with raised open engine hood prop)
+        VehicleAndPropModules.addMilitaryUtilityTruck(mb, colliders, cx + 0.6f, cz, -90f, Palette.OLIVE_DRAB)
+        // Raised open steel hood panel over engine bay + glowing work light stand
+        mb.addBox(cx - 2.3f, 2.35f, cz, 1.15f, 0.12f, 1.85f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1.5f, LodTier.DETAIL)
+        mb.addBox(cx - 2.7f, 1.55f, cz, 0.08f, 0.85f, 0.08f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, LodTier.DETAIL)
+
+        // Red Rolling Mechanic Tool Cart + Spare Wheel Stack + Portable Tripod Work Light
+        mb.addBox(cx - 2.2f, 0.06f, cz + 2.15f, 1.25f, 1.05f, 0.68f, MaterialType.METAL_PAINTED, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1.5f, LodTier.DETAIL)
+        mb.addCylinderY(cx + 1.8f, 0.06f, cz + 2.2f, 0.55f, 0.55f, 0.42f, 10, MaterialType.ASPHALT, 0.14f, 0.14f, 0.15f, LodTier.DETAIL)
+        mb.addCylinderY(cx + 1.8f, 0.48f, cz + 2.2f, 0.55f, 0.55f, 0.42f, 10, MaterialType.ASPHALT, 0.14f, 0.14f, 0.15f, LodTier.DETAIL)
+        mb.addCylinderY(cx - 3.2f, 0.06f, cz - 1.9f, 0.05f, 0.05f, 1.95f, 6, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], LodTier.DETAIL)
+        mb.addBox(cx - 3.2f, 1.95f, cz - 1.9f, 0.42f, 0.24f, 0.24f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_COOL[0], Palette.LAMP_COOL[1], Palette.LAMP_COOL[2], 0f, 1f, LodTier.DETAIL)
+
+        stations.add(
+            InteractiveStation(
+                id = bayId,
+                label = bayLabel,
+                stationType = StationType.VEHICLE_MAINTENANCE,
+                interactX = cx - 3.2f,
+                interactY = 0.06f,
+                interactZ = cz + 0.8f,
+                seatX = cx - 3.2f,
+                seatY = 0.06f,
+                seatZ = cz + 0.8f,
+                seatYawDeg = 90f,
+                buildingId = "motor_pool"
+            )
+        )
+    }
+
     /**
      * AREA G: Air Defense Unit Zone (Separate Fenced NW Sub-Compound, Radar Tower, Radome,
      * Dedicated Ops Admin Building, Equipment Hangar, Static Fictional Air-Defense Vehicle Displays).
      */
-    fun buildAirDefenseChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+    fun buildAirDefenseChunk(
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>,
+        stations: MutableList<InteractiveStation>
+    ): SectorRenderChunk {
         val mb = MeshBuilder("area_g_air_defense_zone")
 
         // Concrete & Gravel Compound Apron
@@ -203,7 +257,7 @@ object BaseSpecializedZonesBuilder {
         ArchitecturalModules.addJerseyBarrier(mb, colliders, -78.5f, -49.2f, 0f, 3.2f, striped = true)
         ArchitecturalModules.addJerseyBarrier(mb, colliders, -61.5f, -49.2f, 0f, 3.2f, striped = true)
 
-        // Dedicated Air Defense Operations & Administration Building
+        // Dedicated Air Defense Operations & Radar Control Room Building (Enterable — Exterior 100% Preserved!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
@@ -216,7 +270,13 @@ object BaseSpecializedZonesBuilder {
             trimColor = Palette.CONCRETE_DARK,
             accentColor = floatArrayOf(0.24f, 0.44f, 0.46f), // Tactical teal-slate zone accent
             hasEntrancePortico = true,
-            hasRoofPenthouse = true
+            hasRoofPenthouse = true,
+            interiorType = BuildingInteriorType.RADAR_CONTROL_ROOM,
+            buildingId = "radar_control_room",
+            buildingLabel = "RADAR CONTROL ROOM",
+            doors = doors,
+            floorZones = floorZones,
+            stations = stations
         )
 
         // Equipment Storage & Calibration Hangar
@@ -260,7 +320,12 @@ object BaseSpecializedZonesBuilder {
      * AREA H: Ballistic Missile Unit Zone (Separate High-Security NE Compound, 2 Industrial High-Bay Hangars,
      * Dedicated Admin Building, Storage Bunkers, Wide Heavy Apron, Static Fictional 12x12 Heavy Transporters).
      */
-    fun buildMissileUnitChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+    fun buildMissileUnitChunk(
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>,
+        stations: MutableList<InteractiveStation>
+    ): SectorRenderChunk {
         val mb = MeshBuilder("area_h_missile_unit_zone")
 
         // Heavy-Load Reinforced Concrete Staging & Display Apron
@@ -307,7 +372,7 @@ object BaseSpecializedZonesBuilder {
             openFirstBay = false
         )
 
-        // Dedicated Unit Administration & Telemetry Building
+        // Dedicated Unit Administration & Missile Control Room Building (Enterable — Exterior 100% Preserved!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
@@ -320,7 +385,13 @@ object BaseSpecializedZonesBuilder {
             trimColor = Palette.CONCRETE_DARK,
             accentColor = Palette.HAZARD_RED,
             hasEntrancePortico = true,
-            hasRoofPenthouse = true
+            hasRoofPenthouse = true,
+            interiorType = BuildingInteriorType.MISSILE_CONTROL_ROOM,
+            buildingId = "missile_control_room",
+            buildingLabel = "MISSILE CONTROL ROOM",
+            doors = doors,
+            floorZones = floorZones,
+            stations = stations
         )
 
         // Reinforced Concrete Storage Bunker Facility on Far East Side

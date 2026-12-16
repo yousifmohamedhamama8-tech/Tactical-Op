@@ -14,11 +14,15 @@ import kotlin.random.Random
  * Lightweight procedural real-time audio synthesizer using Android AudioTrack (MODE_STREAM).
  * Zero external asset files or runtime permissions required.
  *
- * Generates subtle, grounded military-base atmosphere:
- * - Soft desert wind with slow natural gust modulation
- * - Subtle base ambient air/generator hum + training cadence ambiance near the Training Area
- * - Crisp, understated one-shot SFX: footsteps (walk/sprint/crouch), jump/land,
- *   heavy building door swing, equipment equip/stow click, and military salute snap.
+ * Phase 02 + Phase 03 Living Base Audio System:
+ * - Soft desert wind with slow natural gust modulation & indoor attenuation
+ * - Base ambient utility hum + training cadence near Training Area
+ * - Positional Workshop / Maintenance ambient tool bursts near Motor Pool
+ * - Control Room electronic / radar sonar pulse ambience inside Radar & Missile Ops Rooms
+ * - Real-time responsive Vehicle Engine idle & RPM synthesis while driving
+ * - Crisp one-shot SFX: footsteps, jump/land, building doors, weapon equip/fire/reload,
+ *   vehicle entry/exit, military salute snap, console beeps, countdown beeps,
+ *   fictional visual launch rumble, and mechanic wrench tool sounds.
  */
 class BaseAudioEngine {
 
@@ -28,8 +32,17 @@ class BaseAudioEngine {
     @Volatile var isMuted: Boolean = false
     @Volatile private var isRunning: Boolean = false
     @Volatile private var isPaused: Boolean = false
-    @Volatile private var trainingProximity: Float = 0f // 0..1 near Training Area
-    @Volatile private var indoorsFactor: Float = 0f     // 0..1 inside enterable buildings
+
+    // Continuous positional & gameplay ambience controls
+    @Volatile private var trainingProximity: Float = 0f
+    @Volatile private var workshopProximity: Float = 0f
+    @Volatile private var controlRoomFactor: Float = 0f
+    @Volatile private var indoorsFactor: Float = 0f
+
+    // Continuous vehicle engine state
+    @Volatile private var vehicleEngineActive: Boolean = false
+    @Volatile private var vehicleSpeedNorm: Float = 0f
+    @Volatile private var vehicleThrottle: Float = 0f
 
     private var workerThread: Thread? = null
 
@@ -40,9 +53,9 @@ class BaseAudioEngine {
     )
 
     private val voiceLock = Any()
-    private val activeVoices = ArrayList<OneShotVoice>(16)
+    private val activeVoices = ArrayList<OneShotVoice>(20)
 
-    // Pre-synthesized crisp one-shot PCM buffers
+    // Pre-synthesized crisp one-shot PCM buffers (Phase 02 + Phase 03)
     private val stepWalkBuf = synthFootstep(isSprint = false, isCrouch = false)
     private val stepSprintBuf = synthFootstep(isSprint = true, isCrouch = false)
     private val stepCrouchBuf = synthFootstep(isSprint = false, isCrouch = true)
@@ -52,10 +65,32 @@ class BaseAudioEngine {
     private val doorCloseBuf = synthDoor(opening = false)
     private val weaponToggleBuf = synthWeaponClick()
     private val saluteSnapBuf = synthSaluteSnap()
+    // Phase 03 SFX buffers
+    private val weaponShotBuf = synthWeaponShot()
+    private val weaponReloadBuf = synthWeaponReload()
+    private val vehicleDoorBuf = synthVehicleEnterExit()
+    private val consoleBeepBuf = synthConsoleBeep(940.0, 0.085f)
+    private val countdownTickBuf = synthConsoleBeep(760.0, 0.12f)
+    private val countdownFinalBuf = synthConsoleBeep(1180.0, 0.30f)
+    private val launchRumbleBuf = synthLaunchRumble()
+    private val maintenanceToolBuf = synthMaintenanceTool()
 
-    fun setEnvironmentState(trainingFactor: Float, isIndoors: Boolean) {
+    fun setEnvironmentState(
+        trainingFactor: Float,
+        isIndoors: Boolean,
+        workshopFactor: Float = 0f,
+        controlRoomAmbience: Float = 0f
+    ) {
         trainingProximity = trainingFactor.coerceIn(0f, 1f)
         indoorsFactor = if (isIndoors) 1f else 0f
+        workshopProximity = workshopFactor.coerceIn(0f, 1f)
+        controlRoomFactor = controlRoomAmbience.coerceIn(0f, 1f)
+    }
+
+    fun setVehicleEngineState(active: Boolean, speedNorm: Float, throttle: Float) {
+        vehicleEngineActive = active
+        vehicleSpeedNorm = speedNorm.coerceIn(0f, 1f)
+        vehicleThrottle = throttle.coerceIn(0f, 1f)
     }
 
     fun start() {
@@ -69,13 +104,8 @@ class BaseAudioEngine {
         }
     }
 
-    fun pause() {
-        isPaused = true
-    }
-
-    fun resume() {
-        isPaused = false
-    }
+    fun pause() { isPaused = true }
+    fun resume() { isPaused = false }
 
     fun release() {
         isRunning = false
@@ -93,34 +123,26 @@ class BaseAudioEngine {
         enqueueVoice(buf, if (isCrouch) 0.55f else if (isSprint) 0.92f else 0.72f)
     }
 
-    fun playJump() {
-        if (isMuted || isPaused) return
-        enqueueVoice(jumpBuf, 0.75f)
-    }
+    fun playJump() { if (!isMuted && !isPaused) enqueueVoice(jumpBuf, 0.75f) }
+    fun playLand() { if (!isMuted && !isPaused) enqueueVoice(landBuf, 0.85f) }
+    fun playDoorToggle(opening: Boolean) { if (!isMuted && !isPaused) enqueueVoice(if (opening) doorOpenBuf else doorCloseBuf, 0.85f) }
+    fun playWeaponToggle() { if (!isMuted && !isPaused) enqueueVoice(weaponToggleBuf, 0.80f) }
+    fun playSaluteSnap() { if (!isMuted && !isPaused) enqueueVoice(saluteSnapBuf, 0.68f) }
 
-    fun playLand() {
-        if (isMuted || isPaused) return
-        enqueueVoice(landBuf, 0.85f)
+    // Phase 03 SFX triggers
+    fun playWeaponShot() { if (!isMuted && !isPaused) enqueueVoice(weaponShotBuf, 0.88f) }
+    fun playWeaponReload() { if (!isMuted && !isPaused) enqueueVoice(weaponReloadBuf, 0.82f) }
+    fun playVehicleEnterExit() { if (!isMuted && !isPaused) enqueueVoice(vehicleDoorBuf, 0.86f) }
+    fun playConsoleBeep() { if (!isMuted && !isPaused) enqueueVoice(consoleBeepBuf, 0.55f) }
+    fun playCountdownBeep(isFinal: Boolean) {
+        if (!isMuted && !isPaused) enqueueVoice(if (isFinal) countdownFinalBuf else countdownTickBuf, 0.70f)
     }
-
-    fun playDoorToggle(opening: Boolean) {
-        if (isMuted || isPaused) return
-        enqueueVoice(if (opening) doorOpenBuf else doorCloseBuf, 0.85f)
-    }
-
-    fun playWeaponToggle() {
-        if (isMuted || isPaused) return
-        enqueueVoice(weaponToggleBuf, 0.80f)
-    }
-
-    fun playSaluteSnap() {
-        if (isMuted || isPaused) return
-        enqueueVoice(saluteSnapBuf, 0.68f)
-    }
+    fun playLaunchRumble() { if (!isMuted && !isPaused) enqueueVoice(launchRumbleBuf, 0.92f) }
+    fun playMaintenanceTool() { if (!isMuted && !isPaused) enqueueVoice(maintenanceToolBuf, 0.72f) }
 
     private fun enqueueVoice(samples: FloatArray, gain: Float) {
         synchronized(voiceLock) {
-            if (activeVoices.size < 12) {
+            if (activeVoices.size < 16) {
                 activeVoices.add(OneShotVoice(samples, 0, gain))
             }
         }
@@ -162,10 +184,16 @@ class BaseAudioEngine {
         var lpWind = 0f
         var lpWind2 = 0f
         var lpCadence = 0f
+        var lpWork = 0f
         var timeSec = 0.0
+        var enginePhase = 0.0
         val invSr = 1.0 / sampleRate
         var smoothIndoors = 0f
         var smoothTrain = 0f
+        var smoothWork = 0f
+        var smoothCtrlRoom = 0f
+        var smoothEngGain = 0f
+        var smoothEngRpm = 0f
 
         try {
             track.play()
@@ -179,11 +207,19 @@ class BaseAudioEngine {
 
                 val targetInd = indoorsFactor
                 val targetTrn = trainingProximity
+                val targetWrk = workshopProximity
+                val targetCtrl = controlRoomFactor
+                val targetEngGain = if (vehicleEngineActive) 1f else 0f
+                val targetEngRpm = (vehicleSpeedNorm * 0.72f + vehicleThrottle * 0.45f).coerceIn(0f, 1f)
 
                 for (i in 0 until chunkFrames) {
                     timeSec += invSr
                     smoothIndoors += (targetInd - smoothIndoors) * 0.0008f
                     smoothTrain += (targetTrn - smoothTrain) * 0.0008f
+                    smoothWork += (targetWrk - smoothWork) * 0.0008f
+                    smoothCtrlRoom += (targetCtrl - smoothCtrlRoom) * 0.0010f
+                    smoothEngGain += (targetEngGain - smoothEngGain) * 0.0018f
+                    smoothEngRpm += (targetEngRpm - smoothEngRpm) * 0.0014f
 
                     // 1. Soft desert wind (two-pole low-pass filtered noise with slow gust LFO)
                     val white = rng.nextFloat() * 2f - 1f
@@ -194,12 +230,12 @@ class BaseAudioEngine {
                     val windAmp = (0.048f + 0.032f * gust) * (1f - smoothIndoors * 0.72f)
                     var sample = lpWind2 * windAmp
 
-                    // 2. Very subtle base ambient low utility hum (stronger softly indoors/air-conditioning)
+                    // 2. Subtle base utility / indoor HVAC hum
                     val hum = sin(timeSec * 2.0 * PI * 58.0).toFloat() * 0.008f +
                         sin(timeSec * 2.0 * PI * 116.0).toFloat() * 0.004f
                     sample += hum * (0.45f + smoothIndoors * 0.85f)
 
-                    // 3. Subtle rhythmic training-ground cadence footsteps ambience when near Training Area
+                    // 3. Subtle rhythmic training-ground cadence footsteps near Training Area
                     if (smoothTrain > 0.02f) {
                         val beatPhase = (timeSec * 1.85) % 1.0
                         val env = if (beatPhase < 0.14) exp(-beatPhase * 28.0).toFloat() else 0f
@@ -207,7 +243,38 @@ class BaseAudioEngine {
                         sample += lpCadence * env * 0.055f * smoothTrain * (1f - smoothIndoors * 0.65f)
                     }
 
-                    // 4. Mix active one-shot event SFX voices
+                    // 4. Positional Motor Pool workshop tool bursts
+                    if (smoothWork > 0.02f) {
+                        val toolCycle = timeSec % 3.4
+                        val toolEnv = if (toolCycle < 0.28) {
+                            sin(toolCycle / 0.28 * PI).toFloat() * (0.5f + 0.5f * sin(toolCycle * 85.0).toFloat())
+                        } else 0f
+                        lpWork += (white - lpWork) * 0.22f
+                        sample += lpWork * toolEnv * 0.045f * smoothWork
+                    }
+
+                    // 5. Control Room electronic equipment & soft radar ping ambience
+                    if (smoothCtrlRoom > 0.02f) {
+                        val fanHum = sin(timeSec * 2.0 * PI * 185.0).toFloat() * 0.011f
+                        val pingPhase = timeSec % 2.6
+                        val pingEnv = if (pingPhase < 0.16) exp(-pingPhase * 22.0).toFloat() else 0f
+                        val pingTone = sin(timeSec * 2.0 * PI * 1320.0).toFloat() * pingEnv * 0.018f
+                        sample += (fanHum + pingTone) * smoothCtrlRoom
+                    }
+
+                    // 6. Responsive Military Vehicle Diesel Engine Rumble & RPM Loop
+                    if (smoothEngGain > 0.01f) {
+                        val baseFreq = 38.0 + smoothEngRpm * 62.0
+                        enginePhase += 2.0 * PI * baseFreq * invSr
+                        if (enginePhase > 2.0 * PI * 100.0) enginePhase -= 2.0 * PI * 100.0
+                        val piston1 = sin(enginePhase).toFloat() * 0.085f
+                        val piston2 = sin(enginePhase * 2.0).toFloat() * 0.050f
+                        val piston3 = sin(enginePhase * 3.0).toFloat() * 0.024f
+                        val chug = 0.85f + 0.15f * sin(enginePhase * 0.5).toFloat()
+                        sample += (piston1 + piston2 + piston3) * chug * smoothEngGain * (0.72f + smoothEngRpm * 0.45f)
+                    }
+
+                    // 7. Mix active one-shot event SFX voices
                     synchronized(voiceLock) {
                         var vIdx = activeVoices.size - 1
                         while (vIdx >= 0) {
@@ -221,7 +288,7 @@ class BaseAudioEngine {
                         }
                     }
 
-                    val clamped = (sample * 0.85f).coerceIn(-0.98f, 0.98f)
+                    val clamped = (sample * 0.86f).coerceIn(-0.98f, 0.98f)
                     pcmOut[i] = (clamped * 32767f).toInt().toShort()
                 }
                 track.write(pcmOut, 0, pcmOut.size)
@@ -296,7 +363,6 @@ class BaseAudioEngine {
         for (i in 0 until len) {
             val t = i.toFloat() / sampleRate
             val env = exp(-t * 8.5f)
-            // Metallic latch click at start + low mechanical swing resonance
             val click = if (t < 0.025f) sin(2.0 * PI * 980.0 * t).toFloat() * exp(-t * 120f) * 0.30f else 0f
             val freq = if (opening) 115.0 + t * 90.0 else 155.0 - t * 110.0
             val body = sin(2.0 * PI * freq * t).toFloat() * 0.14f * env
@@ -318,6 +384,107 @@ class BaseAudioEngine {
                 sin(2.0 * PI * 780.0 * t2).toFloat() * exp(-t2 * 85f) * 0.22f
             } else 0f
             out[i] = click1 + click2
+        }
+        return out
+    }
+
+    private fun synthWeaponShot(): FloatArray {
+        val len = (sampleRate * 0.22f).toInt()
+        val out = FloatArray(len)
+        val rng = Random(909)
+        var lp = 0f
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            val crack = (rng.nextFloat() * 2f - 1f) * exp(-t * 48f) * 0.62f
+            val punch = sin(2.0 * PI * (185.0 * exp(-t * 16.0) + 52.0) * t).toFloat() * exp(-t * 22f) * 0.45f
+            val n = rng.nextFloat() * 2f - 1f
+            lp += (n - lp) * 0.14f
+            val echo = lp * exp(-t * 11f) * 0.26f
+            out[i] = (crack + punch + echo).coerceIn(-0.95f, 0.95f)
+        }
+        return out
+    }
+
+    private fun synthWeaponReload(): FloatArray {
+        val len = (sampleRate * 0.48f).toInt()
+        val out = FloatArray(len)
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            // Mag release click, insert thud, bolt snap
+            val c1 = sin(2.0 * PI * 860.0 * t).toFloat() * exp(-t * 80f) * 0.24f
+            val c2 = if (t > 0.18f) {
+                val t2 = t - 0.18f
+                sin(2.0 * PI * 320.0 * t2).toFloat() * exp(-t2 * 55f) * 0.30f
+            } else 0f
+            val c3 = if (t > 0.34f) {
+                val t3 = t - 0.34f
+                sin(2.0 * PI * 1340.0 * t3).toFloat() * exp(-t3 * 75f) * 0.28f
+            } else 0f
+            out[i] = c1 + c2 + c3
+        }
+        return out
+    }
+
+    private fun synthVehicleEnterExit(): FloatArray {
+        val len = (sampleRate * 0.24f).toInt()
+        val out = FloatArray(len)
+        val rng = Random(1111)
+        var lp = 0f
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            val thud = sin(2.0 * PI * 68.0 * t).toFloat() * exp(-t * 22f) * 0.52f
+            val latch = sin(2.0 * PI * 640.0 * t).toFloat() * exp(-t * 68f) * 0.22f
+            val n = rng.nextFloat() * 2f - 1f
+            lp += (n - lp) * 0.12f
+            out[i] = thud + latch + lp * exp(-t * 18f) * 0.18f
+        }
+        return out
+    }
+
+    private fun synthConsoleBeep(freqHz: Double, durationSec: Float): FloatArray {
+        val len = (sampleRate * durationSec).toInt()
+        val out = FloatArray(len)
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            val env = sin((i.toFloat() / len) * PI).toFloat()
+            out[i] = (sin(2.0 * PI * freqHz * t).toFloat() * 0.26f +
+                sin(2.0 * PI * freqHz * 2.0 * t).toFloat() * 0.06f) * env
+        }
+        return out
+    }
+
+    private fun synthLaunchRumble(): FloatArray {
+        val len = (sampleRate * 3.4f).toInt()
+        val out = FloatArray(len)
+        val rng = Random(1212)
+        var lp1 = 0f
+        var lp2 = 0f
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            val attack = (t / 0.35f).coerceIn(0f, 1f)
+            val decay = if (t > 2.2f) exp(-(t - 2.2f) * 1.8f) else 1f
+            val n = rng.nextFloat() * 2f - 1f
+            lp1 += (n - lp1) * 0.065f
+            lp2 += (lp1 - lp2) * 0.085f
+            val sub = sin(2.0 * PI * (46.0 + t * 8.0) * t).toFloat() * 0.22f
+            out[i] = ((lp2 * 1.45f + sub) * attack * decay * 0.58f).coerceIn(-0.92f, 0.92f)
+        }
+        return out
+    }
+
+    private fun synthMaintenanceTool(): FloatArray {
+        val len = (sampleRate * 0.34f).toInt()
+        val out = FloatArray(len)
+        val rng = Random(1313)
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            // Rapid pneumatic ratchet clicks (4 metallic pulses)
+            val pulsePhase = (t * 14f) % 1f
+            val env = if (pulsePhase < 0.35f) exp(-pulsePhase * 18f) else 0f
+            val ring = sin(2.0 * PI * 1480.0 * t).toFloat() * 0.22f +
+                sin(2.0 * PI * 520.0 * t).toFloat() * 0.14f
+            val grit = (rng.nextFloat() * 2f - 1f) * 0.16f
+            out[i] = (ring + grit) * env * exp(-t * 2.5f)
         }
         return out
     }

@@ -1,0 +1,437 @@
+package com.example.world
+
+import com.example.engine.AABB
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.exp
+import kotlin.math.hypot
+import kotlin.math.sin
+
+enum class VehicleCategory(
+    val displayName: String,
+    val shortCode: String,
+    val maxForwardSpeed: Float,
+    val maxReverseSpeed: Float,
+    val accelRate: Float,
+    val brakeRate: Float,
+    val turnRateDeg: Float,
+    val halfWidth: Float,
+    val halfLength: Float,
+    val wheelRadius: Float,
+    val seatLocalX: Float,
+    val seatLocalY: Float,
+    val seatLocalZ: Float
+) {
+    TRANSPORT_TRUCK(
+        displayName = "M-600 Troop Cargo Truck",
+        shortCode = "M-600",
+        maxForwardSpeed = 16.5f,
+        maxReverseSpeed = 6.0f,
+        accelRate = 7.2f,
+        brakeRate = 16.0f,
+        turnRateDeg = 54f,
+        halfWidth = 1.28f,
+        halfLength = 3.55f,
+        wheelRadius = 0.56f,
+        seatLocalX = -0.45f,
+        seatLocalY = 1.18f,
+        seatLocalZ = 1.65f
+    ),
+    UTILITY_4X4(
+        displayName = "V-44 Tactical Utility 4x4",
+        shortCode = "V-44",
+        maxForwardSpeed = 20.5f,
+        maxReverseSpeed = 7.5f,
+        accelRate = 10.5f,
+        brakeRate = 20.0f,
+        turnRateDeg = 68f,
+        halfWidth = 1.08f,
+        halfLength = 2.35f,
+        wheelRadius = 0.44f,
+        seatLocalX = -0.38f,
+        seatLocalY = 0.88f,
+        seatLocalZ = 0.45f
+    ),
+    PERSONNEL_CARRIER(
+        displayName = "APC-8 Personnel Carrier",
+        shortCode = "APC-8",
+        maxForwardSpeed = 15.0f,
+        maxReverseSpeed = 5.5f,
+        accelRate = 6.5f,
+        brakeRate = 15.0f,
+        turnRateDeg = 48f,
+        halfWidth = 1.42f,
+        halfLength = 3.30f,
+        wheelRadius = 0.54f,
+        seatLocalX = -0.42f,
+        seatLocalY = 1.24f,
+        seatLocalZ = 1.35f
+    ),
+    MAINTENANCE_TRUCK(
+        displayName = "MV-20 Field Recovery Truck",
+        shortCode = "MV-20",
+        maxForwardSpeed = 15.5f,
+        maxReverseSpeed = 5.8f,
+        accelRate = 6.8f,
+        brakeRate = 16.0f,
+        turnRateDeg = 52f,
+        halfWidth = 1.25f,
+        halfLength = 3.25f,
+        wheelRadius = 0.52f,
+        seatLocalX = -0.44f,
+        seatLocalY = 1.15f,
+        seatLocalZ = 1.45f
+    ),
+    HEAVY_HAULER(
+        displayName = "HT-10 Heavy Logistics Hauler",
+        shortCode = "HT-10",
+        maxForwardSpeed = 13.5f,
+        maxReverseSpeed = 4.8f,
+        accelRate = 5.4f,
+        brakeRate = 13.5f,
+        turnRateDeg = 42f,
+        halfWidth = 1.46f,
+        halfLength = 4.10f,
+        wheelRadius = 0.60f,
+        seatLocalX = -0.48f,
+        seatLocalY = 1.32f,
+        seatLocalZ = 2.25f
+    ),
+    SUPPORT_VAN(
+        displayName = "SV-9 Mobile Comms Support",
+        shortCode = "SV-9",
+        maxForwardSpeed = 18.0f,
+        maxReverseSpeed = 6.8f,
+        accelRate = 8.4f,
+        brakeRate = 18.0f,
+        turnRateDeg = 60f,
+        halfWidth = 1.14f,
+        halfLength = 2.75f,
+        wheelRadius = 0.46f,
+        seatLocalX = -0.40f,
+        seatLocalY = 0.98f,
+        seatLocalZ = 0.95f
+    )
+}
+
+data class WheelMount(
+    val localX: Float,
+    val localY: Float,
+    val localZ: Float,
+    val isSteerable: Boolean
+)
+
+class DrivableVehicle(
+    val id: String,
+    val category: VehicleCategory,
+    var x: Float,
+    var z: Float,
+    var yawDeg: Float,
+    val wheelMounts: List<WheelMount>
+) {
+    @Volatile var speedMps: Float = 0f
+    @Volatile var steerAngleDeg: Float = 0f
+    @Volatile var wheelSpinDeg: Float = 0f
+    @Volatile var suspensionPitchDeg: Float = 0f
+    @Volatile var suspensionRollDeg: Float = 0f
+    @Volatile var isOccupied: Boolean = false
+    @Volatile var isBraking: Boolean = false
+    @Volatile var isReversing: Boolean = false
+    @Volatile var headlightsOn: Boolean = false
+
+    private val pushScratch = FloatArray(2)
+
+    fun distanceTo(px: Float, pz: Float): Float = hypot(px - x, pz - z)
+
+    fun speedKmh(): Int = (abs(speedMps) * 3.6f).toInt()
+
+    fun driverSeatWorldPos(): Triple<Float, Float, Float> {
+        val rad = yawDeg * (PI / 180.0)
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+        val wx = x + category.seatLocalX * cosA + category.seatLocalZ * sinA
+        val wz = z - category.seatLocalX * sinA + category.seatLocalZ * cosA
+        return Triple(wx, category.seatLocalY, wz)
+    }
+
+    /**
+     * Conservative bounding AABB for walking/NPC collision when parked.
+     */
+    fun worldColliderAabb(): AABB {
+        val rad = yawDeg * (PI / 180.0)
+        val c = abs(cos(rad).toFloat())
+        val s = abs(sin(rad).toFloat())
+        val extX = category.halfWidth * c + category.halfLength * s
+        val extZ = category.halfWidth * s + category.halfLength * c
+        return AABB(
+            x - extX, 0f, z - extZ,
+            x + extX, 2.8f, z + extZ,
+            blocksCamera = false
+        )
+    }
+
+    fun updatePhysics(
+        dt: Float,
+        throttleInput: Float,  // 0..1
+        brakeInput: Float,     // 0..1
+        reverseInput: Float,   // 0..1
+        steerInput: Float,     // -1 (left) .. +1 (right)
+        staticColliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        otherVehicles: List<DrivableVehicle>
+    ) {
+        val prevSpeed = speedMps
+        isBraking = brakeInput > 0.1f || (reverseInput > 0.1f && speedMps > 0.4f)
+
+        // 1. Longitudinal Acceleration, Braking, Reverse & Natural Rolling Drag
+        when {
+            brakeInput > 0.1f -> {
+                val decel = category.brakeRate * brakeInput * dt
+                speedMps = when {
+                    speedMps > decel -> speedMps - decel
+                    speedMps < -decel -> speedMps + decel
+                    else -> 0f
+                }
+            }
+            throttleInput > 0.05f -> {
+                speedMps = (speedMps + category.accelRate * throttleInput * dt)
+                    .coerceAtMost(category.maxForwardSpeed)
+            }
+            reverseInput > 0.05f -> {
+                val rate = if (speedMps > 0.2f) category.brakeRate else category.accelRate * 0.72f
+                speedMps = (speedMps - rate * reverseInput * dt)
+                    .coerceAtLeast(-category.maxReverseSpeed)
+            }
+            else -> {
+                // Smooth coasting rolling friction
+                val drag = exp(-2.4f * dt)
+                speedMps *= drag
+                if (abs(speedMps) < 0.06f) speedMps = 0f
+            }
+        }
+        isReversing = speedMps < -0.15f
+
+        // 2. Smooth Visual Front-Wheel Steering & Yaw Turning
+        val targetSteer = -steerInput * 28f // +yaw in OpenGL turns left (-X into +Z), so right steer = -yaw
+        steerAngleDeg += (targetSteer - steerAngleDeg) * (1f - exp(-10f * dt))
+
+        val absSpeed = abs(speedMps)
+        if (absSpeed > 0.12f) {
+            val dirSign = if (speedMps >= 0f) 1f else -1f
+            val speedFactor = (absSpeed / 5.5f).coerceIn(0.18f, 1.0f)
+            val highSpeedDamp = (1f - (absSpeed / (category.maxForwardSpeed * 1.9f))).coerceIn(0.55f, 1.0f)
+            val dYaw = (-steerInput) * category.turnRateDeg * speedFactor * highSpeedDamp * dirSign * dt
+            yawDeg = (yawDeg + dYaw) % 360f
+        }
+
+        // 3. Integrate World Position + Dual-Bumper Circle-vs-AABB Collision Resolution
+        val rad = yawDeg * (PI / 180.0)
+        val fwdX = sin(rad).toFloat()
+        val fwdZ = cos(rad).toFloat()
+
+        var nextX = (x + fwdX * speedMps * dt).coerceIn(-154f, 154f)
+        var nextZ = (z + fwdZ * speedMps * dt).coerceIn(-134f, 148f)
+
+        val bumperOffset = (category.halfLength - category.halfWidth * 0.85f).coerceAtLeast(0.6f)
+        val hullRadius = category.halfWidth + 0.12f
+        var collided = false
+
+        for (iter in 0 until 2) {
+            // Check front & rear hull circles against static architecture and closed doors
+            for (endSign in floatArrayOf(1f, -1f)) {
+                var cx = nextX + fwdX * bumperOffset * endSign
+                var cz = nextZ + fwdZ * bumperOffset * endSign
+                val startCx = cx
+                val startCz = cz
+
+                for (box in staticColliders) {
+                    if (box.maxY < 0.35f) continue
+                    if (box.pushOutCircleXZ(cx, cz, hullRadius, pushScratch)) {
+                        cx = pushScratch[0]
+                        cz = pushScratch[1]
+                        collided = true
+                    }
+                }
+                for (door in doors) {
+                    if (!door.blocksMovement()) continue
+                    if (door.closedCollider.pushOutCircleXZ(cx, cz, hullRadius, pushScratch)) {
+                        cx = pushScratch[0]
+                        cz = pushScratch[1]
+                        collided = true
+                    }
+                }
+                for (other in otherVehicles) {
+                    if (other === this) continue
+                    val oBox = other.worldColliderAabb()
+                    if (oBox.pushOutCircleXZ(cx, cz, hullRadius, pushScratch)) {
+                        cx = pushScratch[0]
+                        cz = pushScratch[1]
+                        collided = true
+                    }
+                }
+                nextX += (cx - startCx)
+                nextZ += (cz - startCz)
+            }
+        }
+
+        if (collided) {
+            // Dampen impact velocity smoothly so collisions feel heavy and realistic
+            speedMps *= 0.35f
+        }
+
+        x = nextX
+        z = nextZ
+
+        // 4. Wheel Rotation & Dynamic Suspension Pitch/Roll Feedback
+        val wheelCircumference = (2.0 * PI * category.wheelRadius).toFloat().coerceAtLeast(1f)
+        wheelSpinDeg = (wheelSpinDeg + (speedMps * dt / wheelCircumference) * 360f) % 360f
+
+        val longAccel = ((speedMps - prevSpeed) / dt.coerceAtLeast(0.005f)).coerceIn(-14f, 14f)
+        val targetPitch = (-longAccel * 0.22f).coerceIn(-2.8f, 2.8f)
+        val targetRoll = (steerInput * (speedMps / category.maxForwardSpeed) * 3.2f).coerceIn(-3.5f, 3.5f)
+        val suspAlpha = 1f - exp(-9f * dt)
+        suspensionPitchDeg += (targetPitch - suspensionPitchDeg) * suspAlpha
+        suspensionRollDeg += (targetRoll - suspensionRollDeg) * suspAlpha
+    }
+
+    /**
+     * Computes a clear world-space exit spot beside the driver door (falling back to right side or rear).
+     */
+    fun computeSafeExitPosition(staticColliders: List<AABB>, doors: List<InteractiveDoor>): Pair<Float, Float> {
+        val rad = yawDeg * (PI / 180.0)
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+
+        val candidates = listOf(
+            // Left of driver door, right of passenger door, behind vehicle
+            Pair(-(category.halfWidth + 1.25f), category.seatLocalZ * 0.5f),
+            Pair(category.halfWidth + 1.25f, category.seatLocalZ * 0.5f),
+            Pair(0f, -(category.halfLength + 1.4f))
+        )
+        for ((lx, lz) in candidates) {
+            val wx = x + lx * cosA + lz * sinA
+            val wz = z - lx * sinA + lz * cosA
+            var blocked = false
+            for (box in staticColliders) {
+                if (box.maxY < 0.35f) continue
+                if (box.pushOutCircleXZ(wx, wz, 0.55f, pushScratch)) {
+                    blocked = true
+                    break
+                }
+            }
+            if (!blocked) {
+                for (door in doors) {
+                    if (door.blocksMovement() && door.closedCollider.pushOutCircleXZ(wx, wz, 0.55f, pushScratch)) {
+                        blocked = true
+                        break
+                    }
+                }
+            }
+            if (!blocked) return wx to wz
+        }
+        return (x - (category.halfWidth + 1.3f) * cosA) to (z + (category.halfWidth + 1.3f) * sinA)
+    }
+}
+
+/**
+ * Manages the fleet of 6 drivable fictional military vehicles distributed naturally across
+ * existing base parking areas and wide avenues without modifying the road network.
+ */
+class DrivableVehicleManager {
+    val vehicles = ArrayList<DrivableVehicle>()
+
+    fun populateFleet() {
+        vehicles.clear()
+
+        // 1. M-600 Troop Cargo Truck — East shoulder of Main Approach Avenue (easy immediate access!)
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_transport_truck",
+                category = VehicleCategory.TRANSPORT_TRUCK,
+                x = 18.0f, z = 78.0f, yawDeg = 180f,
+                wheelMounts = sixWheelMounts(xOff = 1.14f, yOff = 0.56f, zFront = 2.15f, zMid = -0.95f, zRear = -2.35f)
+            )
+        )
+
+        // 2. V-44 Tactical Utility 4x4 — HQ Forecourt West Parking Apron
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_utility_4x4",
+                category = VehicleCategory.UTILITY_4X4,
+                x = -22.5f, z = 12.0f, yawDeg = 0f,
+                wheelMounts = fourWheelMounts(xOff = 1.00f, yOff = 0.44f, zFront = 1.45f, zRear = -1.45f)
+            )
+        )
+
+        // 3. APC-8 Armored Personnel Carrier — Barracks East Service Plaza
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_apc_8",
+                category = VehicleCategory.PERSONNEL_CARRIER,
+                x = -51.5f, z = 16.0f, yawDeg = 180f,
+                wheelMounts = sixWheelMounts(xOff = 1.32f, yOff = 0.54f, zFront = 2.05f, zMid = 0.0f, zRear = -2.05f)
+            )
+        )
+
+        // 4. MV-20 Field Recovery / Maintenance Vehicle — Motor Pool Apron
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_maintenance_truck",
+                category = VehicleCategory.MAINTENANCE_TRUCK,
+                x = 75.5f, z = 16.5f, yawDeg = -90f,
+                wheelMounts = fourWheelMounts(xOff = 1.14f, yOff = 0.52f, zFront = 1.95f, zRear = -1.85f)
+            )
+        )
+
+        // 5. HT-10 Heavy Logistics Hauler — Motor Pool North Staging Lane
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_heavy_hauler",
+                category = VehicleCategory.HEAVY_HAULER,
+                x = 75.5f, z = -31.0f, yawDeg = -90f,
+                wheelMounts = sixWheelMounts(xOff = 1.34f, yOff = 0.60f, zFront = 2.65f, zMid = -1.15f, zRear = -2.65f)
+            )
+        )
+
+        // 6. SV-9 Mobile Comms & Support Van — Support / Medical Avenue
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_support_van",
+                category = VehicleCategory.SUPPORT_VAN,
+                x = 51.5f, z = 54.5f, yawDeg = 0f,
+                wheelMounts = fourWheelMounts(xOff = 1.04f, yOff = 0.46f, zFront = 1.65f, zRear = -1.65f)
+            )
+        )
+    }
+
+    fun findNearestEnterableVehicle(px: Float, pz: Float, maxDist: Float = 4.6f): DrivableVehicle? {
+        var best: DrivableVehicle? = null
+        var bestDist = maxDist
+        for (v in vehicles) {
+            if (v.isOccupied) continue
+            val d = v.distanceTo(px, pz)
+            if (d < bestDist) {
+                bestDist = d
+                best = v
+            }
+        }
+        return best
+    }
+
+    private fun fourWheelMounts(xOff: Float, yOff: Float, zFront: Float, zRear: Float): List<WheelMount> = listOf(
+        WheelMount(-xOff, yOff, zFront, isSteerable = true),
+        WheelMount(xOff, yOff, zFront, isSteerable = true),
+        WheelMount(-xOff, yOff, zRear, isSteerable = false),
+        WheelMount(xOff, yOff, zRear, isSteerable = false)
+    )
+
+    private fun sixWheelMounts(xOff: Float, yOff: Float, zFront: Float, zMid: Float, zRear: Float): List<WheelMount> = listOf(
+        WheelMount(-xOff, yOff, zFront, isSteerable = true),
+        WheelMount(xOff, yOff, zFront, isSteerable = true),
+        WheelMount(-xOff, yOff, zMid, isSteerable = false),
+        WheelMount(xOff, yOff, zMid, isSteerable = false),
+        WheelMount(-xOff, yOff, zRear, isSteerable = false),
+        WheelMount(xOff, yOff, zRear, isSteerable = false)
+    )
+}

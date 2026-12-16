@@ -84,6 +84,7 @@ import com.example.ui.theme.TacticalTextPrimary
 import com.example.ui.theme.TacticalTextSecondary
 import com.example.world.BaseSectorsMetadata
 import com.example.world.SectorZoneInfo
+import com.example.world.StationType
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -105,7 +106,21 @@ fun TacticalHudOverlay(
     onToggleCrouch: () -> Unit,
     onToggleSit: () -> Unit,
     onToggleWeapon: () -> Unit,
+    onFireHeld: (Boolean) -> Unit,
+    onToggleAim: () -> Unit,
+    onReload: () -> Unit,
     onInteract: () -> Unit,
+    onVehicleSteer: (Float) -> Unit,
+    onVehicleThrottle: (Float) -> Unit,
+    onVehicleBrake: (Float) -> Unit,
+    onVehicleReverse: (Float) -> Unit,
+    onToggleVehicleHeadlights: () -> Unit,
+    onExitVehicle: () -> Unit,
+    onExitStation: () -> Unit,
+    onArmLaunch: () -> Unit,
+    onStartLaunch: () -> Unit,
+    onCancelLaunch: () -> Unit,
+    onStartMaintenanceRepair: () -> Unit,
     onToggleAudioMute: () -> Unit,
     onResetCamera: () -> Unit,
     onToggleHud: () -> Unit
@@ -241,64 +256,124 @@ fun TacticalHudOverlay(
             }
         }
 
-        // 3. BOTTOM-LEFT: Virtual TPS Movement Thumbstick
-        VirtualThumbstick(
-            onMove = onJoystickMove,
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 8.dp, bottom = 6.dp)
-        )
+        val snap = uiState.snapshot
 
-        // 4. BOTTOM-CENTER: Context-Sensitive Door / Guard Interaction Pill + Subtle Control Hint Strip
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 4.dp)
-        ) {
-            ContextInteractionPill(
-                prompt = uiState.snapshot.interactionPrompt,
-                onInteract = onInteract
-            )
-            Surface(
-                color = TacticalSurface.copy(alpha = 0.72f),
-                shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.6f))
-            ) {
-                Text(
-                    text = stringResource(R.string.hint_controls),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TacticalTextSecondary,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+        // CONTEXT-ADAPTIVE LANDSCAPE LAYOUT:
+        // Mode A: Operating Radar Console, Missile Launch Console, or Maintenance Bay
+        if (snap.activeStationType != null) {
+            when (snap.activeStationType) {
+                StationType.RADAR_CONSOLE -> RadarControlConsoleOverlay(
+                    stationLabel = snap.activeStationLabel ?: "RADAR CONTROL CONSOLE",
+                    onExitStation = onExitStation
+                )
+                StationType.MISSILE_CONTROL_CONSOLE -> MissileControlConsoleOverlay(
+                    snapshot = snap,
+                    onArmLaunch = onArmLaunch,
+                    onStartLaunch = onStartLaunch,
+                    onCancelLaunch = onCancelLaunch,
+                    onExitStation = onExitStation
+                )
+                StationType.VEHICLE_MAINTENANCE -> MaintenanceInspectionOverlay(
+                    snapshot = snap,
+                    onStartRepair = onStartMaintenanceRepair,
+                    onExitStation = onExitStation
                 )
             }
-        }
+        } else if (snap.isDrivingVehicle) {
+            // Mode B: Dedicated Military Vehicle Control Layout (shown ONLY inside a vehicle)
+            VehicleDrivingHudOverlay(
+                snapshot = snap,
+                onSteer = onVehicleSteer,
+                onThrottle = onVehicleThrottle,
+                onBrake = onVehicleBrake,
+                onReverse = onVehicleReverse,
+                onToggleHeadlights = onToggleVehicleHeadlights,
+                onExitVehicle = onExitVehicle
+            )
+        } else {
+            // Mode C: Standard On-Foot TPS Controls + Contextual Weapon Controls (when equipped)
+            if (snap.isWeaponEquipped) {
+                TacticalAimReticle(
+                    isAiming = snap.isAiming,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+            }
 
-        // 5. BOTTOM-RIGHT: Ergonomic Action Cluster (Jump, Crouch, Sit, Equip, Sprint) + Tactical Minimap
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.Bottom,
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 4.dp, bottom = 4.dp)
-        ) {
-            RightHandActionCluster(
-                posture = uiState.snapshot.posture,
-                isSprinting = uiState.isSprinting,
-                isWeaponEquipped = uiState.snapshot.isWeaponEquipped,
-                onJump = onJump,
-                onToggleCrouch = onToggleCrouch,
-                onToggleSit = onToggleSit,
-                onToggleWeapon = onToggleWeapon,
-                onToggleSprint = onToggleSprint
+            // 3. BOTTOM-LEFT: Virtual TPS Movement Thumbstick
+            VirtualThumbstick(
+                onMove = onJoystickMove,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(start = 8.dp, bottom = 6.dp)
             )
 
-            TacticalMinimap(
-                snapshot = uiState.snapshot,
-                onClick = { onTogglePanel(HudPanel.SECTORS) },
-                modifier = Modifier.testTag("tactical_minimap")
-            )
+            // 4. BOTTOM-CENTER: Unified Context Interaction Pill + Subtle Control Hint Strip
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 4.dp)
+            ) {
+                ContextInteractionPill(
+                    prompt = snap.interactionPrompt,
+                    onInteract = onInteract
+                )
+                Surface(
+                    color = TacticalSurface.copy(alpha = 0.72f),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.6f))
+                ) {
+                    Text(
+                        text = stringResource(R.string.hint_controls),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TacticalTextSecondary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // 5. BOTTOM-RIGHT: Ergonomic Action Cluster + Optional Weapon Cluster + Tactical Minimap
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Bottom,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 4.dp, bottom = 4.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (snap.isWeaponEquipped) {
+                        WeaponGameplayCluster(
+                            ammoInMag = snap.ammoInMag,
+                            ammoReserve = snap.ammoReserve,
+                            isAiming = snap.isAiming,
+                            isReloading = snap.isReloading,
+                            onFireHeld = onFireHeld,
+                            onToggleAim = onToggleAim,
+                            onReload = onReload
+                        )
+                    }
+                    RightHandActionCluster(
+                        posture = snap.posture,
+                        isSprinting = uiState.isSprinting,
+                        isWeaponEquipped = snap.isWeaponEquipped,
+                        onJump = onJump,
+                        onToggleCrouch = onToggleCrouch,
+                        onToggleSit = onToggleSit,
+                        onToggleWeapon = onToggleWeapon,
+                        onToggleSprint = onToggleSprint
+                    )
+                }
+
+                TacticalMinimap(
+                    snapshot = snap,
+                    onClick = { onTogglePanel(HudPanel.SECTORS) },
+                    modifier = Modifier.testTag("tactical_minimap")
+                )
+            }
         }
 
         // 6. SLIDE-IN SIDE DRAWER: Sectors Fast Travel OR Graphics/Lighting Settings
@@ -400,7 +475,7 @@ private fun TopLeftTelemetryCard(
                     color = TacticalTextSecondary
                 )
                 Text(
-                    text = if (cameraMode == CameraMode.TPS_FOLLOW) snapshot.posture.label else stringResource(R.string.orbit_mode_label),
+                    text = if (cameraMode == CameraMode.TPS_FOLLOW) snapshot.animState.displayLabel else stringResource(R.string.orbit_mode_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = DesertGold
                 )
@@ -871,8 +946,10 @@ private fun GraphicsAndLightingPanel(
                 val q = uiState.graphicsQuality
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     StatLine("Frame Rate", "${snap.fps} FPS")
-                    StatLine("Soldiers (Vis / Active)", "${snap.visibleNpcCount} / ${snap.activeNpcCount}")
+                    StatLine("Personnel (Vis / Active)", "${snap.visibleNpcCount} / ${snap.activeNpcCount}")
+                    StatLine("Drivable Vehicles", "${snap.drivableVehicleCount}")
                     StatLine("Enterable Buildings", "${snap.interactiveDoorCount}")
+                    StatLine("Player Anim State", snap.animState.displayLabel)
                     StatLine("Draw Calls", "${snap.drawCalls}")
                     StatLine("Visible Triangles", "${snap.visibleTriangles}")
                     StatLine("Frustum Culled Sectors", "${snap.culledChunks}")

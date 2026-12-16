@@ -6,6 +6,31 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
+ * Explicit Third-Person Animation State Machine states for the Player Character.
+ * Every transition smoothly blends through [HumanoidPose.blendTowards] with zero snapping.
+ */
+enum class PlayerAnimState(val displayLabel: String) {
+    IDLE("IDLE"),
+    TURN_IN_PLACE("TURN"),
+    WALK("WALK"),
+    RUN("RUN"),
+    SPRINT("SPRINT"),
+    JUMP("AIRBORNE"),
+    LANDING("LANDING"),
+    CROUCH_IDLE("CROUCH"),
+    CROUCH_WALK("CROUCH WALK"),
+    SIT("SEATED"),
+    STAND_UP("STANDING UP"),
+    AIMING("AIMING"),
+    RELOADING("RELOADING"),
+    INTERACT_DOOR("INTERACTING"),
+    VEHICLE_TRANSITION("BOARDING"),
+    DRIVING("DRIVING"),
+    OPERATING_CONSOLE("CONSOLE OPS"),
+    MAINTENANCE_INSPECT("MAINTENANCE")
+}
+
+/**
  * Smoothly interpolated hierarchical pose for both the TPS Player and NPC Soldiers.
  * All limb angles are in degrees so transitions blend without snapping.
  */
@@ -58,40 +83,79 @@ data class HumanoidPose(
             }
         }
 
+        /**
+         * Stationary turning animation with subtle foot pivot and head lead into the turn.
+         */
+        fun setTurnInPlace(out: HumanoidPose, turnRateDegPerSec: Float, time: Float, holdingWeapon: Boolean) {
+            val dir = turnRateDegPerSec.coerceIn(-180f, 180f) / 180f
+            val step = sin(time * 9.5f) * 14f * abs(dir)
+            out.pelvisOffsetY = -0.025f * abs(dir)
+            out.torsoPitchDeg = 2f
+            out.headYawDeg = (dir * 26f).coerceIn(-28f, 28f)
+            out.headPitchDeg = 0f
+            out.leftLegPitchDeg = step
+            out.rightLegPitchDeg = -step
+            if (holdingWeapon) {
+                out.leftArmPitchDeg = -48f
+                out.leftArmRollDeg = 18f
+                out.rightArmPitchDeg = -54f
+                out.rightArmRollDeg = -10f
+            } else {
+                out.leftArmPitchDeg = -step * 0.45f
+                out.leftArmRollDeg = 8f
+                out.rightArmPitchDeg = step * 0.45f
+                out.rightArmRollDeg = -8f
+            }
+        }
+
         fun setLocomotion(
             out: HumanoidPose,
             phase: Float,
             speedNorm: Float,
             isSprinting: Boolean,
             isCrouching: Boolean,
-            holdingWeapon: Boolean
+            holdingWeapon: Boolean,
+            isFastRun: Boolean = false,
+            turnLeanDeg: Float = 0f
         ) {
-            val amp = if (isCrouching) 24f else if (isSprinting) 46f else 32f
+            val amp = when {
+                isCrouching -> 24f
+                isSprinting -> 50f
+                isFastRun -> 40f
+                else -> 30f
+            }
             val swing = sin(phase) * amp * speedNorm
-            val bob = abs(sin(phase)) * (if (isSprinting) 0.075f else 0.045f) * speedNorm
+            val bobAmp = when {
+                isSprinting -> 0.082f
+                isFastRun -> 0.062f
+                else -> 0.042f
+            }
+            val bob = abs(sin(phase)) * bobAmp * speedNorm
 
             out.pelvisOffsetY = (if (isCrouching) -0.34f else 0f) + bob
             out.torsoPitchDeg = when {
                 isCrouching -> 18f
-                isSprinting -> 11f * speedNorm
-                else -> 4f * speedNorm
+                isSprinting -> 14f * speedNorm
+                isFastRun -> 8.5f * speedNorm
+                else -> 3.5f * speedNorm
             }
-            out.headYawDeg = 0f
+            out.headYawDeg = (turnLeanDeg * 0.45f).coerceIn(-22f, 22f)
             out.headPitchDeg = if (isCrouching) -10f else 0f
             out.leftLegPitchDeg = swing + (if (isCrouching) -22f else 0f)
             out.rightLegPitchDeg = -swing + (if (isCrouching) -22f else 0f)
 
             if (holdingWeapon) {
-                val sway = sin(phase) * 8f * speedNorm
+                val sway = sin(phase) * (if (isSprinting) 11f else 7f) * speedNorm
                 out.leftArmPitchDeg = -52f + sway
                 out.leftArmRollDeg = 20f
                 out.rightArmPitchDeg = -58f - sway * 0.6f
                 out.rightArmRollDeg = -10f
             } else {
-                out.leftArmPitchDeg = -swing * 0.78f
-                out.leftArmRollDeg = 6f
-                out.rightArmPitchDeg = swing * 0.78f
-                out.rightArmRollDeg = -6f
+                val armScale = if (isSprinting) 0.92f else 0.78f
+                out.leftArmPitchDeg = -swing * armScale
+                out.leftArmRollDeg = 6f + abs(turnLeanDeg) * 0.15f
+                out.rightArmPitchDeg = swing * armScale
+                out.rightArmRollDeg = -6f - abs(turnLeanDeg) * 0.15f
             }
         }
 
@@ -116,6 +180,30 @@ data class HumanoidPose(
             }
         }
 
+        /**
+         * Brief cushioned knee-flex landing compression when touching down from a jump.
+         */
+        fun setLandingImpact(out: HumanoidPose, impactFrac: Float, holdingWeapon: Boolean) {
+            val k = sin(impactFrac.coerceIn(0f, 1f) * PI.toFloat())
+            out.pelvisOffsetY = -0.24f * k
+            out.torsoPitchDeg = 16f * k
+            out.headYawDeg = 0f
+            out.headPitchDeg = 6f * k
+            out.leftLegPitchDeg = -26f * k
+            out.rightLegPitchDeg = -20f * k
+            if (holdingWeapon) {
+                out.leftArmPitchDeg = -50f
+                out.leftArmRollDeg = 18f
+                out.rightArmPitchDeg = -56f
+                out.rightArmRollDeg = -10f
+            } else {
+                out.leftArmPitchDeg = -22f * k
+                out.leftArmRollDeg = 14f * k + 5f
+                out.rightArmPitchDeg = -22f * k
+                out.rightArmRollDeg = -14f * k - 5f
+            }
+        }
+
         fun setSit(out: HumanoidPose, time: Float, seed: Float, holdingWeapon: Boolean) {
             out.pelvisOffsetY = -0.44f
             out.torsoPitchDeg = -4f
@@ -134,6 +222,197 @@ data class HumanoidPose(
                 out.rightArmPitchDeg = -40f
                 out.rightArmRollDeg = -10f
             }
+        }
+
+        /**
+         * Smooth stand-up transition from seated posture with forward weight shift.
+         */
+        fun setStandUp(out: HumanoidPose, standFrac: Float, holdingWeapon: Boolean) {
+            val f = standFrac.coerceIn(0f, 1f)
+            val lift = 1f - f
+            out.pelvisOffsetY = -0.44f * lift
+            out.torsoPitchDeg = 18f * sin(f * PI.toFloat())
+            out.headYawDeg = 0f
+            out.headPitchDeg = 0f
+            out.leftLegPitchDeg = -80f * lift
+            out.rightLegPitchDeg = -74f * lift
+            if (holdingWeapon) {
+                out.leftArmPitchDeg = -50f
+                out.leftArmRollDeg = 18f
+                out.rightArmPitchDeg = -54f
+                out.rightArmRollDeg = -10f
+            } else {
+                out.leftArmPitchDeg = -34f * lift
+                out.leftArmRollDeg = 10f
+                out.rightArmPitchDeg = -34f * lift
+                out.rightArmRollDeg = -10f
+            }
+        }
+
+        /**
+         * Raised aiming stance usable while standing, crouching, or moving slowly.
+         */
+        fun setAimingWeapon(out: HumanoidPose, phase: Float, speedNorm: Float, isCrouching: Boolean) {
+            val step = sin(phase) * (if (isCrouching) 18f else 24f) * speedNorm
+            val crouchDrop = if (isCrouching) -0.34f else -0.05f
+            out.pelvisOffsetY = crouchDrop + abs(sin(phase)) * 0.025f * speedNorm
+            out.torsoPitchDeg = if (isCrouching) 15f else 6f
+            out.headYawDeg = 0f
+            out.headPitchDeg = 3f
+            out.leftLegPitchDeg = step + (if (isCrouching) -22f else -8f)
+            out.rightLegPitchDeg = -step + (if (isCrouching) -20f else 10f)
+            out.leftArmPitchDeg = -84f
+            out.leftArmRollDeg = 24f
+            out.rightArmPitchDeg = -86f
+            out.rightArmRollDeg = -8f
+        }
+
+        /**
+         * Game-only visual magazine reload cycle with left hand dipping to waist and locking back.
+         */
+        fun setWeaponReload(out: HumanoidPose, reloadFrac: Float, isCrouching: Boolean) {
+            val f = reloadFrac.coerceIn(0f, 1f)
+            val dip = sin(f * PI.toFloat())
+            out.pelvisOffsetY = if (isCrouching) -0.34f else -0.04f
+            out.torsoPitchDeg = (if (isCrouching) 16f else 7f) + dip * 5f
+            out.headYawDeg = -8f * dip
+            out.headPitchDeg = 14f * dip
+            out.leftLegPitchDeg = if (isCrouching) -22f else -6f
+            out.rightLegPitchDeg = if (isCrouching) -20f else 8f
+            // Right arm holds weapon steady tilted upward; left arm reaches down then snaps back
+            out.rightArmPitchDeg = -64f - dip * 10f
+            out.rightArmRollDeg = -14f
+            out.leftArmPitchDeg = -58f + dip * 42f
+            out.leftArmRollDeg = 20f - dip * 12f
+        }
+
+        /**
+         * Additive recoil impulse overlay for visual game firing feedback.
+         */
+        fun applyRecoilOverlay(out: HumanoidPose, recoilAmount: Float) {
+            if (recoilAmount <= 0.001f) return
+            val r = recoilAmount.coerceIn(0f, 1f)
+            out.torsoPitchDeg -= r * 5.5f
+            out.rightArmPitchDeg -= r * 14f
+            out.leftArmPitchDeg -= r * 11f
+            out.headPitchDeg -= r * 3.5f
+        }
+
+        /**
+         * IK-style right-hand forward reach overlay when opening/closing doors or triggering switches.
+         */
+        fun applyDoorInteractReach(out: HumanoidPose, reachFrac: Float) {
+            if (reachFrac <= 0.001f) return
+            val k = sin(reachFrac.coerceIn(0f, 1f) * PI.toFloat())
+            out.torsoPitchDeg += 8f * k
+            out.rightArmPitchDeg = out.rightArmPitchDeg * (1f - k) + (-88f) * k
+            out.rightArmRollDeg = out.rightArmRollDeg * (1f - k) + (-6f) * k
+        }
+
+        /**
+         * Seated driver posture inside a military vehicle with hands gripping and turning the steering wheel.
+         */
+        fun setSeatedDriving(out: HumanoidPose, steerAngleDeg: Float) {
+            val steerFactor = (steerAngleDeg / 32f).coerceIn(-1f, 1f)
+            out.pelvisOffsetY = -0.44f
+            out.torsoPitchDeg = -5f
+            out.headYawDeg = steerFactor * 16f
+            out.headPitchDeg = 0f
+            out.leftLegPitchDeg = -78f
+            out.rightLegPitchDeg = -74f
+            // Both arms extended forward to steering wheel, rotating smoothly with turn direction
+            out.leftArmPitchDeg = -70f - steerFactor * 14f
+            out.leftArmRollDeg = 14f
+            out.rightArmPitchDeg = -70f + steerFactor * 14f
+            out.rightArmRollDeg = -14f
+        }
+
+        /**
+         * Brief stepping/ducking pose during vehicle entry or exit.
+         */
+        fun setVehicleTransition(out: HumanoidPose, frac: Float) {
+            val k = sin(frac.coerceIn(0f, 1f) * PI.toFloat())
+            out.pelvisOffsetY = -0.22f * k
+            out.torsoPitchDeg = 20f * k
+            out.headYawDeg = 0f
+            out.headPitchDeg = 8f * k
+            out.leftLegPitchDeg = -46f * k
+            out.rightLegPitchDeg = -18f * k
+            out.leftArmPitchDeg = -52f * k
+            out.leftArmRollDeg = 16f
+            out.rightArmPitchDeg = -58f * k
+            out.rightArmRollDeg = -14f
+        }
+
+        /**
+         * Seated control-room operator typing at interactive radar or telemetry console.
+         */
+        fun setConsoleTyping(out: HumanoidPose, time: Float, seed: Float) {
+            val typeL = sin(time * 8.4f + seed) * 7f
+            val typeR = cos(time * 9.1f + seed * 1.7f) * 7f
+            out.pelvisOffsetY = -0.44f
+            out.torsoPitchDeg = 6f
+            out.headYawDeg = sin(time * 0.72f + seed) * 18f
+            out.headPitchDeg = -6f + sin(time * 0.45f + seed) * 5f
+            out.leftLegPitchDeg = -84f
+            out.rightLegPitchDeg = -84f
+            out.leftArmPitchDeg = -66f + typeL
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = -66f + typeR
+            out.rightArmRollDeg = -12f
+        }
+
+        /**
+         * Standing mechanic inspecting engine bays or turning a wrench on vehicle components.
+         */
+        fun setMaintenanceWork(out: HumanoidPose, time: Float, seed: Float) {
+            val wrench = sin(time * 5.2f + seed)
+            out.pelvisOffsetY = -0.14f + abs(wrench) * 0.02f
+            out.torsoPitchDeg = 22f
+            out.headYawDeg = sin(time * 0.9f + seed) * 12f
+            out.headPitchDeg = 14f
+            out.leftLegPitchDeg = -14f
+            out.rightLegPitchDeg = 12f
+            out.leftArmPitchDeg = -56f
+            out.leftArmRollDeg = 14f
+            out.rightArmPitchDeg = -72f + wrench * 22f
+            out.rightArmRollDeg = -10f + wrench * 8f
+        }
+
+        /**
+         * Natural standing military conversation animation with subtle nods and hand gestures.
+         */
+        fun setConversing(out: HumanoidPose, time: Float, seed: Float) {
+            val talkCycle = sin(time * 1.25f + seed)
+            val gesture = if (talkCycle > 0.25f) sin(time * 4.5f + seed) * 18f else 0f
+            out.pelvisOffsetY = sin(time * 1.9f + seed) * 0.01f
+            out.torsoPitchDeg = 2f
+            out.headYawDeg = sin(time * 1.1f + seed) * 10f
+            out.headPitchDeg = sin(time * 2.6f + seed) * 6f
+            out.leftLegPitchDeg = -4f
+            out.rightLegPitchDeg = 4f
+            out.leftArmPitchDeg = -18f - abs(gesture) * 0.4f
+            out.leftArmRollDeg = 9f
+            out.rightArmPitchDeg = -28f - gesture
+            out.rightArmRollDeg = -12f
+        }
+
+        /**
+         * Walking while carrying a toolbox or equipment case cleanly in the right hand.
+         */
+        fun setCarryingProp(out: HumanoidPose, phase: Float, speedNorm: Float) {
+            val swing = sin(phase) * 28f * speedNorm
+            out.pelvisOffsetY = abs(sin(phase)) * 0.04f * speedNorm
+            out.torsoPitchDeg = 4f * speedNorm
+            out.headYawDeg = 0f
+            out.headPitchDeg = 0f
+            out.leftLegPitchDeg = swing
+            out.rightLegPitchDeg = -swing
+            // Left arm counter-balances; right arm holds heavy toolbox steady at side
+            out.leftArmPitchDeg = -swing * 0.72f
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = -8f
+            out.rightArmRollDeg = -14f
         }
 
         /**
@@ -265,3 +544,4 @@ data class HumanoidPose(
         }
     }
 }
+

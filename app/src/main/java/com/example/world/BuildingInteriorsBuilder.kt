@@ -16,7 +16,31 @@ enum class BuildingInteriorType {
     MEDICAL_CLINIC,
     CANTEEN,
     MAINTENANCE_WORKSHOP,
-    TRAINING_HALL
+    TRAINING_HALL,
+    RADAR_CONTROL_ROOM,
+    MISSILE_CONTROL_ROOM
+}
+
+enum class StationType {
+    RADAR_CONSOLE,
+    MISSILE_CONTROL_CONSOLE,
+    VEHICLE_MAINTENANCE
+}
+
+data class InteractiveStation(
+    val id: String,
+    val label: String,
+    val stationType: StationType,
+    val interactX: Float,
+    val interactY: Float,
+    val interactZ: Float,
+    val seatX: Float,
+    val seatY: Float,
+    val seatZ: Float,
+    val seatYawDeg: Float,
+    val buildingId: String
+) {
+    fun distanceTo(px: Float, pz: Float): Float = hypot(px - interactX, pz - interactZ)
 }
 
 data class EnterableFloorZone(
@@ -97,6 +121,7 @@ object BuildingInteriorsBuilder {
         colliders: MutableList<AABB>,
         doors: MutableList<InteractiveDoor>,
         floorZones: MutableList<EnterableFloorZone>,
+        stations: MutableList<InteractiveStation>? = null,
         buildingId: String,
         buildingLabel: String,
         type: BuildingInteriorType,
@@ -167,6 +192,8 @@ object BuildingInteriorsBuilder {
             BuildingInteriorType.MEDICAL_CLINIC -> floatArrayOf(0.82f, 0.86f, 0.86f)
             BuildingInteriorType.MAINTENANCE_WORKSHOP -> floatArrayOf(0.52f, 0.53f, 0.52f)
             BuildingInteriorType.CANTEEN -> floatArrayOf(0.75f, 0.72f, 0.66f)
+            BuildingInteriorType.RADAR_CONTROL_ROOM -> floatArrayOf(0.26f, 0.30f, 0.33f)
+            BuildingInteriorType.MISSILE_CONTROL_ROOM -> floatArrayOf(0.24f, 0.25f, 0.27f)
             else -> floatArrayOf(0.68f, 0.67f, 0.64f)
         }
         mb.addGroundQuad(
@@ -177,11 +204,12 @@ object BuildingInteriorsBuilder {
             yawDeg = yawDeg, uvMeters = 2.2f, lod = LodTier.BASE, ao = 0.92f
         )
         // Interior Ceiling Underside (skipBottom = false so looking up inside shows finished ceiling)
+        val ceilTint = if (type == BuildingInteriorType.RADAR_CONTROL_ROOM || type == BuildingInteriorType.MISSILE_CONTROL_ROOM) 0.36f else 0.80f
         mb.addBox(
             cx = cx, bottomY = ceilY, cz = cz,
             w = innerW + 0.1f, h = 0.14f, d = innerD + 0.1f,
             mat = MaterialType.CONCRETE,
-            r = 0.80f, g = 0.80f, b = 0.78f,
+            r = ceilTint, g = ceilTint, b = ceilTint * 0.98f,
             yawDeg = yawDeg, uvMeters = 3f, lod = LodTier.BASE,
             bottomAo = 0.88f, topAo = 0.9f, skipBottom = false
         )
@@ -189,7 +217,12 @@ object BuildingInteriorsBuilder {
         // Glowing Interior Ceiling LED Light Strips (keeps interior naturally bright & readable)
         val lightCols = if (innerW > 20f) 4 else 2
         val lightRows = if (innerD > 11f) 2 else 1
-        val lampCol = if (type == BuildingInteriorType.MEDICAL_CLINIC) Palette.LAMP_COOL else Palette.LAMP_WARM
+        val lampCol = when (type) {
+            BuildingInteriorType.MEDICAL_CLINIC -> Palette.LAMP_COOL
+            BuildingInteriorType.RADAR_CONTROL_ROOM -> floatArrayOf(0.42f, 0.88f, 0.96f)
+            BuildingInteriorType.MISSILE_CONTROL_ROOM -> floatArrayOf(0.96f, 0.66f, 0.34f)
+            else -> Palette.LAMP_WARM
+        }
         for (ix in 0 until lightCols) {
             val lx = -innerW * 0.34f + (if (lightCols > 1) innerW * 0.68f * ix / (lightCols - 1) else 0f)
             for (iz in 0 until lightRows) {
@@ -210,8 +243,10 @@ object BuildingInteriorsBuilder {
             BuildingInteriorType.BARRACKS -> buildBarracksInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
             BuildingInteriorType.MEDICAL_CLINIC -> buildMedicalInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
             BuildingInteriorType.CANTEEN -> buildCanteenInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
-            BuildingInteriorType.MAINTENANCE_WORKSHOP -> buildWorkshopInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
+            BuildingInteriorType.MAINTENANCE_WORKSHOP -> buildWorkshopInterior(mb, colliders, stations, buildingId, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
             BuildingInteriorType.TRAINING_HALL -> buildTrainingHallInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
+            BuildingInteriorType.RADAR_CONTROL_ROOM -> buildRadarControlRoomInterior(mb, colliders, stations, buildingId, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
+            BuildingInteriorType.MISSILE_CONTROL_ROOM -> buildMissileControlRoomInterior(mb, colliders, stations, buildingId, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
             BuildingInteriorType.NONE -> Unit
         }
     }
@@ -340,6 +375,8 @@ object BuildingInteriorsBuilder {
     private fun buildWorkshopInterior(
         mb: MeshBuilder,
         colliders: MutableList<AABB>,
+        stations: MutableList<InteractiveStation>?,
+        buildingId: String,
         wx: (Float, Float) -> Float,
         wz: (Float, Float) -> Float,
         floorY: Float,
@@ -354,6 +391,24 @@ object BuildingInteriorsBuilder {
             mb.addBox(wx(bx, -innerD * 0.36f), floorY + 0.94f, wz(bx, -innerD * 0.36f), 4.3f, 0.10f, 1.32f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 2f, LodTier.DETAIL)
             ArchitecturalModules.addRotatedCollider(colliders, wx(bx, -innerD * 0.36f), floorY, wz(bx, -innerD * 0.36f), 4.4f, 1.1f, 1.4f, yawDeg, blocksCamera = false)
         }
+        // Central Diagnostic Console Monitor on center workbench
+        mb.addBox(wx(0f, -innerD * 0.36f), floorY + 1.04f, wz(0f, -innerD * 0.36f), 0.95f, 0.58f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(0f, -innerD * 0.34f), floorY + 1.12f, wz(0f, -innerD * 0.34f), 0.82f, 0.44f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.25f, 0.85f, 0.52f, yawDeg, 1f, LodTier.DETAIL)
+        stations?.add(
+            InteractiveStation(
+                id = "maint_workshop_diag",
+                label = "DIAGNOSTIC BENCH · WORKSHOP",
+                stationType = StationType.VEHICLE_MAINTENANCE,
+                interactX = wx(0f, -innerD * 0.18f),
+                interactY = floorY,
+                interactZ = wz(0f, -innerD * 0.18f),
+                seatX = wx(0f, -innerD * 0.18f),
+                seatY = floorY,
+                seatZ = wz(0f, -innerD * 0.18f),
+                seatYawDeg = (yawDeg + 180f) % 360f,
+                buildingId = buildingId
+            )
+        )
         // Parts Supply Crates & Diagnostic Console
         for (i in 0..2) {
             val sx = -7.2f + i * 2.1f
@@ -362,6 +417,206 @@ object BuildingInteriorsBuilder {
         }
         addStorageCabinet(mb, colliders, wx(7.2f, 1.6f), wz(7.2f, 1.6f), floorY, yawDeg, color = Palette.HAZARD_RED)
         addStorageCabinet(mb, colliders, wx(8.8f, 1.6f), wz(8.8f, 1.6f), floorY, yawDeg, color = Palette.HAZARD_RED)
+    }
+
+    /**
+     * Fictional Radar Operations Control Room built cleanly inside the existing Air Defense Ops building.
+     */
+    private fun buildRadarControlRoomInterior(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        stations: MutableList<InteractiveStation>?,
+        buildingId: String,
+        wx: (Float, Float) -> Float,
+        wz: (Float, Float) -> Float,
+        floorY: Float,
+        innerW: Float,
+        innerD: Float,
+        yawDeg: Float
+    ) {
+        // 1. Massive Rear Panoramic Wall Radar Display Array (3 emissive teal/cyan tactical screens)
+        val wallZ = -innerD * 0.45f
+        mb.addBox(wx(0f, wallZ), floorY + 0.85f, wz(0f, wallZ), 11.4f, 2.05f, 0.20f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.BASE)
+        // Center main radar sweep screen + left & right telemetry screens
+        mb.addBox(wx(0f, wallZ + 0.12f), floorY + 1.02f, wz(0f, wallZ + 0.12f), 4.8f, 1.68f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.14f, 0.78f, 0.82f, yawDeg, 1.5f, LodTier.BASE)
+        mb.addBox(wx(-3.8f, wallZ + 0.12f), floorY + 1.08f, wz(-3.8f, wallZ + 0.12f), 2.3f, 1.50f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.18f, 0.58f, 0.74f, yawDeg, 1.5f, LodTier.DETAIL)
+        mb.addBox(wx(3.8f, wallZ + 0.12f), floorY + 1.08f, wz(3.8f, wallZ + 0.12f), 2.3f, 1.50f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.24f, 0.72f, 0.56f, yawDeg, 1.5f, LodTier.DETAIL)
+
+        // 2. Floor Cable Conduits running from operator consoles to server racks
+        mb.addBox(wx(-2.2f, -0.8f), floorY, wz(-2.2f, -0.8f), 0.34f, 0.05f, innerD * 0.55f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(wx(2.2f, -0.8f), floorY, wz(2.2f, -0.8f), 0.34f, 0.05f, innerD * 0.55f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+
+        // 3. Four Operator Console Desks (2 front row facing rear wall display, 2 side wing stations)
+        val frontRowZ = -1.6f
+        val deskXs = floatArrayOf(-4.2f, -1.4f, 1.4f, 4.2f)
+        for ((idx, dx) in deskXs.withIndex()) {
+            addControlConsoleDesk(
+                mb = mb, colliders = colliders,
+                x = wx(dx, frontRowZ), z = wz(dx, frontRowZ),
+                floorY = floorY, w = 2.35f, d = 1.05f,
+                yawDeg = (yawDeg + 180f) % 360f,
+                screenR = 0.16f, screenG = 0.76f, screenB = 0.84f
+            )
+            // Register Station #3 (dx = +1.4f) as the Player's Interactive Radar Operator Station!
+            if (idx == 2) {
+                stations?.add(
+                    InteractiveStation(
+                        id = "radar_station_main",
+                        label = "RADAR CONSOLE · AIR DEF OPS",
+                        stationType = StationType.RADAR_CONSOLE,
+                        interactX = wx(dx, frontRowZ + 1.05f),
+                        interactY = floorY,
+                        interactZ = wz(dx, frontRowZ + 1.05f),
+                        seatX = wx(dx, frontRowZ + 0.92f),
+                        seatY = floorY,
+                        seatZ = wz(dx, frontRowZ + 0.92f),
+                        seatYawDeg = (yawDeg + 180f) % 360f,
+                        buildingId = buildingId
+                    )
+                )
+            }
+        }
+
+        // 4. Communications & Signal Server Racks along Left and Right side walls
+        for (sz in floatArrayOf(-2.4f, 0.2f, 2.4f)) {
+            addCommsServerRack(mb, colliders, wx(-innerW * 0.43f, sz), wz(-innerW * 0.43f, sz), floorY, yawDeg + 90f, accentCyan = true)
+            addCommsServerRack(mb, colliders, wx(innerW * 0.43f, sz), wz(innerW * 0.43f, sz), floorY, yawDeg - 90f, accentCyan = true)
+        }
+    }
+
+    /**
+     * Fictional Ballistic Missile Control Room built cleanly inside the existing Area H Telemetry building.
+     */
+    private fun buildMissileControlRoomInterior(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        stations: MutableList<InteractiveStation>?,
+        buildingId: String,
+        wx: (Float, Float) -> Float,
+        wz: (Float, Float) -> Float,
+        floorY: Float,
+        innerW: Float,
+        innerD: Float,
+        yawDeg: Float
+    ) {
+        // 1. Massive Cinematic Wall Status Display + Amber/Red Visual Warning Indicator Strips
+        val wallZ = -innerD * 0.45f
+        mb.addBox(wx(0f, wallZ), floorY + 0.82f, wz(0f, wallZ), 10.6f, 2.15f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.BASE)
+        // Main Center Tactical Map Screen + Dual Amber/Red Telemetry Panels
+        mb.addBox(wx(0f, wallZ + 0.13f), floorY + 1.00f, wz(0f, wallZ + 0.13f), 4.4f, 1.72f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.94f, 0.54f, 0.18f, yawDeg, 1.5f, LodTier.BASE)
+        mb.addBox(wx(-3.5f, wallZ + 0.13f), floorY + 1.06f, wz(-3.5f, wallZ + 0.13f), 2.1f, 1.52f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.88f, 0.26f, 0.18f, yawDeg, 1.5f, LodTier.DETAIL)
+        mb.addBox(wx(3.5f, wallZ + 0.13f), floorY + 1.06f, wz(3.5f, wallZ + 0.13f), 2.1f, 1.52f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.26f, 0.78f, 0.56f, yawDeg, 1.5f, LodTier.DETAIL)
+        // Overhead visual warning light beacons flanking the main display
+        for (bx in floatArrayOf(-5.0f, 5.0f)) {
+            mb.addBox(wx(bx, wallZ + 0.16f), floorY + 2.68f, wz(bx, wallZ + 0.16f), 0.36f, 0.24f, 0.22f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], yawDeg, 1f, LodTier.DETAIL)
+        }
+
+        // 2. Front Row: 3 Operator Telemetry Consoles facing rear wall display
+        val opRowZ = -1.9f
+        for (ox in floatArrayOf(-3.6f, 0f, 3.6f)) {
+            addControlConsoleDesk(
+                mb = mb, colliders = colliders,
+                x = wx(ox, opRowZ), z = wz(ox, opRowZ),
+                floorY = floorY, w = 2.6f, d = 1.05f,
+                yawDeg = (yawDeg + 180f) % 360f,
+                screenR = 0.95f, screenG = 0.56f, screenB = 0.18f
+            )
+        }
+
+        // 3. Elevated Command Launch Simulation Console Desk (Player Interactive Station!)
+        val cmdZ = 1.15f
+        // Subtle 0.08m raised command platform
+        mb.addBox(wx(0f, cmdZ + 0.4f), floorY, wz(0f, cmdZ + 0.4f), 4.0f, 0.06f, 2.4f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+        addControlConsoleDesk(
+            mb = mb, colliders = colliders,
+            x = wx(0f, cmdZ), z = wz(0f, cmdZ),
+            floorY = floorY + 0.06f, w = 3.0f, d = 1.10f,
+            yawDeg = (yawDeg + 180f) % 360f,
+            screenR = 0.96f, screenG = 0.32f, screenB = 0.20f
+        )
+        stations?.add(
+            InteractiveStation(
+                id = "missile_command_console",
+                label = "COMMAND CONSOLE · LAUNCH SIM",
+                stationType = StationType.MISSILE_CONTROL_CONSOLE,
+                interactX = wx(0f, cmdZ + 1.05f),
+                interactY = floorY + 0.06f,
+                interactZ = wz(0f, cmdZ + 1.05f),
+                seatX = wx(0f, cmdZ + 0.96f),
+                seatY = floorY + 0.06f,
+                seatZ = wz(0f, cmdZ + 0.96f),
+                seatYawDeg = (yawDeg + 180f) % 360f,
+                buildingId = buildingId
+            )
+        )
+
+        // 4. Side Telemetry & Communications Racks
+        for (sz in floatArrayOf(-2.2f, 0.8f)) {
+            addCommsServerRack(mb, colliders, wx(-innerW * 0.43f, sz), wz(-innerW * 0.43f, sz), floorY, yawDeg + 90f, accentCyan = false)
+            addCommsServerRack(mb, colliders, wx(innerW * 0.43f, sz), wz(innerW * 0.43f, sz), floorY, yawDeg - 90f, accentCyan = false)
+        }
+    }
+
+    private fun addControlConsoleDesk(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        x: Float,
+        z: Float,
+        floorY: Float,
+        w: Float,
+        d: Float,
+        yawDeg: Float,
+        screenR: Float,
+        screenG: Float,
+        screenB: Float
+    ) {
+        val rad = yawDeg * (PI / 180.0)
+        val sinA = sin(rad).toFloat()
+        val cosA = cos(rad).toFloat()
+        val rightX = cosA
+        val rightZ = -sinA
+
+        // Console steel desk pedestal & angled control deck
+        mb.addBox(x, floorY, z, w, 0.82f, d, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+        // Glowing keyboard / control switch deck
+        mb.addBox(x - sinA * 0.14f, floorY + 0.82f, z - cosA * 0.14f, w * 0.78f, 0.06f, 0.42f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, yawDeg, 1.5f, LodTier.DETAIL)
+        // Dual tactical computer monitors along front edge (+local Z)
+        for (mOff in floatArrayOf(-w * 0.22f, w * 0.22f)) {
+            val mx = x + rightX * mOff + sinA * 0.24f
+            val mz = z + rightZ * mOff + cosA * 0.24f
+            mb.addBox(mx, floorY + 0.82f, mz, 0.76f, 0.50f, 0.10f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(mx - sinA * 0.06f, floorY + 0.88f, mz - cosA * 0.06f, 0.66f, 0.38f, 0.04f, MaterialType.EMISSIVE_LIGHT, screenR, screenG, screenB, yawDeg, 1f, LodTier.DETAIL)
+        }
+        // Operator swivel chair behind desk (-local Z)
+        val chX = x - sinA * (d * 0.5f + 0.48f)
+        val chZ = z - cosA * (d * 0.5f + 0.48f)
+        mb.addBox(chX, floorY, chZ, 0.56f, 0.46f, 0.56f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(chX - sinA * 0.24f, floorY + 0.46f, chZ - cosA * 0.24f, 0.54f, 0.60f, 0.12f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+
+        ArchitecturalModules.addRotatedCollider(colliders, x, floorY, z, w + 0.1f, 1.2f, d + 0.15f, yawDeg, blocksCamera = false)
+    }
+
+    private fun addCommsServerRack(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        x: Float,
+        z: Float,
+        floorY: Float,
+        yawDeg: Float,
+        accentCyan: Boolean
+    ) {
+        val rad = yawDeg * (PI / 180.0)
+        val sinA = sin(rad).toFloat()
+        val cosA = cos(rad).toFloat()
+        mb.addBox(x, floorY, z, 1.35f, 2.25f, 0.72f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+        // Glowing server LED status bars on front face
+        val r = if (accentCyan) 0.20f else 0.95f
+        val g = if (accentCyan) 0.82f else 0.52f
+        val b = if (accentCyan) 0.88f else 0.18f
+        for (ly in floatArrayOf(0.85f, 1.35f, 1.85f)) {
+            mb.addBox(x + sinA * 0.37f, floorY + ly, z + cosA * 0.37f, 1.05f, 0.08f, 0.04f, MaterialType.EMISSIVE_LIGHT, r, g, b, yawDeg, 1f, LodTier.DETAIL)
+        }
+        ArchitecturalModules.addRotatedCollider(colliders, x, floorY, z, 1.45f, 2.3f, 0.82f, yawDeg, blocksCamera = false)
     }
 
     private fun buildTrainingHallInterior(

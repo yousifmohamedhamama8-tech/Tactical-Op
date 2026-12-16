@@ -81,7 +81,8 @@ object ArchitecturalModules {
         buildingId: String = "",
         buildingLabel: String = "",
         doors: MutableList<InteractiveDoor>? = null,
-        floorZones: MutableList<EnterableFloorZone>? = null
+        floorZones: MutableList<EnterableFloorZone>? = null,
+        stations: MutableList<InteractiveStation>? = null
     ) {
         val totalH = floors * floorHeight
         val plinthH = 0.55f
@@ -153,6 +154,7 @@ object ArchitecturalModules {
                 colliders = colliders,
                 doors = doors!!,
                 floorZones = floorZones!!,
+                stations = stations,
                 buildingId = buildingId,
                 buildingLabel = buildingLabel,
                 type = interiorType,

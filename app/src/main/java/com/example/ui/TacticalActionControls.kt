@@ -6,8 +6,13 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -18,23 +23,36 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Chair
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.MeetingRoom
 import androidx.compose.material.icons.filled.MilitaryTech
+import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.RecordVoiceOver
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.engine.InteractionPrompt
+import com.example.engine.InteractionType
 import com.example.engine.PlayerPosture
 import com.example.ui.theme.DesertGold
 import com.example.ui.theme.TacticalBorder
@@ -135,6 +154,131 @@ fun RightHandActionCluster(
     }
 }
 
+/**
+ * Phase 03 Personal Weapon Controls (Aim, Reload, Hold-to-Fire, Fictional Ammo Readout).
+ * Displayed cleanly above/beside the action cluster ONLY when the weapon is equipped on foot.
+ */
+@Composable
+fun WeaponGameplayCluster(
+    ammoInMag: Int,
+    ammoReserve: Int,
+    isAiming: Boolean,
+    isReloading: Boolean,
+    onFireHeld: (Boolean) -> Unit,
+    onToggleAim: () -> Unit,
+    onReload: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var firePressed by remember { mutableStateOf(false) }
+
+    Column(
+        horizontalAlignment = Alignment.End,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+    ) {
+        // Compact fictional ammo counter badge
+        Surface(
+            color = TacticalSurfaceElevated.copy(alpha = 0.90f),
+            shape = RoundedCornerShape(8.dp),
+            border = BorderStroke(1.dp, if (isReloading) DesertGold else TacticalCyan.copy(alpha = 0.7f)),
+            modifier = Modifier.testTag("weapon_ammo_badge")
+        ) {
+            Text(
+                text = if (isReloading) "RELOADING..." else "AMMO $ammoInMag / $ammoReserve",
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = if (isReloading) DesertGold else TacticalCyan,
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TacticalCircleAction(
+                icon = Icons.Filled.Refresh,
+                label = "RLD",
+                contentDescription = stringResource(R.string.cd_weapon_reload),
+                isActive = isReloading,
+                activeColor = DesertGold,
+                testTag = "weapon_reload_button",
+                onClick = onReload
+            )
+            TacticalCircleAction(
+                icon = Icons.Filled.CenterFocusStrong,
+                label = "AIM",
+                contentDescription = stringResource(R.string.cd_weapon_aim),
+                isActive = isAiming,
+                activeColor = TacticalCyan,
+                testTag = "weapon_aim_button",
+                onClick = onToggleAim
+            )
+            // Press-and-hold primary FIRE button (56.dp)
+            Surface(
+                color = if (firePressed) Color(0xFFFF6D3A) else Color(0xCCBF3922),
+                shape = CircleShape,
+                border = BorderStroke(1.8.dp, if (firePressed) Color.White else Color(0xFFFFB28C)),
+                modifier = Modifier
+                    .size(56.dp)
+                    .testTag("weapon_fire_button")
+                    .pointerInput(Unit) {
+                        awaitEachGesture {
+                            awaitFirstDown(requireUnconsumed = false)
+                            firePressed = true
+                            onFireHeld(true)
+                            waitForUpOrCancellation()
+                            firePressed = false
+                            onFireHeld(false)
+                        }
+                    }
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.GpsFixed,
+                        contentDescription = stringResource(R.string.cd_weapon_fire),
+                        tint = Color.White,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    Text(
+                        text = "FIRE",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean tactical aiming reticle displayed in the screen center when weapon is equipped.
+ */
+@Composable
+fun TacticalAimReticle(
+    isAiming: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier.size(34.dp)) {
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.5f
+        val gap = if (isAiming) 4.dp.toPx() else 7.dp.toPx()
+        val len = if (isAiming) 7.dp.toPx() else 5.dp.toPx()
+        val col = if (isAiming) TacticalCyan else DesertGold.copy(alpha = 0.80f)
+        val stroke = 1.6.dp.toPx()
+        drawLine(col, Offset(cx - gap - len, cy), Offset(cx - gap, cy), stroke)
+        drawLine(col, Offset(cx + gap, cy), Offset(cx + gap + len, cy), stroke)
+        drawLine(col, Offset(cx, cy - gap - len), Offset(cx, cy - gap), stroke)
+        drawLine(col, Offset(cx, cy + gap), Offset(cx, cy + gap + len), stroke)
+        drawCircle(col, radius = 1.6.dp.toPx(), center = Offset(cx, cy))
+    }
+}
+
 @Composable
 private fun TacticalCircleAction(
     icon: ImageVector,
@@ -182,8 +326,8 @@ private fun TacticalCircleAction(
 }
 
 /**
- * Context-sensitive interaction pill shown cleanly above the bottom hint bar whenever
- * the player approaches an enterable building door or a gate leader / guard soldier.
+ * Unified context-sensitive interaction pill shown cleanly above the bottom hint bar whenever
+ * the player approaches a door, drivable vehicle, Radar/Missile console, maintenance bay, or soldier.
  */
 @Composable
 fun ContextInteractionPill(
@@ -198,10 +342,24 @@ fun ContextInteractionPill(
         modifier = modifier
     ) {
         if (prompt != null) {
+            val icon = when (prompt.type) {
+                InteractionType.DOOR -> Icons.Filled.MeetingRoom
+                InteractionType.VEHICLE_ENTER -> Icons.Filled.DirectionsCar
+                InteractionType.RADAR_CONSOLE -> Icons.Filled.Radar
+                InteractionType.MISSILE_CONSOLE -> Icons.Filled.RocketLaunch
+                InteractionType.MAINTENANCE_BAY -> Icons.Filled.Build
+                InteractionType.NPC_GREET -> Icons.Filled.RecordVoiceOver
+            }
+            val bgColor = when (prompt.type) {
+                InteractionType.RADAR_CONSOLE -> TacticalCyan
+                InteractionType.MISSILE_CONSOLE -> Color(0xFFFF8C42)
+                InteractionType.VEHICLE_ENTER -> Color(0xFF8CD168)
+                else -> DesertGold
+            }
             Surface(
-                color = DesertGold,
+                color = bgColor,
                 shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.5.dp, Color(0xFFFFE4A8)),
+                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.72f)),
                 shadowElevation = 6.dp,
                 modifier = Modifier
                     .height(48.dp)
@@ -215,7 +373,7 @@ fun ContextInteractionPill(
                     modifier = Modifier.padding(horizontal = 18.dp)
                 ) {
                     Icon(
-                        imageVector = if (prompt.isDoor) Icons.Filled.MeetingRoom else Icons.Filled.RecordVoiceOver,
+                        imageVector = icon,
                         contentDescription = stringResource(R.string.cd_interact_button),
                         tint = Color(0xFF121714),
                         modifier = Modifier.size(20.dp)
@@ -276,3 +434,4 @@ fun SaluteNotificationBanner(
         }
     }
 }
+
