@@ -31,6 +31,7 @@ fun MilitaryBaseViewport(
     worldTimeController: WorldTimeController,
     graphicsQuality: GraphicsQuality,
     timeOfDay: TimeOfDay,
+    isMainMenuActive: Boolean = false,
     onTelemetryUpdate: (SimulationSnapshot) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -95,17 +96,19 @@ fun MilitaryBaseViewport(
             factory = { glSurfaceView },
             modifier = Modifier.fillMaxSize()
         )
-        // Full-screen transparent orbit drag receiver beneath HUD controls
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("camera_orbit_pad")
-                .pointerInput(controller) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        controller.addCameraDrag(dragAmount.x, dragAmount.y)
+        // Full-screen transparent orbit drag receiver active ONLY during gameplay (never blocks Main Menu UI)
+        if (!isMainMenuActive) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("camera_orbit_pad")
+                    .pointerInput(controller) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            controller.addCameraDrag(dragAmount.x, dragAmount.y)
+                        }
                     }
-                }
-        )
+            )
+        }
     }
 }

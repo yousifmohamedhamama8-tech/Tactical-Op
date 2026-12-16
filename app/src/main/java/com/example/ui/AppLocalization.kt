@@ -43,6 +43,44 @@ object LanguagePreferences {
     }
 }
 
+data class MainMenuStrings(
+    val gameTitle: String,
+    val gameSubtitleAr: String?,
+    val developerCredit: String,
+    val liveFeedTag: String,
+    val btnContinue: String,
+    val btnNewGame: String,
+    val btnSettings: String,
+    val btnLanguage: String,
+    val btnAbout: String,
+    val btnExit: String,
+    val btnBackToMenu: String,
+    val cdBackToMenu: String,
+    val continueSavedSubtitle: String,
+    val continueDeploySubtitle: String,
+    val newGameConfirmTitle: String,
+    val newGameConfirmBody: String,
+    val btnConfirmStart: String,
+    val btnCancel: String,
+    val exitConfirmTitle: String,
+    val exitConfirmBody: String,
+    val btnConfirmExit: String,
+    val settingsAudioLabel: String,
+    val settingsAudioOn: String,
+    val settingsAudioMuted: String,
+    val languageSubtitle: String,
+    val aboutTagline: String,
+    val aboutStudioLabel: String,
+    val aboutStudioValue: String,
+    val aboutDescription: String,
+    val aboutFeature1: String,
+    val aboutFeature2: String,
+    val aboutFeature3: String,
+    val aboutFeature4: String,
+    val aboutVersionLabel: String,
+    val aboutVersionValue: String
+)
+
 data class Phase06Strings(
     // Continuous Day-Night Cycle & Time Progression Settings
     val labelTimeProgression: String,
@@ -391,7 +429,8 @@ data class LocalizedStrings(
     val schedSlot3: String,
     val schedSlot4: String,
     val schedSlot5: String,
-    val p6: Phase06Strings
+    val p6: Phase06Strings,
+    val menu: MainMenuStrings
 ) {
     // Delegating Phase 06 getters (keeps primary constructor compact under JVM 255-slot limit)
     val labelTimeProgression get() = p6.labelTimeProgression
@@ -1084,6 +1123,43 @@ data class LocalizedStrings(
             commsMsgUnitHospital = "Military Hospital: 2 doctors, 2 nurses, and reception on shift; 4 patients in stable care.",
             commsMsgMaintBay = "Motor Pool: Fleet condition monitored live; Bay 01 and Bay 02 servicing operational.",
             commsMsgTrainingDrill = "Training Command: Morning conditioning and afternoon tactical drill lanes cleared."
+            ),
+            menu = MainMenuStrings(
+                gameTitle = "IRON BASE",
+                gameSubtitleAr = null,
+                developerCredit = "Developed by FALCON GAMES",
+                liveFeedTag = "LIVE 3D BASE FEED",
+                btnContinue = "CONTINUE",
+                btnNewGame = "NEW GAME",
+                btnSettings = "SETTINGS",
+                btnLanguage = "LANGUAGE",
+                btnAbout = "ABOUT",
+                btnExit = "EXIT",
+                btnBackToMenu = "MENU",
+                cdBackToMenu = "Return to IRON BASE Main Menu",
+                continueSavedSubtitle = "Resume saved deployment",
+                continueDeploySubtitle = "Enter active military base",
+                newGameConfirmTitle = "START NEW GAME?",
+                newGameConfirmBody = "Reset operator position to Main Gate and refresh parked vehicles? Your language, graphics, and time settings will be preserved.",
+                btnConfirmStart = "START NEW GAME",
+                btnCancel = "CANCEL",
+                exitConfirmTitle = "EXIT IRON BASE?",
+                exitConfirmBody = "Your current base progress, language, and time settings are saved automatically.",
+                btnConfirmExit = "EXIT",
+                settingsAudioLabel = "AUDIO & AMBIENCE",
+                settingsAudioOn = "ACTIVE",
+                settingsAudioMuted = "MUTED",
+                languageSubtitle = "Language changes apply immediately across all menus, HUD overlays, and command room screens.",
+                aboutTagline = "LIVE 3D MILITARY BASE SIMULATION",
+                aboutStudioLabel = "DEVELOPER",
+                aboutStudioValue = "FALCON GAMES",
+                aboutDescription = "Explore a living 3D military installation in landscape third-person view with 10 base sectors, 6 drivable vehicles with physical 3D cockpit gauges, animated garrison personnel, enterable command rooms, and a continuous 24-hour day-night cycle.",
+                aboutFeature1 = "Real-Time 3D Military Installation",
+                aboutFeature2 = "66 Living Personnel & Daily Routines",
+                aboutFeature3 = "6 Drivable Vehicles & 3D Cockpit",
+                aboutFeature4 = "Continuous 24h Day-Night Cycle",
+                aboutVersionLabel = "BUILD",
+                aboutVersionValue = "IRON BASE · LANDSCAPE 3D"
             )
         )
 
@@ -1410,6 +1486,43 @@ data class LocalizedStrings(
             commsMsgUnitHospital = "المستشفى العسكري: طبيبان وممرضان وموظف استقبال في الخدمة؛ ٤ مرضى بحالة مستقرة.",
             commsMsgMaintBay = "مرآب المركبات: مراقبة حالة الأسطول حية والمنصتان ٠١ و٠٢ قيد التشغيل.",
             commsMsgTrainingDrill = "قيادة التدريب: مسارات اللياقة الصباحية والتدريب التكتيكي مؤمّنة وجاهزة."
+            ),
+            menu = MainMenuStrings(
+                gameTitle = "IRON BASE",
+                gameSubtitleAr = "القاعدة الحديدية",
+                developerCredit = "تطوير FALCON GAMES",
+                liveFeedTag = "بث ثلاثي الأبعاد حي للقاعدة",
+                btnContinue = "متابعة اللعب",
+                btnNewGame = "لعبة جديدة",
+                btnSettings = "الإعدادات",
+                btnLanguage = "اللغة",
+                btnAbout = "حول اللعبة",
+                btnExit = "خروج",
+                btnBackToMenu = "القائمة",
+                cdBackToMenu = "العودة إلى القائمة الرئيسية",
+                continueSavedSubtitle = "استئناف الموقع المحفوظ",
+                continueDeploySubtitle = "دخول القاعدة العسكرية النشطة",
+                newGameConfirmTitle = "بدء لعبة جديدة؟",
+                newGameConfirmBody = "سيتم إعادة موقع الجندي إلى البوابة الرئيسية وتحديث المركبات، مع الحفاظ على إعدادات اللغة والرسوميات والوقت.",
+                btnConfirmStart = "بدء لعبة جديدة",
+                btnCancel = "إلغاء",
+                exitConfirmTitle = "الخروج من IRON BASE؟",
+                exitConfirmBody = "تم حفظ تقدمك الحالي وإعدادات اللغة والوقت تلقائياً.",
+                btnConfirmExit = "خروج",
+                settingsAudioLabel = "الصوت والأجواء المحيطة",
+                settingsAudioOn = "مُفعّل",
+                settingsAudioMuted = "مكتوم",
+                languageSubtitle = "تُطبّق تغييرات اللغة فوراً على القائمة الرئيسية وواجهات اللعب وشاشات غرفة القيادة.",
+                aboutTagline = "محاكاة قاعدة عسكرية ثلاثية الأبعاد حية",
+                aboutStudioLabel = "الاستوديو المطوّر",
+                aboutStudioValue = "FALCON GAMES",
+                aboutDescription = "استكشف قاعدة عسكرية ثلاثية الأبعاد نابضة بالحياة بالوضع الأفقي ومنظور الشخص الثالث عبر ١٠ قطاعات، و٦ مركبات عسكرية قابلة للقيادة بمقصورة عدادات ثلاثية الأبعاد، وجنود متحركين، وغرف قيادة داخلية، ودورة ليل ونهار مستمرة على مدار ٢٤ ساعة.",
+                aboutFeature1 = "قاعدة عسكرية ثلاثية الأبعاد حية",
+                aboutFeature2 = "٦٦ عنصراً عسكرياً وروتين يومي متكامل",
+                aboutFeature3 = "٦ مركبات قابلة للقيادة ومقصورة ثلاثية الأبعاد",
+                aboutFeature4 = "دورة ليل ونهار مستمرة على مدار ٢٤ ساعة",
+                aboutVersionLabel = "الإصدار",
+                aboutVersionValue = "IRON BASE · محاكاة أفقية ثلاثية الأبعاد"
             )
         )
 

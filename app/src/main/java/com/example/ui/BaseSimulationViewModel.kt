@@ -12,12 +12,18 @@ import com.example.engine.TimeControlSettings
 import com.example.engine.TimeOfDay
 import com.example.engine.TpsController
 import com.example.engine.WorldTimeController
+import com.example.engine.SavedGameProgress
 import com.example.world.BaseSectorsMetadata
 import com.example.world.SectorZoneInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+
+enum class AppScreenMode {
+    MAIN_MENU,
+    GAMEPLAY
+}
 
 enum class HudPanel {
     NONE,
@@ -26,6 +32,9 @@ enum class HudPanel {
 }
 
 data class BaseHudUiState(
+    val screenMode: AppScreenMode = AppScreenMode.MAIN_MENU,
+    val hasSavedSession: Boolean = false,
+    val savedSectorId: String = "main_entrance",
     val snapshot: SimulationSnapshot = SimulationSnapshot(
         playerX = 0f,
         playerZ = 104f,
@@ -89,6 +98,35 @@ class BaseSimulationViewModel : ViewModel() {
 
     private var languageInitialized = false
     private var timeInitialized = false
+    private var progressInitialized = false
+
+    init {
+        // Start directly in IRON BASE Live 3D Main Menu panoramic view
+        tpsController.enterMainMenuMode(snapImmediately = true)
+    }
+
+    fun initGameProgress(progress: SavedGameProgress) {
+        if (!progressInitialized) {
+            progressInitialized = true
+            audioEngine.isMuted = progress.isAudioMuted
+            if (progress.hasSavedSession) {
+                tpsController.restoreSavedPose(
+                    x = progress.playerX,
+                    y = progress.playerY,
+                    z = progress.playerZ,
+                    yawDeg = progress.playerYawDeg
+                )
+            }
+            _uiState.update {
+                it.copy(
+                    hasSavedSession = progress.hasSavedSession,
+                    savedSectorId = progress.sectorId,
+                    graphicsQuality = progress.graphicsQuality,
+                    isAudioMuted = progress.isAudioMuted
+                )
+            }
+        }
+    }
 
     fun initTimeSettings(settings: TimeControlSettings) {
         if (!timeInitialized) {
@@ -98,7 +136,13 @@ class BaseSimulationViewModel : ViewModel() {
                 it.copy(
                     autoTimeProgression = settings.autoProgressionEnabled,
                     isTimePaused = settings.isPaused,
-                    timeOfDay = worldTimeController.nearestPreset()
+                    timeOfDay = worldTimeController.nearestPreset(),
+                    snapshot = it.snapshot.copy(
+                        worldTimeHours = worldTimeController.worldTimeHours,
+                        worldClockFormatted = worldTimeController.formattedClock24(),
+                        worldDateFormatted = worldTimeController.formattedWorldDate(),
+                        worldTimePeriod = worldTimeController.currentPeriod()
+                    )
                 )
             }
         }
@@ -107,16 +151,89 @@ class BaseSimulationViewModel : ViewModel() {
     fun initLanguage(lang: AppLanguage) {
         if (!languageInitialized) {
             languageInitialized = true
+            tpsController.isMenuRtlLayout = lang.isRtl
             _uiState.update { it.copy(language = lang) }
         }
     }
 
     fun setLanguage(lang: AppLanguage) {
         languageInitialized = true
+        tpsController.isMenuRtlLayout = lang.isRtl
         if (_uiState.value.language != lang) {
             _uiState.update { it.copy(language = lang) }
             audioEngine.playNotificationChime()
         }
+    }
+
+    fun continueGame(): SavedGameProgress {
+        audioEngine.playNotificationChime()
+        tpsController.enterGameplayFromMenu()
+        _uiState.update {
+            it.copy(
+                screenMode = AppScreenMode.GAMEPLAY,
+                hasSavedSession = true,
+                activePanel = HudPanel.NONE,
+                hudVisible = true
+            )
+        }
+        return snapshotSavedProgress()
+    }
+
+    fun startNewGame(): SavedGameProgress {
+        audioEngine.playNotificationChime()
+        tpsController.requestNewGameReset()
+        tpsController.enterGameplayFromMenu()
+        _uiState.update {
+            it.copy(
+                screenMode = AppScreenMode.GAMEPLAY,
+                hasSavedSession = true,
+                savedSectorId = "main_entrance",
+                cameraMode = CameraMode.TPS_FOLLOW,
+                isSprinting = false,
+                activePanel = HudPanel.NONE,
+                hudVisible = true
+            )
+        }
+        return SavedGameProgress(
+            hasSavedSession = true,
+            playerX = 0f,
+            playerY = 0f,
+            playerZ = 104f,
+            playerYawDeg = 180f,
+            sectorId = "main_entrance",
+            graphicsQuality = _uiState.value.graphicsQuality,
+            isAudioMuted = _uiState.value.isAudioMuted
+        )
+    }
+
+    fun returnToMainMenu(): SavedGameProgress {
+        audioEngine.playNotificationChime()
+        val saved = snapshotSavedProgress()
+        tpsController.enterMainMenuMode(snapImmediately = false)
+        _uiState.update {
+            it.copy(
+                screenMode = AppScreenMode.MAIN_MENU,
+                hasSavedSession = true,
+                savedSectorId = saved.sectorId,
+                activePanel = HudPanel.NONE
+            )
+        }
+        return saved
+    }
+
+    fun snapshotSavedProgress(): SavedGameProgress {
+        val st = _uiState.value
+        val sector = BaseSectorsMetadata.detectSectorForPosition(tpsController.playerX, tpsController.playerZ)
+        return SavedGameProgress(
+            hasSavedSession = st.hasSavedSession || st.screenMode == AppScreenMode.GAMEPLAY,
+            playerX = tpsController.playerX,
+            playerY = tpsController.playerY,
+            playerZ = tpsController.playerZ,
+            playerYawDeg = tpsController.playerYawDeg,
+            sectorId = sector.id,
+            graphicsQuality = st.graphicsQuality,
+            isAudioMuted = st.isAudioMuted
+        )
     }
 
     fun onCommandTabSelected() {

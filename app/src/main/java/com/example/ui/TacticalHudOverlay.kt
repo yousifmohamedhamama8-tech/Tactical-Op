@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
@@ -141,12 +142,17 @@ fun TacticalHudOverlay(
     onStartMaintenanceRepair: () -> Unit,
     onToggleAudioMute: () -> Unit,
     onResetCamera: () -> Unit,
-    onToggleHud: () -> Unit
+    onToggleHud: () -> Unit,
+    onReturnToMainMenu: () -> Unit
 ) {
     val strings = LocalAppStrings.current
 
-    if (uiState.activePanel != HudPanel.NONE) {
-        BackHandler(onBack = onClosePanel)
+    BackHandler(enabled = true) {
+        when {
+            uiState.activePanel != HudPanel.NONE -> onClosePanel()
+            uiState.snapshot.activeStationType != null -> onExitStation()
+            else -> onReturnToMainMenu()
+        }
     }
 
     // Keep outer HUD spatial anchors LTR so movement thumbstick remains LEFT and action cluster/minimap remain RIGHT in landscape.
@@ -292,6 +298,23 @@ fun TacticalHudOverlay(
                             imageVector = Icons.Filled.VisibilityOff,
                             contentDescription = strings.cdHudToggle,
                             tint = TacticalTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = TacticalSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.55f))
+                ) {
+                    IconButton(
+                        onClick = onReturnToMainMenu,
+                        modifier = Modifier.testTag("return_main_menu_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Home,
+                            contentDescription = strings.menu.cdBackToMenu,
+                            tint = DesertGold,
                             modifier = Modifier.size(20.dp)
                         )
                     }

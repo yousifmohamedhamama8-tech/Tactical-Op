@@ -196,6 +196,7 @@ class NpcSoldier(
         colliders: List<AABB>,
         vehicles: List<DrivableVehicle>,
         doors: List<InteractiveDoor> = emptyList(),
+        allowSalute: Boolean = true,
         onSaluteTriggered: (NpcSoldier) -> Unit
     ) {
         stateTimer += dt
@@ -204,8 +205,8 @@ class NpcSoldier(
         val distXZ = hypot(playerX - x, playerZ - z)
         val distY = kotlin.math.abs(playerY - y)
 
-        // 1. Independent Military Salute Proximity Check (non-synchronized via per-NPC pending delay & personal cooldown)
-        if (saluteEligible && state != NpcState.SALUTING && !isInIncompatibleActivity() && saluteCooldown <= 0f) {
+        // 1. Independent Military Salute Proximity Check (suppressed during live Main Menu background mode)
+        if (allowSalute && saluteEligible && state != NpcState.SALUTING && !isInIncompatibleActivity() && saluteCooldown <= 0f) {
             if (distXZ < 6.4f && distY < 2.2f) {
                 if (salutePendingDelay < 0f) {
                     // Individualized human reaction delay (0.15s..0.48s) so soldiers never salute robotically together
@@ -1505,6 +1506,9 @@ class NpcSoldierManager {
         doors: List<InteractiveDoor> = emptyList(),
         isNightTime: Boolean = false,
         isLunchWindow: Boolean = false,
+        isMainMenuMode: Boolean = false,
+        focusCamX: Float = playerX,
+        focusCamZ: Float = playerZ,
         onSaluteSound: () -> Unit
     ) {
         frameCounter++
@@ -1534,6 +1538,8 @@ class NpcSoldierManager {
 
         val nightActive = nightlyRoutine.phase != NightRoutinePhase.DAYTIME
         val lunchActive = lunchRoutine.phase != LunchRoutinePhase.INACTIVE
+        val refX = if (isMainMenuMode) focusCamX else playerX
+        val refZ = if (isMainMenuMode) focusCamZ else playerZ
 
         for (i in soldiers.indices) {
             val npc = soldiers[i]
@@ -1545,25 +1551,73 @@ class NpcSoldierManager {
                 continue
             }
 
-            val distSq = (npc.x - playerX) * (npc.x - playerX) + (npc.z - playerZ) * (npc.z - playerZ)
-            // Distance-based AI tick throttling for mobile CPU optimization
-            val stepDt = when {
-                distSq < 55f * 55f -> dt
-                distSq < 120f * 120f -> {
-                    if ((frameCounter + i) % 2 != 0) continue
-                    dt * 2f
+            // Performance optimization during live Main Menu: skip distant indoor-only specialists unseen from exterior camera
+            if (isMainMenuMode && isIndoorOnlyRole(npc.role)) {
+                if ((frameCounter + i) % 8 != 0) continue
+            }
+
+            val distSq = (npc.x - refX) * (npc.x - refX) + (npc.z - refZ) * (npc.z - refZ)
+            // Distance-based AI tick throttling for smooth mobile CPU performance
+            val stepDt = if (isMainMenuMode) {
+                when {
+                    distSq < 95f * 95f -> dt
+                    distSq < 155f * 155f -> {
+                        if ((frameCounter + i) % 2 != 0) continue
+                        dt * 2f
+                    }
+                    else -> {
+                        if ((frameCounter + i) % 6 != 0) continue
+                        dt * 6f
+                    }
                 }
-                else -> {
-                    if ((frameCounter + i) % 4 != 0) continue
-                    dt * 4f
+            } else {
+                when {
+                    distSq < 55f * 55f -> dt
+                    distSq < 120f * 120f -> {
+                        if ((frameCounter + i) % 2 != 0) continue
+                        dt * 2f
+                    }
+                    else -> {
+                        if ((frameCounter + i) % 4 != 0) continue
+                        dt * 4f
+                    }
                 }
             }
-            npc.update(stepDt, worldTime, playerX, playerY, playerZ, colliders, vehicles, doors) { salutingNpc ->
+            npc.update(
+                dt = stepDt,
+                worldTime = worldTime,
+                playerX = playerX,
+                playerY = playerY,
+                playerZ = playerZ,
+                colliders = colliders,
+                vehicles = vehicles,
+                doors = doors,
+                allowSalute = !isMainMenuMode
+            ) { salutingNpc ->
                 lastSaluteEventText = salutingNpc.greetingLine
                 lastSaluteTimestamp = worldTime
                 onSaluteSound()
             }
         }
+    }
+
+    private fun isIndoorOnlyRole(role: NpcRole): Boolean = when (role) {
+        NpcRole.RADAR_OPERATOR,
+        NpcRole.RADAR_SUPERVISOR,
+        NpcRole.MISSILE_OPERATOR,
+        NpcRole.MISSILE_COMMANDER,
+        NpcRole.MISSILE_DISPLAY_ANALYST,
+        NpcRole.KITCHEN_HEAD_CHEF,
+        NpcRole.KITCHEN_ASSISTANT_CHEF,
+        NpcRole.KITCHEN_PREP_STAFF,
+        NpcRole.KITCHEN_SERVING_STAFF,
+        NpcRole.KITCHEN_CLEANING_STAFF,
+        NpcRole.HOSPITAL_DOCTOR,
+        NpcRole.HOSPITAL_NURSE,
+        NpcRole.HOSPITAL_RECEPTIONIST,
+        NpcRole.HOSPITAL_PATIENT_BED,
+        NpcRole.HOSPITAL_PATIENT_WAITING -> true
+        else -> false
     }
 
     /**

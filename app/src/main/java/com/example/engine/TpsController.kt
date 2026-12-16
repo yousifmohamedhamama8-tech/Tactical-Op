@@ -296,6 +296,15 @@ class TpsController {
     @Volatile var cameraPitchDeg = 13.5f; private set
     @Volatile var cameraMode = CameraMode.TPS_FOLLOW
 
+    // IRON BASE Live 3D Main Menu Cinematic Camera state (paused & zero-overhead during gameplay)
+    @Volatile var isMainMenuActive = false; private set
+    @Volatile var isMenuRtlLayout = false
+    val mainMenuCameraRig = MainMenuCameraRig()
+    private var menuCameraSnapPending = false
+    @Volatile private var pendingSnapToGameplayCamera = false
+    @Volatile private var pendingRestorePose: FloatArray? = null
+    @Volatile private var pendingNewGameReset = false
+
     // Smoothed camera world position and look target
     var camPosX = 0f; private set
     var camPosY = 3.2f; private set
@@ -325,6 +334,44 @@ class TpsController {
 
     private val pushScratch = FloatArray(2)
 
+    // --- IRON BASE Main Menu & Session Lifecycle Controls ---
+    fun enterMainMenuMode(snapImmediately: Boolean = true) {
+        isMainMenuActive = true
+        if (snapImmediately) {
+            menuCameraSnapPending = true
+        }
+        // Clear any live gameplay inputs so player/vehicles remain completely calm in background
+        joyX = 0f
+        joyY = 0f
+        isFireHeld = false
+        pendingSingleShot = false
+        vehThrottle = 0f
+        vehBrake = 0f
+        vehReverse = 0f
+        vehSteer = 0f
+        synchronized(orbitLock) {
+            pendingYawDelta = 0f
+            pendingPitchDelta = 0f
+        }
+    }
+
+    fun enterGameplayFromMenu() {
+        isMainMenuActive = false
+        pendingSnapToGameplayCamera = true
+        synchronized(orbitLock) {
+            pendingYawDelta = 0f
+            pendingPitchDelta = 0f
+        }
+    }
+
+    fun restoreSavedPose(x: Float, y: Float, z: Float, yawDeg: Float) {
+        pendingRestorePose = floatArrayOf(x, y, z, yawDeg)
+    }
+
+    fun requestNewGameReset() {
+        pendingNewGameReset = true
+    }
+
     // --- On-Foot Controls ---
     fun setJoystickInput(nx: Float, ny: Float) {
         joyX = nx.coerceIn(-1f, 1f)
@@ -332,6 +379,7 @@ class TpsController {
     }
 
     fun addCameraDrag(dxPixels: Float, dyPixels: Float) {
+        if (isMainMenuActive) return
         synchronized(orbitLock) {
             pendingYawDelta -= dxPixels * 0.22f
             pendingPitchDelta += dyPixels * 0.18f
@@ -398,6 +446,96 @@ class TpsController {
     ) {
         // 0. Update lightweight visual FX particles (weapon sparks & smooth trailing launch smoke plume)
         updateVisualEffects(dt)
+
+        // 0B. Apply pending saved session pose restore or clean New Game reset on GL thread
+        pendingRestorePose?.let { pose ->
+            if (activeVehicle != null) {
+                activeVehicle?.isOccupied = false
+                activeVehicle = null
+                vehicleCameraMode = VehicleCameraMode.TPS_CHASE
+            }
+            activeStation = null
+            playerX = pose[0].coerceIn(-160f, 160f)
+            playerZ = pose[2].coerceIn(-140f, 152f)
+            playerY = sampleFloorY(playerX, playerZ, floorZones).coerceAtLeast(pose[1].coerceIn(0f, 12f))
+            playerYawDeg = pose[3]
+            cameraYawDeg = pose[3]
+            cameraPitchDeg = 13.5f
+            verticalVelocity = 0f
+            isGrounded = true
+            posture = PlayerPosture.STANDING
+            insideBuildingName = findCurrentBuildingName(playerX, playerZ, floorZones)
+            pendingRestorePose = null
+        }
+
+        if (pendingNewGameReset) {
+            if (activeVehicle != null) {
+                activeVehicle?.isOccupied = false
+                activeVehicle = null
+                vehicleCameraMode = VehicleCameraMode.TPS_CHASE
+            }
+            activeStation = null
+            maintRepairActive = false
+            maintRepairProgress = 0f
+            launchPhase = LaunchSimPhase.IDLE
+            launchCountdownTimer = 0f
+            launchCradleElevDeg = 0f
+            launchCoverOpenDeg = 0f
+            launchMissileEmergenceY = 0f
+            launchRocketY = 0f
+            isWeaponEquipped = false
+            isAiming = false
+            isReloading = false
+            ammoInMag = 30
+            ammoReserve = 120
+            isSprinting = false
+            posture = PlayerPosture.STANDING
+            animState = PlayerAnimState.IDLE
+            cameraMode = CameraMode.TPS_FOLLOW
+            playerX = 0f
+            playerY = 0f
+            playerZ = 104f
+            playerYawDeg = 180f
+            cameraYawDeg = 180f
+            cameraPitchDeg = 13.5f
+            verticalVelocity = 0f
+            isGrounded = true
+            insideBuildingName = null
+            currentInteractionPrompt = null
+            vehicleManager.populateFleet()
+            pendingSnapToGameplayCamera = true
+            pendingNewGameReset = false
+        }
+
+        // 0C. IRON BASE Live 3D Main Menu Mode: drive smooth cinematic camera & pause gameplay input
+        if (isMainMenuActive) {
+            currentInteractionPrompt = null
+            audioEngine?.setVehicleEngineState(active = false, speedNorm = 0f, throttle = 0f)
+            synchronized(orbitLock) {
+                pendingYawDelta = 0f
+                pendingPitchDelta = 0f
+            }
+            mainMenuCameraRig.advance(dt)
+            val menuPose = mainMenuCameraRig.currentPose(isMenuRtlLayout, staticColliders)
+            if (menuCameraSnapPending) {
+                camPosX = menuPose.camX
+                camPosY = menuPose.camY
+                camPosZ = menuPose.camZ
+                camTargetX = menuPose.targetX
+                camTargetY = menuPose.targetY
+                camTargetZ = menuPose.targetZ
+                menuCameraSnapPending = false
+            } else {
+                val smooth = 1f - exp(-2.4f * dt)
+                camPosX += (menuPose.camX - camPosX) * smooth
+                camPosY += (menuPose.camY - camPosY) * smooth
+                camPosZ += (menuPose.camZ - camPosZ) * smooth
+                camTargetX += (menuPose.targetX - camTargetX) * smooth
+                camTargetY += (menuPose.targetY - camTargetY) * smooth
+                camTargetZ += (menuPose.targetZ - camTargetZ) * smooth
+            }
+            return
+        }
 
         // 1. Apply pending teleport (cleanly exits any vehicle or station first)
         pendingTeleport?.let { sec ->
@@ -486,10 +624,11 @@ class TpsController {
         val desired = computeDesiredCamera(staticColliders, doors)
         val inCinematic = launchPhase.isCinematicActive
         val inCockpit = (activeVehicle != null && vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
-        if (inCockpit) {
-            // Rigid cabin lock eliminates any interior camera lag or clipping when accelerating/turning
+        if (inCockpit || pendingSnapToGameplayCamera) {
+            // Instant exact alignment in cockpit OR when restoring gameplay camera from Main Menu
             camPosX = desired[0]; camPosY = desired[1]; camPosZ = desired[2]
             camTargetX = desired[3]; camTargetY = desired[4]; camTargetZ = desired[5]
+            pendingSnapToGameplayCamera = false
         } else {
             val camLerpPos = if (inCinematic) 3.4f else 11.5f
             val camLerpTgt = if (inCinematic) 5.2f else 14.0f

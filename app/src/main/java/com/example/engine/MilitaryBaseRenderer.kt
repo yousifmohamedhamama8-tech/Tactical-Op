@@ -265,10 +265,19 @@ class MilitaryBaseRenderer(
             audioEngine = audioEngine,
             isNightTime = isNightRoutine
         )
-        // Gently coast any unoccupied vehicle to a clean stop if exited while rolling
+        val isMenuMode = controller.isMainMenuActive
+
+        // Ambient nighttime vehicle lighting: illuminate key parked security/patrol vehicles at night without overriding occupied vehicles
         for (veh in vehicleManager.vehicles) {
             if (!veh.isOccupied && abs(veh.speedMps) > 0.01f) {
                 veh.updatePhysics(dt, 0f, 0.65f, 0f, 0f, worldColliders, interactiveDoors, vehicleManager.vehicles)
+            }
+            if (!veh.isOccupied && (veh.id == "veh_utility_4x4" || veh.id == "veh_apc_8" || veh.id == "veh_support_van")) {
+                if (lighting.nightFactor > 0.36f) {
+                    veh.headlightsOn = true
+                } else if (lighting.nightFactor < 0.18f && isMenuMode) {
+                    veh.headlightsOn = false
+                }
             }
         }
         npcManager.updateAll(
@@ -282,45 +291,65 @@ class MilitaryBaseRenderer(
             doors = interactiveDoors,
             isNightTime = isNightRoutine,
             isLunchWindow = isLunchRoutine,
+            isMainMenuMode = isMenuMode,
+            focusCamX = controller.camTargetX,
+            focusCamZ = controller.camTargetZ,
             onSaluteSound = { audioEngine.playSaluteSnap() }
         )
 
-        // Positional ambient audio factors: Training Area, Motor Pool Workshop, Control Rooms, Kitchen, Dining & Hospital
-        val distToTraining = hypot(controller.playerX + 84f, controller.playerZ - 81f)
-        val trainingFactor = (1f - (distToTraining / 68f)).coerceIn(0f, 1f)
-        val distToWorkshop = hypot(controller.playerX - 88f, controller.playerZ + 6f)
-        val workshopFactor = (1f - (distToWorkshop / 42f)).coerceIn(0f, 1f)
-        val inControlRoom = controller.insideBuildingName?.let {
-            it.contains("RADAR", ignoreCase = true) || it.contains("MISSILE", ignoreCase = true)
-        } == true
-        val inCanteen = controller.insideBuildingName?.contains("CANTEEN", ignoreCase = true) == true
-        val inHospital = controller.insideBuildingName?.contains("MEDICAL", ignoreCase = true) == true
-        val distToKitchen = hypot(controller.playerX - 105f, controller.playerZ - 71.5f)
-        val kitchenAudioFactor = if (inCanteen) (1f - (distToKitchen / 18f)).coerceIn(0.28f, 1f) else (1f - (distToKitchen / 14f)).coerceIn(0f, 0.25f)
-        val diningAudioFactor = if (inCanteen) {
-            if (npcManager.lunchRoutine.diningSoldierCount > 0) 1f else 0.35f
-        } else 0f
-        val hospitalAudioFactor = if (inHospital) 1f else 0f
-        val inCockpit = (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
+        // Positional ambient audio factors: calm outdoor base breeze/crickets in Main Menu; full positional audio in Gameplay
+        val inCockpit = !isMenuMode && (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
+        if (isMenuMode) {
+            audioEngine.setEnvironmentState(
+                trainingFactor = 0.18f,
+                isIndoors = false,
+                workshopFactor = 0f,
+                controlRoomAmbience = 0f
+            )
+            audioEngine.setPhase06Atmosphere(
+                nightFactor = lighting.nightFactor,
+                kitchenFactor = 0f,
+                diningFactor = 0f,
+                hospitalFactor = 0f,
+                cockpitFactor = 0f
+            )
+        } else {
+            val distToTraining = hypot(controller.playerX + 84f, controller.playerZ - 81f)
+            val trainingFactor = (1f - (distToTraining / 68f)).coerceIn(0f, 1f)
+            val distToWorkshop = hypot(controller.playerX - 88f, controller.playerZ + 6f)
+            val workshopFactor = (1f - (distToWorkshop / 42f)).coerceIn(0f, 1f)
+            val inControlRoom = controller.insideBuildingName?.let {
+                it.contains("RADAR", ignoreCase = true) || it.contains("MISSILE", ignoreCase = true)
+            } == true
+            val inCanteen = controller.insideBuildingName?.contains("CANTEEN", ignoreCase = true) == true
+            val inHospital = controller.insideBuildingName?.contains("MEDICAL", ignoreCase = true) == true
+            val distToKitchen = hypot(controller.playerX - 105f, controller.playerZ - 71.5f)
+            val kitchenAudioFactor = if (inCanteen) (1f - (distToKitchen / 18f)).coerceIn(0.28f, 1f) else (1f - (distToKitchen / 14f)).coerceIn(0f, 0.25f)
+            val diningAudioFactor = if (inCanteen) {
+                if (npcManager.lunchRoutine.diningSoldierCount > 0) 1f else 0.35f
+            } else 0f
+            val hospitalAudioFactor = if (inHospital) 1f else 0f
 
-        audioEngine.setEnvironmentState(
-            trainingFactor = trainingFactor,
-            isIndoors = controller.insideBuildingName != null,
-            workshopFactor = workshopFactor,
-            controlRoomAmbience = if (inControlRoom) 1f else 0f
-        )
-        audioEngine.setPhase06Atmosphere(
-            nightFactor = lighting.nightFactor,
-            kitchenFactor = kitchenAudioFactor,
-            diningFactor = diningAudioFactor,
-            hospitalFactor = hospitalAudioFactor,
-            cockpitFactor = if (inCockpit) 1f else 0f
-        )
+            audioEngine.setEnvironmentState(
+                trainingFactor = trainingFactor,
+                isIndoors = controller.insideBuildingName != null,
+                workshopFactor = workshopFactor,
+                controlRoomAmbience = if (inControlRoom) 1f else 0f
+            )
+            audioEngine.setPhase06Atmosphere(
+                nightFactor = lighting.nightFactor,
+                kitchenFactor = kitchenAudioFactor,
+                diningFactor = diningAudioFactor,
+                hospitalFactor = hospitalAudioFactor,
+                cockpitFactor = if (inCockpit) 1f else 0f
+            )
+        }
 
         // 2. Setup Projection, View & Frustum (tighter near plane 0.10m in cockpit view so dashboard & steering wheel never clip!)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         val farPlane = max(quality.maxDrawDistance + 240f, 680f)
         val fov = when {
+            isMenuMode -> 52f
             inCockpit -> 64f
             controller.isAiming -> 46f
             else -> 56f
@@ -337,11 +366,17 @@ class MilitaryBaseRenderer(
         Matrix.invertM(invViewProjMatrix, 0, viewProjMatrix, 0)
         frustum.extractFromVP(viewProjMatrix)
 
-        // 3. Directional Sun/Moon Light Ortho Shadow Matrix (continuous 24h solar/lunar arc)
-        val shadowRadius = if (controller.cameraMode == CameraMode.AERIAL_RECON) 135f else 84f
+        // 3. Directional Sun/Moon Light Ortho Shadow Matrix (centers on base panorama during Main Menu, player during Gameplay)
+        val shadowRadius = when {
+            isMenuMode -> 122f
+            controller.cameraMode == CameraMode.AERIAL_RECON -> 135f
+            else -> 84f
+        }
         val snapStep = (shadowRadius * 2f) / currentShadowSize.coerceAtLeast(256)
-        val focusX = floor(controller.playerX / snapStep) * snapStep
-        val focusZ = floor(controller.playerZ / snapStep) * snapStep
+        val rawFocusX = if (isMenuMode) controller.camTargetX else controller.playerX
+        val rawFocusZ = if (isMenuMode) controller.camTargetZ else controller.playerZ
+        val focusX = floor(rawFocusX / snapStep) * snapStep
+        val focusZ = floor(rawFocusZ / snapStep) * snapStep
         val sunEyeX = focusX + lighting.sunDir[0] * 160f
         val sunEyeY = lighting.sunDir[1] * 160f
         val sunEyeZ = focusZ + lighting.sunDir[2] * 160f
@@ -421,12 +456,13 @@ class MilitaryBaseRenderer(
         GLES30.glUniform1f(shaders.uPbrShadowTexelSize, 1f / currentShadowSize.coerceAtLeast(256))
         GLES30.glUniform1f(shaders.uPbrAlpha, 1.0f)
 
-        // Phase 05 + 06 Real-Time Vehicle Headlight Spotlight Illumination (bright at dusk/night)
+        // Phase 05 + 06 Real-Time Vehicle Headlight Spotlight Illumination (bright at dusk/night, wider range in panoramic menu view)
+        val headlightRange = if (isMenuMode) 165f else 75f
         val activeLitVeh = controller.activeVehicle?.takeIf { it.headlightsOn }
             ?: vehicleManager.vehicles
                 .filter { it.headlightsOn }
-                .minByOrNull { (it.x - controller.camPosX) * (it.x - controller.camPosX) + (it.z - controller.camPosZ) * (it.z - controller.camPosZ) }
-                ?.takeIf { hypot(it.x - controller.camPosX, it.z - controller.camPosZ) < 75f }
+                .minByOrNull { (it.x - controller.camTargetX) * (it.x - controller.camTargetX) + (it.z - controller.camTargetZ) * (it.z - controller.camTargetZ) }
+                ?.takeIf { hypot(it.x - controller.camPosX, it.z - controller.camPosZ) < headlightRange }
         if (activeLitVeh != null) {
             val hl = activeLitVeh.headlightWorldPosAndDir()
             val hlIntensity = 0.45f + lighting.nightFactor * 2.35f
@@ -653,9 +689,10 @@ class MilitaryBaseRenderer(
         var tris = 0
         var visibleNpcs = 0
 
-        // A. Articulated Third-Person Player (hidden in first-person cockpit view so cabin sightline stays 100% unobstructed)
-        val inCockpit = (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
-        if (!inCockpit || shadowPass) {
+        // A. Articulated Third-Person Player (hidden in first-person cockpit view AND during live Main Menu panorama)
+        val isMenuMode = controller.isMainMenuActive
+        val inCockpit = !isMenuMode && (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
+        if (!isMenuMode && (!inCockpit || shadowPass)) {
             val playerHoldingWeapon = controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
             val playerStowedWeapon = !controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
             drawHumanoid(
@@ -676,20 +713,23 @@ class MilitaryBaseRenderer(
             ).let { draws += it.first; tris += it.second }
         }
 
-        // B. 66 Animated Living Base Personnel with Frustum Culling + Distance LOD + Nightly Routine Weapon Handover
+        // B. 66 Animated Living Base Personnel with Frustum Culling + Distance LOD + Menu Optimization
         val npcMaxDist = when (quality) {
             GraphicsQuality.LOW -> 135f
             GraphicsQuality.MEDIUM -> 185f
             GraphicsQuality.HIGH -> 240f
         }
-        val npcLodDist = when (quality) {
+        val baseLodDist = when (quality) {
             GraphicsQuality.LOW -> 44f
             GraphicsQuality.MEDIUM -> 62f
             GraphicsQuality.HIGH -> 78f
         }
+        val npcLodDist = if (isMenuMode) baseLodDist * 0.85f else baseLodDist
         val npcMaxDistSq = npcMaxDist * npcMaxDist
         val npcLodDistSq = npcLodDist * npcLodDist
-        val npcShadowMaxDistSq = 48f * 48f
+        val npcShadowMaxDistSq = if (isMenuMode) 82f * 82f else 48f * 48f
+        val shadowRefX = if (isMenuMode) controller.camTargetX else controller.playerX
+        val shadowRefZ = if (isMenuMode) controller.camTargetZ else controller.playerZ
 
         for (npc in npcManager.soldiers) {
             val dx = npc.x - controller.camPosX
@@ -697,8 +737,8 @@ class MilitaryBaseRenderer(
             val dz = npc.z - controller.camPosZ
             val distSq = dx * dx + dy * dy + dz * dz
             if (shadowPass) {
-                val pdx = npc.x - controller.playerX
-                val pdz = npc.z - controller.playerZ
+                val pdx = npc.x - shadowRefX
+                val pdz = npc.z - shadowRefZ
                 if (pdx * pdx + pdz * pdz > npcShadowMaxDistSq) continue
             } else {
                 if (distSq > npcMaxDistSq) continue
@@ -986,16 +1026,17 @@ class MilitaryBaseRenderer(
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             GLES30.glDepthMask(false)
 
-            // 2a. Subtle volumetric vehicle headlight light cones at dusk/night
+            // 2a. Subtle volumetric vehicle headlight light cones at dusk/night (extended visibility in Main Menu panorama)
             if (currentNightFactor > 0.20f) {
                 val beamAlpha = (0.045f + 0.115f * currentNightFactor).coerceIn(0.04f, 0.17f)
+                val beamMaxDistSq = if (isMenuMode) 185f * 185f else 110f * 110f
                 GLES30.glUniform1f(shaders.uPbrAlpha, beamAlpha)
                 for (veh in vehicleManager.vehicles) {
                     if (!veh.headlightsOn) continue
                     val meshSet = p3.vehicles[veh.category] ?: continue
                     val dx = veh.x - controller.camPosX
                     val dz = veh.z - controller.camPosZ
-                    if (dx * dx + dz * dz > 110f * 110f) continue
+                    if (dx * dx + dz * dz > beamMaxDistSq) continue
                     Matrix.setIdentityM(vehicleMatrix, 0)
                     Matrix.translateM(vehicleMatrix, 0, veh.x, 0f, veh.z)
                     Matrix.rotateM(vehicleMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
