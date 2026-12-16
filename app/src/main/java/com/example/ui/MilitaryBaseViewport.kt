@@ -16,6 +16,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.example.engine.BaseAudioEngine
 import com.example.engine.GraphicsQuality
 import com.example.engine.MilitaryBaseRenderer
 import com.example.engine.SimulationSnapshot
@@ -25,6 +26,7 @@ import com.example.engine.TpsController
 @Composable
 fun MilitaryBaseViewport(
     controller: TpsController,
+    audioEngine: BaseAudioEngine,
     graphicsQuality: GraphicsQuality,
     timeOfDay: TimeOfDay,
     onTelemetryUpdate: (SimulationSnapshot) -> Unit,
@@ -33,9 +35,10 @@ fun MilitaryBaseViewport(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val renderer = remember(controller) {
+    val renderer = remember(controller, audioEngine) {
         MilitaryBaseRenderer(
             controller = controller,
+            audioEngine = audioEngine,
             onTelemetryUpdate = onTelemetryUpdate
         )
     }
@@ -57,11 +60,18 @@ fun MilitaryBaseViewport(
         }
     }
 
-    DisposableEffect(lifecycleOwner, glSurfaceView) {
+    DisposableEffect(lifecycleOwner, glSurfaceView, audioEngine) {
+        audioEngine.start()
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> glSurfaceView.onResume()
-                Lifecycle.Event.ON_PAUSE -> glSurfaceView.onPause()
+                Lifecycle.Event.ON_RESUME -> {
+                    glSurfaceView.onResume()
+                    audioEngine.resume()
+                }
+                Lifecycle.Event.ON_PAUSE -> {
+                    glSurfaceView.onPause()
+                    audioEngine.pause()
+                }
                 else -> Unit
             }
         }
@@ -69,6 +79,7 @@ fun MilitaryBaseViewport(
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
             glSurfaceView.onPause()
+            audioEngine.pause()
         }
     }
 

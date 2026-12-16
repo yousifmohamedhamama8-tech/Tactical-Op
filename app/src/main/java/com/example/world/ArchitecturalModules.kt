@@ -76,7 +76,12 @@ object ArchitecturalModules {
         hasBalconyWalkway: Boolean = false,
         hasEntrancePortico: Boolean = true,
         hasRoofPenthouse: Boolean = false,
-        isMedical: Boolean = false
+        isMedical: Boolean = false,
+        interiorType: BuildingInteriorType = BuildingInteriorType.NONE,
+        buildingId: String = "",
+        buildingLabel: String = "",
+        doors: MutableList<InteractiveDoor>? = null,
+        floorZones: MutableList<EnterableFloorZone>? = null
     ) {
         val totalH = floors * floorHeight
         val plinthH = 0.55f
@@ -87,6 +92,8 @@ object ArchitecturalModules {
         fun wx(lx: Float, lz: Float) = cx + lx * cosA + lz * sinA
         fun wz(lx: Float, lz: Float) = cz - lx * sinA + lz * cosA
 
+        val isEnterable = (interiorType != BuildingInteriorType.NONE && doors != null && floorZones != null)
+
         // 1. Concrete Foundation Plinth
         mb.addBox(
             cx = cx, bottomY = 0f, cz = cz,
@@ -96,14 +103,65 @@ object ArchitecturalModules {
             yawDeg = yawDeg, uvMeters = 3.5f, lod = LodTier.BASE
         )
 
-        // 2. Main Structural Core Volume
-        mb.addBox(
-            cx = cx, bottomY = plinthH, cz = cz,
-            w = width, h = totalH, d = depth,
-            mat = wallMat,
-            r = wallColor[0], g = wallColor[1], b = wallColor[2],
-            yawDeg = yawDeg, uvMeters = 4.0f, lod = LodTier.BASE
-        )
+        // 2. Main Structural Core Volume (Hollow ground floor with open doorway when enterable; 100% identical exterior!)
+        if (!isEnterable) {
+            mb.addBox(
+                cx = cx, bottomY = plinthH, cz = cz,
+                w = width, h = totalH, d = depth,
+                mat = wallMat,
+                r = wallColor[0], g = wallColor[1], b = wallColor[2],
+                yawDeg = yawDeg, uvMeters = 4.0f, lod = LodTier.BASE
+            )
+        } else {
+            val wallT = 0.42f
+            val doorW = 2.75f
+            val doorH = 2.55f
+            val sideSegW = (width - doorW) * 0.5f
+            val hD = depth * 0.5f
+            val hW = width * 0.5f
+
+            // Ground floor: Rear wall, Left wall, Right wall, Front-Left & Front-Right walls + Transom above doorway
+            mb.addBox(wx(0f, -hD + wallT * 0.5f), plinthH, wz(0f, -hD + wallT * 0.5f), width, floorHeight, wallT, wallMat, wallColor[0], wallColor[1], wallColor[2], yawDeg, 4.0f)
+            mb.addBox(wx(-hW + wallT * 0.5f, 0f), plinthH, wz(-hW + wallT * 0.5f, 0f), wallT, floorHeight, depth - wallT * 2f, wallMat, wallColor[0], wallColor[1], wallColor[2], yawDeg, 4.0f)
+            mb.addBox(wx(hW - wallT * 0.5f, 0f), plinthH, wz(hW - wallT * 0.5f, 0f), wallT, floorHeight, depth - wallT * 2f, wallMat, wallColor[0], wallColor[1], wallColor[2], yawDeg, 4.0f)
+            mb.addBox(wx(-doorW * 0.5f - sideSegW * 0.5f, hD - wallT * 0.5f), plinthH, wz(-doorW * 0.5f - sideSegW * 0.5f, hD - wallT * 0.5f), sideSegW, floorHeight, wallT, wallMat, wallColor[0], wallColor[1], wallColor[2], yawDeg, 4.0f)
+            mb.addBox(wx(doorW * 0.5f + sideSegW * 0.5f, hD - wallT * 0.5f), plinthH, wz(doorW * 0.5f + sideSegW * 0.5f, hD - wallT * 0.5f), sideSegW, floorHeight, wallT, wallMat, wallColor[0], wallColor[1], wallColor[2], yawDeg, 4.0f)
+            val transomH = (floorHeight - doorH).coerceAtLeast(0.35f)
+            mb.addBox(wx(0f, hD - wallT * 0.5f), plinthH + doorH, wz(0f, hD - wallT * 0.5f), doorW, transomH, wallT, wallMat, wallColor[0], wallColor[1], wallColor[2], yawDeg, 3.0f, skipBottom = false)
+
+            // Upper floors remain solid structural volume sitting atop ground floor
+            if (floors > 1) {
+                mb.addBox(
+                    cx = cx, bottomY = plinthH + floorHeight, cz = cz,
+                    w = width, h = (floors - 1) * floorHeight, d = depth,
+                    mat = wallMat,
+                    r = wallColor[0], g = wallColor[1], b = wallColor[2],
+                    yawDeg = yawDeg, uvMeters = 4.0f, lod = LodTier.BASE
+                )
+            }
+
+            // Perimeter wall colliders (leaving the doorway open when door is swung open!)
+            addRotatedCollider(colliders, wx(0f, -hD + wallT * 0.5f), 0f, wz(0f, -hD + wallT * 0.5f), width + 0.3f, plinthH + totalH, wallT + 0.3f, yawDeg)
+            addRotatedCollider(colliders, wx(-hW + wallT * 0.5f, 0f), 0f, wz(-hW + wallT * 0.5f, 0f), wallT + 0.3f, plinthH + totalH, depth + 0.3f, yawDeg)
+            addRotatedCollider(colliders, wx(hW - wallT * 0.5f, 0f), 0f, wz(hW - wallT * 0.5f, 0f), wallT + 0.3f, plinthH + totalH, depth + 0.3f, yawDeg)
+            addRotatedCollider(colliders, wx(-doorW * 0.5f - sideSegW * 0.5f, hD - wallT * 0.5f), 0f, wz(-doorW * 0.5f - sideSegW * 0.5f, hD - wallT * 0.5f), sideSegW + 0.15f, plinthH + totalH, wallT + 0.3f, yawDeg)
+            addRotatedCollider(colliders, wx(doorW * 0.5f + sideSegW * 0.5f, hD - wallT * 0.5f), 0f, wz(doorW * 0.5f + sideSegW * 0.5f, hD - wallT * 0.5f), sideSegW + 0.15f, plinthH + totalH, wallT + 0.3f, yawDeg)
+
+            // Build complete furnished interior inside ground floor + register interactive door
+            BuildingInteriorsBuilder.buildInteriorInsideBuilding(
+                mb = mb,
+                colliders = colliders,
+                doors = doors!!,
+                floorZones = floorZones!!,
+                buildingId = buildingId,
+                buildingLabel = buildingLabel,
+                type = interiorType,
+                cx = cx, cz = cz,
+                width = width, depth = depth,
+                floorHeight = floorHeight, plinthH = plinthH,
+                yawDeg = yawDeg
+            )
+        }
 
         // 3. Horizontal Floor Stringcourses / Cornice Ledges
         for (f in 1..floors) {
@@ -227,10 +285,17 @@ object ArchitecturalModules {
             val portW = minOf(width * 0.42f, 7.2f)
             val portD = 2.8f
             val doorZ = halfD + 0.06f
-            // Double steel-framed glass entrance door
-            mb.addBox(wx(0f, doorZ), plinthH, wz(0f, doorZ), 2.8f, 2.55f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
-            mb.addBox(wx(-0.62f, doorZ + 0.06f), plinthH + 0.2f, wz(-0.62f, doorZ + 0.06f), 1.0f, 2.1f, 0.16f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], yawDeg, 2f, LodTier.DETAIL)
-            mb.addBox(wx(0.62f, doorZ + 0.06f), plinthH + 0.2f, wz(0.62f, doorZ + 0.06f), 1.0f, 2.1f, 0.16f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], yawDeg, 2f, LodTier.DETAIL)
+            if (!isEnterable) {
+                // Static double steel-framed glass entrance door (for non-enterable exterior buildings)
+                mb.addBox(wx(0f, doorZ), plinthH, wz(0f, doorZ), 2.8f, 2.55f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+                mb.addBox(wx(-0.62f, doorZ + 0.06f), plinthH + 0.2f, wz(-0.62f, doorZ + 0.06f), 1.0f, 2.1f, 0.16f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], yawDeg, 2f, LodTier.DETAIL)
+                mb.addBox(wx(0.62f, doorZ + 0.06f), plinthH + 0.2f, wz(0.62f, doorZ + 0.06f), 1.0f, 2.1f, 0.16f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], yawDeg, 2f, LodTier.DETAIL)
+            } else {
+                // Open architectural doorway frame jambs & lintel (dynamic swinging double doors rendered by MilitaryBaseRenderer)
+                mb.addBox(wx(-1.42f, doorZ - 0.04f), plinthH, wz(-1.42f, doorZ - 0.04f), 0.16f, 2.60f, 0.46f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+                mb.addBox(wx(1.42f, doorZ - 0.04f), plinthH, wz(1.42f, doorZ - 0.04f), 0.16f, 2.60f, 0.46f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+                mb.addBox(wx(0f, doorZ - 0.04f), plinthH + 2.54f, wz(0f, doorZ - 0.04f), 3.0f, 0.16f, 0.46f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+            }
 
             // Overhanging entrance canopy & support columns
             val canopyY = plinthH + 2.95f
@@ -280,8 +345,10 @@ object ArchitecturalModules {
             mb.addBox(wx(width * 0.08f, -depth * 0.08f), roofY + 10.2f, wz(width * 0.08f, -depth * 0.08f), 0.28f, 0.28f, 0.28f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], 0f, 1f, LodTier.DETAIL)
         }
 
-        // 10. Register World-Aligned AABB Collider
-        addRotatedCollider(colliders, cx, 0f, cz, width + 0.6f, roofY + parapetH, depth + 0.6f, yawDeg)
+        // 10. Register World-Aligned AABB Collider (only for solid non-enterable buildings)
+        if (!isEnterable) {
+            addRotatedCollider(colliders, cx, 0f, cz, width + 0.6f, roofY + parapetH, depth + 0.6f, yawDeg)
+        }
     }
 
     private fun addWindowAssembly(

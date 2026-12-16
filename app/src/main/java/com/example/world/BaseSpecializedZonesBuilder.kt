@@ -24,7 +24,11 @@ object BaseSpecializedZonesBuilder {
     /**
      * AREA D: Soldiers' Accommodation (4 Multi-Story Barracks + Courtyard + Basketball Court).
      */
-    fun buildBarracksChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+    fun buildBarracksChunk(
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>
+    ): SectorRenderChunk {
         val mb = MeshBuilder("area_d_barracks")
 
         // Paved barracks compound walkway network & landscaped courtyard grass
@@ -34,14 +38,16 @@ object BaseSpecializedZonesBuilder {
         mb.addGroundQuad(-86f, 0.07f, 3f, 4.2f, 66f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
         mb.addGroundQuad(-86f, 0.07f, 3f, 64f, 4.2f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
 
-        // 4 Realistic 2-Story Soldiers' Barracks Buildings with Exterior Covered Walkways
+        // 4 Realistic 2-Story Soldiers' Barracks Buildings (Buildings 1 & 2 enterable with bunk interiors!)
         val barracksPositions = listOf(
             Triple(-105f, -15f, 0f),
             Triple(-67f, -15f, 0f),
             Triple(-105f, 22f, 180f),
             Triple(-67f, 22f, 180f)
         )
-        for ((bx, bz, yaw) in barracksPositions) {
+        for ((idx, pos) in barracksPositions.withIndex()) {
+            val (bx, bz, yaw) = pos
+            val makeEnterable = (idx == 1 || idx == 3) // East-facing courtyard barracks ready to walk inside
             ArchitecturalModules.addDetailedBuilding(
                 mb = mb,
                 colliders = colliders,
@@ -54,9 +60,18 @@ object BaseSpecializedZonesBuilder {
                 trimColor = Palette.CONCRETE_MID,
                 accentColor = Palette.OLIVE_DRAB,
                 hasBalconyWalkway = true,
-                hasEntrancePortico = true
+                hasEntrancePortico = true,
+                interiorType = if (makeEnterable) BuildingInteriorType.BARRACKS else BuildingInteriorType.NONE,
+                buildingId = "barracks_${idx + 1}",
+                buildingLabel = "BARRACKS 0${idx + 1}",
+                doors = doors,
+                floorZones = floorZones
             )
         }
+
+        // Courtyard benches under shade pergola (for resting soldiers & player seating)
+        mb.addBox(-86f, 0.45f, -8.8f, 2.6f, 0.12f, 0.52f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+        mb.addBox(-86f, 0.45f, -11.2f, 2.6f, 0.12f, 0.52f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
 
         // Recreational Area: Outdoor Basketball Court + Hoops + Benches + Shade Pergola
         mb.addGroundQuad(-86f, 0.075f, 14f, 15f, 22f, MaterialType.ASPHALT, 0.25f, 0.34f, 0.29f, 0f, 4f)
@@ -87,7 +102,11 @@ object BaseSpecializedZonesBuilder {
     /**
      * AREA F: Vehicle Garage, Maintenance Hangar, Workshop, Storage & Motor Pool Apron.
      */
-    fun buildVehicleGarageChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+    fun buildVehicleGarageChunk(
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>
+    ): SectorRenderChunk {
         val mb = MeshBuilder("area_f_vehicle_garage")
 
         // Vast Reinforced Concrete Heavy-Vehicle Service Apron
@@ -108,7 +127,7 @@ object BaseSpecializedZonesBuilder {
             openFirstBay = true
         )
 
-        // Adjacent Maintenance Workshop & Spare Parts Storage Building
+        // Adjacent Maintenance Workshop & Spare Parts Storage Building (Enterable Workshop Interior!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
@@ -120,7 +139,12 @@ object BaseSpecializedZonesBuilder {
             wallColor = Palette.HANGAR_STEEL,
             trimColor = Palette.STEEL_DARK,
             accentColor = Palette.MARKING_YELLOW,
-            hasEntrancePortico = true
+            hasEntrancePortico = true,
+            interiorType = BuildingInteriorType.MAINTENANCE_WORKSHOP,
+            buildingId = "maint_workshop",
+            buildingLabel = "MAINT WORKSHOP",
+            doors = doors,
+            floorZones = floorZones
         )
 
         // Parts Shipping Containers / Storage Sheds along South-East edge
@@ -324,13 +348,17 @@ object BaseSpecializedZonesBuilder {
     /**
      * AREA I: Training Area (Oval Running Track, Military Obstacle Course, Drill Hall & Calisthenics Pad).
      */
-    fun buildTrainingAreaChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+    fun buildTrainingAreaChunk(
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>
+    ): SectorRenderChunk {
         val mb = MeshBuilder("area_i_training_area")
 
         // Compacted Training Sand/Gravel Field
         mb.addGroundQuad(-84f, 0.03f, 81f, 78f, 52f, MaterialType.TERRAIN_GROUND, 0.62f, 0.56f, 0.44f, 0f, 8f)
 
-        // 1. Oval Rubberized Running Track (Center: X = -86, Z = 86; Straight length 28m, inner R = 9m, outer R = 14.5m)
+        // 1. Oval Rubberized Running Track (Center: X = -86, Z = 88; Straight length 30m, inner R = 9m, outer R = 14.5m)
         addOvalRunningTrack(mb, cx = -86f, cz = 88f, straightHalf = 15f, innerR = 9.0f, outerR = 14.5f)
 
         // 2. Military Obstacle Course (North half of Training Sector: X = -120..-56, Z = 58..71)
@@ -383,7 +411,22 @@ object BaseSpecializedZonesBuilder {
         }
         mb.addBox(-60f, 2.55f, 83f, 8.2f, 0.09f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 2f, LodTier.DETAIL)
 
-        // 3. Training Drill Hall / Classroom Building (East edge of Training Area)
+        // 2B. Visual Range Training Lanes & Target Boards (SW corner of existing Training Area, Group C)
+        // Earth safety backstop berm along west edge of range (X = -123.5)
+        mb.addBox(-123.2f, 0f, 83f, 1.8f, 2.6f, 20f, MaterialType.TERRAIN_GROUND, Palette.EARTH_DARK[0], Palette.EARTH_DARK[1], Palette.EARTH_DARK[2], 0f, 4f)
+        // Painted range station line + low wood lane stalls at X = -109.5, facing West toward visual targets
+        mb.addGroundQuad(-109.5f, 0.075f, 83f, 2.6f, 18f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        mb.addGroundQuad(-110.7f, 0.085f, 83f, 0.22f, 17.5f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        for (laneZ in floatArrayOf(76.5f, 80.5f, 84.5f, 88.5f)) {
+            // Visual silhouette target stand at X = -121.2
+            mb.addBox(-121.2f, 0f, laneZ, 0.14f, 1.75f, 0.85f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+            mb.addBox(-121.1f, 0.85f, laneZ, 0.08f, 0.78f, 0.68f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(-121.05f, 1.05f, laneZ, 0.06f, 0.36f, 0.36f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+            // Lane bench divider post
+            mb.addBox(-110.2f, 0f, laneZ - 1.9f, 1.2f, 1.15f, 0.12f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+        }
+
+        // 3. Training Drill Hall / Classroom Building (Enterable Training Classroom Interior!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
@@ -395,7 +438,12 @@ object BaseSpecializedZonesBuilder {
             wallColor = Palette.CONCRETE_MID,
             trimColor = Palette.CONCRETE_DARK,
             accentColor = Palette.TRACK_TERRACOTTA,
-            hasEntrancePortico = true
+            hasEntrancePortico = true,
+            interiorType = BuildingInteriorType.TRAINING_HALL,
+            buildingId = "training_hall",
+            buildingLabel = "TRAINING HALL",
+            doors = doors,
+            floorZones = floorZones
         )
 
         // Perimeter Track Lighting
@@ -468,13 +516,17 @@ object BaseSpecializedZonesBuilder {
      * AREA J: Additional Support Facilities (Medical Building, Canteen, Water Tower & Tanks,
      * Electrical Substation, Non-Interactive Fuel Storage Tanks, Maintenance Sheds).
      */
-    fun buildSupportFacilitiesChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+    fun buildSupportFacilitiesChunk(
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>
+    ): SectorRenderChunk {
         val mb = MeshBuilder("area_j_support_facilities")
 
         // Paved Support Sector Apron
         mb.addGroundQuad(84f, 0.035f, 80f, 78f, 52f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 6f)
 
-        // 1. Base Medical Clinic / Hospital (X = 64, Z = 67)
+        // 1. Base Medical Clinic / Hospital (Enterable Clinical Ward Interior!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
@@ -487,13 +539,18 @@ object BaseSpecializedZonesBuilder {
             trimColor = Palette.CONCRETE_MID,
             accentColor = Palette.HAZARD_RED,
             hasEntrancePortico = true,
-            isMedical = true
+            isMedical = true,
+            interiorType = BuildingInteriorType.MEDICAL_CLINIC,
+            buildingId = "medical_clinic",
+            buildingLabel = "MEDICAL CLINIC",
+            doors = doors,
+            floorZones = floorZones
         )
         // Ambulance Bay Painted Markings
         mb.addGroundQuad(64f, 0.08f, 57.5f, 10f, 4.5f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 2f, LodTier.DETAIL)
         mb.addGroundQuad(64f, 0.083f, 57.5f, 9.2f, 3.8f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 3f, LodTier.DETAIL)
 
-        // 2. Base Canteen / Mess Hall (X = 102, Z = 67)
+        // 2. Base Canteen / Mess Hall (Enterable Dining Hall Interior!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
@@ -505,7 +562,12 @@ object BaseSpecializedZonesBuilder {
             wallColor = Palette.CONCRETE_SAND,
             trimColor = Palette.CONCRETE_DARK,
             accentColor = Palette.OLIVE_DRAB,
-            hasEntrancePortico = true
+            hasEntrancePortico = true,
+            interiorType = BuildingInteriorType.CANTEEN,
+            buildingId = "base_canteen",
+            buildingLabel = "BASE CANTEEN",
+            doors = doors,
+            floorZones = floorZones
         )
         // Outdoor Covered Mess Terrace & Picnic Tables
         for (px in floatArrayOf(94f, 102f, 110f)) {

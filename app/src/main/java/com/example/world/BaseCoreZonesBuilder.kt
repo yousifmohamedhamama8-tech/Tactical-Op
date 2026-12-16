@@ -288,7 +288,11 @@ object BaseCoreZonesBuilder {
     /**
      * AREA C (Main Administration HQ) & AREA E (Central Parade Ground).
      */
-    fun buildHqAndParadeChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+    fun buildHqAndParadeChunk(
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>
+    ): SectorRenderChunk {
         val mb = MeshBuilder("area_ce_hq_and_parade")
 
         // === AREA E: CENTRAL PARADE GROUND (X: -36..+36, Z: 6..40) ===
@@ -354,7 +358,7 @@ object BaseCoreZonesBuilder {
         ArchitecturalModules.addTree(mb, -10.5f, -11.5f, 0.9f, cypress = false)
         ArchitecturalModules.addTree(mb, 10.5f, -11.5f, 0.9f, cypress = false)
 
-        // Central 3-Story Headquarters Main Building (36m x 15m, 3 floors + rooftop penthouse & comms tower)
+        // Central 3-Story Headquarters Main Building (Enterable Ground Floor Command HQ!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
@@ -367,7 +371,12 @@ object BaseCoreZonesBuilder {
             trimColor = Palette.CONCRETE_DARK,
             accentColor = Palette.OLIVE_DRAB,
             hasEntrancePortico = true,
-            hasRoofPenthouse = true
+            hasRoofPenthouse = true,
+            interiorType = BuildingInteriorType.ADMIN_HQ,
+            buildingId = "hq_main",
+            buildingLabel = "HQ COMMAND",
+            doors = doors,
+            floorZones = floorZones
         )
         // Left & Right 2-Story Connected Administration Wings
         ArchitecturalModules.addDetailedBuilding(

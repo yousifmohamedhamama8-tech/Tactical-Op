@@ -8,25 +8,31 @@ import android.util.Log
 import com.example.world.BaseCoreZonesBuilder
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseSpecializedZonesBuilder
+import com.example.world.EnterableFloorZone
+import com.example.world.InteractiveDoor
+import com.example.world.NaturalSurroundingsBuilder
+import com.example.world.NpcSoldierManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
-import kotlin.math.PI
 import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.max
 import kotlin.math.sin
 
 /**
  * Full OpenGL ES 3.0 Physically Based Rendering (PBR) Renderer for the 3D Military Base Environment.
- * Features:
- * - Directional Sun Shadow Mapping with 3x3 PCF soft shadows (texel-snapped to eliminate shimmer)
- * - Atmospheric Rayleigh/Mie Sky Dome + Exponential Distance Perspective Fog
- * - Frustum Culling + Dual-Tier LOD Distance Culling per Military Base Sector
- * - Articulated Third-Person Operator + Animated Radar Dish + Waving Parade Flags
- * - Scalable Mobile Graphics Quality Presets & Real-Time Telemetry Reporting
+ * Phase 02 preserves all 10 approved base zones untouched and adds:
+ * - 44 Animated NPC Soldiers with Frustum Culling + Distance-Based LOD Stand-Ins
+ * - Articulated Hierarchical Player Rig (Walk, Run, Jump, Crouch, Sit, Equipped/Stowed Fictional Prop)
+ * - 7 Enterable Buildings with Swinging Double Doors & Furnished Interiors
+ * - 4 Surrounding Desert Mountain, Mesa, Rock & Vegetation Quadrant Chunks
+ * - Procedural Ambient & Event Audio Integration
  */
 class MilitaryBaseRenderer(
     val controller: TpsController,
+    val audioEngine: BaseAudioEngine,
     private val onTelemetryUpdate: (SimulationSnapshot) -> Unit
 ) : GLSurfaceView.Renderer {
 
@@ -39,6 +45,9 @@ class MilitaryBaseRenderer(
 
     private val staticChunks = ArrayList<SectorRenderChunk>()
     private val worldColliders = ArrayList<AABB>()
+    private val interactiveDoors = ArrayList<InteractiveDoor>()
+    private val enterableFloorZones = ArrayList<EnterableFloorZone>()
+    private val npcManager = NpcSoldierManager()
     private var dynamicProps: DynamicPropMeshes? = null
 
     // Sky fullscreen triangle VAO
@@ -60,6 +69,7 @@ class MilitaryBaseRenderer(
     private val viewProjMatrix = FloatArray(16)
     private val invViewProjMatrix = FloatArray(16)
     private val identityMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    private val torsoMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
     private val lightViewMatrix = FloatArray(16)
@@ -99,22 +109,36 @@ class MilitaryBaseRenderer(
         staticChunks.forEach { it.release() }
         staticChunks.clear()
         worldColliders.clear()
+        interactiveDoors.clear()
+        enterableFloorZones.clear()
         dynamicProps?.release()
 
-        // Build all 10 required military base zones into frustum-cullable spatial chunks
+        // 1. All 10 locked military base zones (with furnished interiors inside 7 existing buildings)
         staticChunks.add(BaseCoreZonesBuilder.buildTerrainAndRoadsChunk())
         staticChunks.add(BaseCoreZonesBuilder.buildMainEntranceChunk(worldColliders))
         staticChunks.add(BaseCoreZonesBuilder.buildPerimeterChunk(worldColliders))
-        staticChunks.add(BaseCoreZonesBuilder.buildHqAndParadeChunk(worldColliders))
-        staticChunks.add(BaseSpecializedZonesBuilder.buildBarracksChunk(worldColliders))
-        staticChunks.add(BaseSpecializedZonesBuilder.buildVehicleGarageChunk(worldColliders))
+        staticChunks.add(BaseCoreZonesBuilder.buildHqAndParadeChunk(worldColliders, interactiveDoors, enterableFloorZones))
+        staticChunks.add(BaseSpecializedZonesBuilder.buildBarracksChunk(worldColliders, interactiveDoors, enterableFloorZones))
+        staticChunks.add(BaseSpecializedZonesBuilder.buildVehicleGarageChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(BaseSpecializedZonesBuilder.buildAirDefenseChunk(worldColliders))
         staticChunks.add(BaseSpecializedZonesBuilder.buildMissileUnitChunk(worldColliders))
-        staticChunks.add(BaseSpecializedZonesBuilder.buildTrainingAreaChunk(worldColliders))
-        staticChunks.add(BaseSpecializedZonesBuilder.buildSupportFacilitiesChunk(worldColliders))
+        staticChunks.add(BaseSpecializedZonesBuilder.buildTrainingAreaChunk(worldColliders, interactiveDoors, enterableFloorZones))
+        staticChunks.add(BaseSpecializedZonesBuilder.buildSupportFacilitiesChunk(worldColliders, interactiveDoors, enterableFloorZones))
 
+        // 2. Natural Desert Mountain, Mesa, Rock & Arid Vegetation Surroundings outside perimeter
+        staticChunks.addAll(NaturalSurroundingsBuilder.buildAllQuadrants())
+
+        // 3. Dynamic Soldier Rigs, Fictional Weapon Prop, Door Leaves, Radar & Flags
         dynamicProps = DynamicPropsBuilder.buildAll()
-        Log.i(TAG, "Built ${staticChunks.size} military base sector chunks and ${worldColliders.size} AABB colliders.")
+
+        // 4. Populate all 44 animated soldiers across Gate, Watchtowers, Training Groups & Patrols
+        npcManager.populateBaseSoldiers()
+
+        Log.i(
+            TAG,
+            "Built ${staticChunks.size} chunks, ${worldColliders.size} colliders, " +
+                "${interactiveDoors.size} enterable doors, ${npcManager.soldiers.size} NPC soldiers."
+        )
     }
 
     private fun initSkyQuad() {
@@ -198,11 +222,41 @@ class MilitaryBaseRenderer(
             rebuildShadowMap(quality.shadowMapSize)
         }
 
-        // 1. Update TPS character & camera
-        controller.update(dt, worldColliders)
+        // 1. Update Animated Doors, Player Controller, NPC Soldiers & Ambient Audio Context
+        for (door in interactiveDoors) {
+            door.update(dt)
+        }
+        controller.update(
+            dt = dt,
+            worldTime = elapsedSeconds,
+            staticColliders = worldColliders,
+            doors = interactiveDoors,
+            floorZones = enterableFloorZones,
+            npcManager = npcManager,
+            audioEngine = audioEngine
+        )
+        npcManager.updateAll(
+            dt = dt,
+            worldTime = elapsedSeconds,
+            playerX = controller.playerX,
+            playerY = controller.playerY,
+            playerZ = controller.playerZ,
+            colliders = worldColliders,
+            onSaluteSound = { audioEngine.playSaluteSnap() }
+        )
 
+        // Modulate subtle training-ground & indoor audio ambience based on player position
+        val distToTraining = hypot(controller.playerX + 84f, controller.playerZ - 81f)
+        val trainingFactor = (1f - (distToTraining / 68f)).coerceIn(0f, 1f)
+        audioEngine.setEnvironmentState(
+            trainingFactor = trainingFactor,
+            isIndoors = controller.insideBuildingName != null
+        )
+
+        // 2. Setup Projection, View & Frustum (extend far plane so distant desert mountains never clip)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
-        Matrix.perspectiveM(projMatrix, 0, 56f, aspect, 0.35f, quality.maxDrawDistance + 120f)
+        val farPlane = max(quality.maxDrawDistance + 240f, 680f)
+        Matrix.perspectiveM(projMatrix, 0, 56f, aspect, 0.30f, farPlane)
         Matrix.setLookAtM(
             viewMatrix, 0,
             controller.camPosX, controller.camPosY, controller.camPosZ,
@@ -213,7 +267,7 @@ class MilitaryBaseRenderer(
         Matrix.invertM(invViewProjMatrix, 0, viewProjMatrix, 0)
         frustum.extractFromVP(viewProjMatrix)
 
-        // 2. Compute directional sun light ortho shadow matrix centered around player
+        // 3. Directional Sun Light Ortho Shadow Matrix
         val shadowRadius = if (controller.cameraMode == CameraMode.AERIAL_RECON) 135f else 82f
         val snapStep = (shadowRadius * 2f) / currentShadowSize.coerceAtLeast(256)
         val focusX = floor(controller.playerX / snapStep) * snapStep
@@ -229,8 +283,9 @@ class MilitaryBaseRenderer(
         var drawCalls = 0
         var visibleTris = 0
         var culledChunks = 0
+        var visibleNpcs = 0
 
-        // 3. Shadow Map Pass
+        // 4. Shadow Map Pass
         val useShadows = quality.shadowsEnabled && shadowFboValid
         if (useShadows) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
@@ -244,6 +299,7 @@ class MilitaryBaseRenderer(
 
             val shadowMaxDistSq = (shadowRadius + 65f) * (shadowRadius + 65f)
             for (chunk in staticChunks) {
+                if (chunk.name.startsWith("surroundings_")) continue // Distant mountains don't need near shadow map
                 if (chunk.bounds.distanceSqToPoint(focusX, 0f, focusZ) > shadowMaxDistSq) continue
                 for (mesh in chunk.meshes) {
                     if (!mesh.material.castsShadow) continue
@@ -252,14 +308,14 @@ class MilitaryBaseRenderer(
                     drawCalls++
                 }
             }
-            // Cast player shadow
-            drawDynamicEntities(shadowPass = true)
+            // Cast shadows for player, nearby soldiers & doors
+            drawDynamicEntities(shadowPass = true, quality = quality)
 
             GLES30.glDisable(GLES30.GL_POLYGON_OFFSET_FILL)
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         }
 
-        // 4. Main Screen Viewport & Sky Dome Pass
+        // 5. Main Screen Viewport & Sky Dome Pass
         GLES30.glViewport(0, 0, viewportW, viewportH)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
@@ -278,7 +334,7 @@ class MilitaryBaseRenderer(
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
 
-        // 5. PBR World Geometry Pass (Frustum + LOD Distance Culled)
+        // 6. PBR World Geometry Pass (Frustum + LOD Distance Culled)
         GLES30.glUseProgram(shaders.pbrProgram)
         GLES30.glUniformMatrix4fv(shaders.uPbrLightVP, 1, false, lightVPMatrix, 0)
         GLES30.glUniform3f(shaders.uPbrCameraPos, controller.camPosX, controller.camPosY, controller.camPosZ)
@@ -300,7 +356,6 @@ class MilitaryBaseRenderer(
         GLES30.glUniform1i(shaders.uPbrShadowMap, 1)
         GLES30.glUniform1i(shaders.uPbrAlbedoTex, 0)
 
-        // World static chunks share identity model transform
         GLES30.glUniformMatrix4fv(shaders.uPbrModel, 1, false, identityMatrix, 0)
         GLES30.glUniformMatrix4fv(shaders.uPbrMvp, 1, false, viewProjMatrix, 0)
 
@@ -310,10 +365,17 @@ class MilitaryBaseRenderer(
 
         for (chunk in staticChunks) {
             val isTerrain = (chunk.name == "terrain_and_roads")
+            val isSurroundings = chunk.name.startsWith("surroundings_")
             val distSq = chunk.bounds.distanceSqToPoint(controller.camPosX, controller.camPosY, controller.camPosZ)
-            if (!isTerrain && (distSq > maxDistSq || !frustum.intersectsAABB(chunk.bounds))) {
-                culledChunks++
-                continue
+            if (!isTerrain) {
+                if (!frustum.intersectsAABB(chunk.bounds)) {
+                    culledChunks++
+                    continue
+                }
+                if (!isSurroundings && distSq > maxDistSq) {
+                    culledChunks++
+                    continue
+                }
             }
             for (mesh in chunk.meshes) {
                 if (mesh.lodTier == LodTier.DETAIL && distSq > detailDistSq && !isTerrain) {
@@ -329,19 +391,25 @@ class MilitaryBaseRenderer(
             }
         }
 
-        // 6. Dynamic Animated Entities Pass (TPS Operator, Rotating Air Defense Radar, Waving Flags)
-        val dynStats = drawDynamicEntities(shadowPass = false)
-        drawCalls += dynStats.first
-        visibleTris += dynStats.second
+        // 7. Dynamic Entities Pass (Player, 44 NPCs with LOD, Swinging Doors, Radar, Flags)
+        val dynStats = drawDynamicEntities(shadowPass = false, quality = quality)
+        drawCalls += dynStats.draws
+        visibleTris += dynStats.tris
+        visibleNpcs = dynStats.visibleNpcs
 
-        // 7. Telemetry publish every 250ms
+        // 8. Telemetry publish every 200ms
         fpsAccumTime += dt
         fpsFrameCount++
-        if (fpsAccumTime >= 0.25f) {
+        if (fpsAccumTime >= 0.20f) {
             currentFps = (fpsFrameCount / fpsAccumTime).toInt().coerceIn(1, 120)
             fpsAccumTime = 0f
             fpsFrameCount = 0
             val sector = BaseSectorsMetadata.detectSectorForPosition(controller.playerX, controller.playerZ)
+            val saluteBanner = if (elapsedSeconds - npcManager.lastSaluteTimestamp in 0f..4.2f) {
+                npcManager.lastSaluteEventText
+            } else {
+                null
+            }
             onTelemetryUpdate(
                 SimulationSnapshot(
                     playerX = controller.playerX,
@@ -349,6 +417,15 @@ class MilitaryBaseRenderer(
                     playerYawDeg = controller.playerYawDeg,
                     cameraYawDeg = controller.cameraYawDeg,
                     currentSector = sector,
+                    insideBuildingName = controller.insideBuildingName,
+                    posture = controller.posture,
+                    isWeaponEquipped = controller.isWeaponEquipped,
+                    isGrounded = controller.isGrounded,
+                    interactionPrompt = controller.currentInteractionPrompt,
+                    saluteBannerText = saluteBanner,
+                    activeNpcCount = npcManager.soldiers.size,
+                    visibleNpcCount = visibleNpcs,
+                    interactiveDoorCount = interactiveDoors.size,
                     fps = currentFps,
                     drawCalls = drawCalls,
                     visibleTriangles = visibleTris,
@@ -368,19 +445,19 @@ class MilitaryBaseRenderer(
         GLES30.glUniform1f(shaders.uPbrNightWindowGlow, mat.nightWindowGlow)
     }
 
-    private fun drawDynamicChunk(chunk: SectorRenderChunk, shadowPass: Boolean): Pair<Int, Int> {
+    private fun drawDynamicChunk(chunk: SectorRenderChunk, matM: FloatArray, shadowPass: Boolean): Pair<Int, Int> {
         var draws = 0
         var tris = 0
         if (shadowPass) {
-            Matrix.multiplyMM(lightMvpMatrix, 0, lightVPMatrix, 0, modelMatrix, 0)
+            Matrix.multiplyMM(lightMvpMatrix, 0, lightVPMatrix, 0, matM, 0)
             GLES30.glUniformMatrix4fv(shaders.uShadowLightMvp, 1, false, lightMvpMatrix, 0)
             for (mesh in chunk.meshes) {
                 mesh.draw()
                 draws++
             }
         } else {
-            Matrix.multiplyMM(mvpMatrix, 0, viewProjMatrix, 0, modelMatrix, 0)
-            GLES30.glUniformMatrix4fv(shaders.uPbrModel, 1, false, modelMatrix, 0)
+            Matrix.multiplyMM(mvpMatrix, 0, viewProjMatrix, 0, matM, 0)
+            GLES30.glUniformMatrix4fv(shaders.uPbrModel, 1, false, matM, 0)
             GLES30.glUniformMatrix4fv(shaders.uPbrMvp, 1, false, mvpMatrix, 0)
             for (mesh in chunk.meshes) {
                 bindPbrMaterial(mesh.material)
@@ -392,48 +469,102 @@ class MilitaryBaseRenderer(
         return draws to tris
     }
 
-    private fun drawDynamicEntities(shadowPass: Boolean): Pair<Int, Int> {
-        val props = dynamicProps ?: return 0 to 0
+    private data class DynamicStats(val draws: Int, val tris: Int, val visibleNpcs: Int)
+
+    private fun drawDynamicEntities(shadowPass: Boolean, quality: GraphicsQuality): DynamicStats {
+        val props = dynamicProps ?: return DynamicStats(0, 0, 0)
         var draws = 0
         var tris = 0
+        var visibleNpcs = 0
 
-        // A. Articulated Third-Person Operator (with procedural walk/sprint leg & arm swing)
-        val swingDeg = sin(controller.walkCyclePhase) * 34f * controller.currentSpeedNorm
-        val bobY = kotlin.math.abs(sin(controller.walkCyclePhase)) * 0.055f * controller.currentSpeedNorm
+        // A. Articulated Third-Person Player (always full detail, visible stowed or equipped fictional rifle prop)
+        drawHumanoid(
+            rig = props.playerRig,
+            rifleProp = props.fictionalRifleProp,
+            x = controller.playerX,
+            y = controller.playerY,
+            z = controller.playerZ,
+            yawDeg = controller.playerYawDeg,
+            pose = controller.playerPose,
+            holdingWeapon = controller.isWeaponEquipped,
+            stowedOnBack = !controller.isWeaponEquipped,
+            shadowPass = shadowPass,
+            useLod = false
+        ).let { draws += it.first; tris += it.second }
 
-        // Torso & Head
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, controller.playerX, controller.playerY + bobY, controller.playerZ)
-        Matrix.rotateM(modelMatrix, 0, controller.playerYawDeg, 0f, 1f, 0f)
-        drawDynamicChunk(props.playerTorsoAndHead, shadowPass).let { draws += it.first; tris += it.second }
+        // B. 44 Animated NPC Soldiers with Frustum Culling + Distance LOD Optimization
+        val npcMaxDist = when (quality) {
+            GraphicsQuality.LOW -> 135f
+            GraphicsQuality.MEDIUM -> 185f
+            GraphicsQuality.HIGH -> 240f
+        }
+        val npcLodDist = when (quality) {
+            GraphicsQuality.LOW -> 44f
+            GraphicsQuality.MEDIUM -> 62f
+            GraphicsQuality.HIGH -> 78f
+        }
+        val npcMaxDistSq = npcMaxDist * npcMaxDist
+        val npcLodDistSq = npcLodDist * npcLodDist
+        val npcShadowMaxDistSq = 48f * 48f
 
-        // Left & Right Legs (pivoting around hip Y = 0.88m)
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, controller.playerX, controller.playerY + 0.88f + bobY, controller.playerZ)
-        Matrix.rotateM(modelMatrix, 0, controller.playerYawDeg, 0f, 1f, 0f)
-        Matrix.rotateM(modelMatrix, 0, swingDeg, 1f, 0f, 0f)
-        drawDynamicChunk(props.playerLeftLeg, shadowPass).let { draws += it.first; tris += it.second }
+        for (npc in npcManager.soldiers) {
+            val dx = npc.x - controller.camPosX
+            val dy = npc.y - controller.camPosY
+            val dz = npc.z - controller.camPosZ
+            val distSq = dx * dx + dy * dy + dz * dz
+            if (shadowPass) {
+                val pdx = npc.x - controller.playerX
+                val pdz = npc.z - controller.playerZ
+                if (pdx * pdx + pdz * pdz > npcShadowMaxDistSq) continue
+            } else {
+                if (distSq > npcMaxDistSq) continue
+                val npcBounds = AABB(npc.x - 0.8f, npc.y, npc.z - 0.8f, npc.x + 0.8f, npc.y + 2.1f, npc.z + 0.8f)
+                if (!frustum.intersectsAABB(npcBounds)) continue
+                visibleNpcs++
+            }
 
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, controller.playerX, controller.playerY + 0.88f + bobY, controller.playerZ)
-        Matrix.rotateM(modelMatrix, 0, controller.playerYawDeg, 0f, 1f, 0f)
-        Matrix.rotateM(modelMatrix, 0, -swingDeg, 1f, 0f, 0f)
-        drawDynamicChunk(props.playerRightLeg, shadowPass).let { draws += it.first; tris += it.second }
+            val rig = props.soldierRigs[npc.appearance] ?: props.playerRig
+            val useLod = !shadowPass && distSq > npcLodDistSq
+            drawHumanoid(
+                rig = rig,
+                rifleProp = props.fictionalRifleProp,
+                x = npc.x,
+                y = npc.y,
+                z = npc.z,
+                yawDeg = npc.yawDeg,
+                pose = npc.pose,
+                holdingWeapon = npc.carriesWeaponProp && npc.state != com.example.world.NpcState.SALUTING,
+                stowedOnBack = npc.carriesWeaponProp && npc.state == com.example.world.NpcState.SALUTING,
+                shadowPass = shadowPass,
+                useLod = useLod
+            ).let { draws += it.first; tris += it.second }
+        }
 
-        // Left & Right Arms (counter-swinging around shoulder Y = 1.40m)
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, controller.playerX, controller.playerY + 1.40f + bobY, controller.playerZ)
-        Matrix.rotateM(modelMatrix, 0, controller.playerYawDeg, 0f, 1f, 0f)
-        Matrix.rotateM(modelMatrix, 0, -swingDeg * 0.72f, 1f, 0f, 0f)
-        drawDynamicChunk(props.playerLeftArm, shadowPass).let { draws += it.first; tris += it.second }
+        // C. Interactive Swinging Double Doors on all 7 Enterable Buildings
+        val doorMaxDistSq = (quality.detailLodDistance + 45f) * (quality.detailLodDistance + 45f)
+        for (door in interactiveDoors) {
+            val dx = door.centerX - controller.camPosX
+            val dz = door.centerZ - controller.camPosZ
+            if (!shadowPass && dx * dx + dz * dz > doorMaxDistSq) continue
+            if (shadowPass && (door.centerX - controller.playerX) * (door.centerX - controller.playerX) +
+                (door.centerZ - controller.playerZ) * (door.centerZ - controller.playerZ) > 70f * 70f
+            ) continue
 
-        Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, controller.playerX, controller.playerY + 1.40f + bobY, controller.playerZ)
-        Matrix.rotateM(modelMatrix, 0, controller.playerYawDeg, 0f, 1f, 0f)
-        Matrix.rotateM(modelMatrix, 0, swingDeg * 0.72f, 1f, 0f, 0f)
-        drawDynamicChunk(props.playerRightArm, shadowPass).let { draws += it.first; tris += it.second }
+            val swingDeg = door.openFraction * 92f
+            // Left door leaf swings outward around left hinge
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, door.leftHingeX, door.centerY, door.leftHingeZ)
+            Matrix.rotateM(modelMatrix, 0, door.yawDeg - swingDeg, 0f, 1f, 0f)
+            drawDynamicChunk(props.doorLeafLeft, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-        // B. Rotating Surveillance Radar Dish in Air Defense Unit Area
+            // Right door leaf swings outward around right hinge
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, door.rightHingeX, door.centerY, door.rightHingeZ)
+            Matrix.rotateM(modelMatrix, 0, door.yawDeg + swingDeg, 0f, 1f, 0f)
+            drawDynamicChunk(props.doorLeafRight, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+        }
+
+        // D. Rotating Surveillance Radar Dish in Air Defense Unit Area
         Matrix.setIdentityM(modelMatrix, 0)
         Matrix.translateM(
             modelMatrix, 0,
@@ -442,9 +573,9 @@ class MilitaryBaseRenderer(
             BaseSectorsMetadata.RADAR_TOWER_Z
         )
         Matrix.rotateM(modelMatrix, 0, (elapsedSeconds * 20f) % 360f, 0f, 1f, 0f)
-        drawDynamicChunk(props.radarDish, shadowPass).let { draws += it.first; tris += it.second }
+        drawDynamicChunk(props.radarDish, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-        // C. Ceremonial Waving Flags atop Parade Ground Flagpoles
+        // E. Ceremonial Waving Flags atop Parade Ground Flagpoles
         if (!shadowPass) {
             for ((idx, triple) in BaseSectorsMetadata.FLAGPOLE_POSITIONS.withIndex()) {
                 val (fx, fh, fz) = triple
@@ -452,9 +583,100 @@ class MilitaryBaseRenderer(
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, fx, 0.66f + fh - 0.15f, fz)
                 Matrix.rotateM(modelMatrix, 0, windYaw, 0f, 1f, 0f)
-                drawDynamicChunk(props.ceremonialFlag, shadowPass = false).let { draws += it.first; tris += it.second }
+                drawDynamicChunk(props.ceremonialFlag, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
             }
         }
+
+        return DynamicStats(draws, tris, visibleNpcs)
+    }
+
+    /**
+     * Renders a hierarchical articulated 3D soldier (torso -> head, shoulder-pivoted arms, optional fictional prop,
+     * and hip-pivoted legs), or a 1-draw-call LOD stand-in for distant soldiers.
+     */
+    private fun drawHumanoid(
+        rig: HumanoidMeshSet,
+        rifleProp: SectorRenderChunk,
+        x: Float,
+        y: Float,
+        z: Float,
+        yawDeg: Float,
+        pose: HumanoidPose,
+        holdingWeapon: Boolean,
+        stowedOnBack: Boolean,
+        shadowPass: Boolean,
+        useLod: Boolean
+    ): Pair<Int, Int> {
+        var draws = 0
+        var tris = 0
+
+        if (useLod) {
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, x, y, z)
+            Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+            return drawDynamicChunk(rig.lowDetailStandin, modelMatrix, shadowPass)
+        }
+
+        val pelvisY = y + 0.90f + pose.pelvisOffsetY
+
+        // 1. Torso root transform
+        Matrix.setIdentityM(torsoMatrix, 0)
+        Matrix.translateM(torsoMatrix, 0, x, pelvisY, z)
+        Matrix.rotateM(torsoMatrix, 0, yawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(torsoMatrix, 0, pose.torsoPitchDeg, 1f, 0f, 0f)
+        drawDynamicChunk(rig.torso, torsoMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+        // 2. Head (child of torso at neck Y = +0.58m)
+        System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+        Matrix.translateM(modelMatrix, 0, 0f, 0.58f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pose.headYawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pose.headPitchDeg, 1f, 0f, 0f)
+        drawDynamicChunk(rig.head, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+        // 3. Left Arm (pivoting accurately on left shoulder ball joint at X = -0.29, Y = +0.50)
+        System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+        Matrix.translateM(modelMatrix, 0, -0.29f, 0.50f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pose.leftArmPitchDeg, 1f, 0f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pose.leftArmRollDeg, 0f, 0f, 1f)
+        Matrix.translateM(modelMatrix, 0, 0.29f, 0f, 0f)
+        drawDynamicChunk(rig.leftArm, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+        // 4. Right Arm (pivoting accurately on right shoulder ball joint at X = +0.29, Y = +0.50)
+        System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+        Matrix.translateM(modelMatrix, 0, 0.29f, 0.50f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pose.rightArmPitchDeg, 1f, 0f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pose.rightArmRollDeg, 0f, 0f, 1f)
+        Matrix.translateM(modelMatrix, 0, -0.29f, 0f, 0f)
+        drawDynamicChunk(rig.rightArm, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+        // 5. Optional Fictional Visual Rifle Prop (either held in hands or slung neatly across back)
+        if (!shadowPass && (holdingWeapon || stowedOnBack)) {
+            System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+            if (holdingWeapon) {
+                Matrix.translateM(modelMatrix, 0, 0.14f, 0.27f, 0.36f)
+                Matrix.rotateM(modelMatrix, 0, (pose.rightArmPitchDeg + 56f) * 0.45f, 1f, 0f, 0f)
+                Matrix.rotateM(modelMatrix, 0, -14f, 0f, 1f, 0f)
+            } else {
+                Matrix.translateM(modelMatrix, 0, 0.02f, 0.34f, -0.32f)
+                Matrix.rotateM(modelMatrix, 0, 90f, 0f, 1f, 0f)
+                Matrix.rotateM(modelMatrix, 0, 48f, 0f, 0f, 1f)
+            }
+            drawDynamicChunk(rifleProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+        }
+
+        // 6. Left & Right Legs (pivoting at hip Y = 0.88m)
+        val hipY = y + 0.88f + pose.pelvisOffsetY
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, x, hipY, z)
+        Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pose.leftLegPitchDeg, 1f, 0f, 0f)
+        drawDynamicChunk(rig.leftLeg, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+        Matrix.setIdentityM(modelMatrix, 0)
+        Matrix.translateM(modelMatrix, 0, x, hipY, z)
+        Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+        Matrix.rotateM(modelMatrix, 0, pose.rightLegPitchDeg, 1f, 0f, 0f)
+        drawDynamicChunk(rig.rightLeg, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
         return draws to tris
     }

@@ -33,8 +33,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DirectionsRun
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Map
@@ -100,6 +101,12 @@ fun TacticalHudOverlay(
     onSelectTimeOfDay: (TimeOfDay) -> Unit,
     onToggleCameraMode: () -> Unit,
     onToggleSprint: () -> Unit,
+    onJump: () -> Unit,
+    onToggleCrouch: () -> Unit,
+    onToggleSit: () -> Unit,
+    onToggleWeapon: () -> Unit,
+    onInteract: () -> Unit,
+    onToggleAudioMute: () -> Unit,
     onResetCamera: () -> Unit,
     onToggleHud: () -> Unit
 ) {
@@ -136,16 +143,24 @@ fun TacticalHudOverlay(
             return
         }
 
-        // 1. TOP-LEFT: Base Designation, Active Sector, Compass Heading & Coordinates
+        // 1. TOP-LEFT: Base Designation, Active Sector / Interior Building, Compass Heading & Coordinates
         TopLeftTelemetryCard(
             snapshot = uiState.snapshot,
             cameraMode = uiState.cameraMode,
             modifier = Modifier.align(Alignment.TopStart)
         )
 
-        // 2. TOP-RIGHT: Tactical Action Controls (Sectors, Graphics, Camera Mode, Reset, Hide HUD)
+        // 1B. TOP-CENTER: Military Salute / Guard Greeting Notification Banner
+        SaluteNotificationBanner(
+            message = uiState.snapshot.saluteBannerText,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 52.dp)
+        )
+
+        // 2. TOP-RIGHT: Tactical Action Controls (Sectors, Graphics, Camera Mode, Audio, Reset, Hide HUD)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.align(Alignment.TopEnd)
         ) {
@@ -173,6 +188,23 @@ fun TacticalHudOverlay(
                 testTag = "camera_mode_button",
                 onClick = onToggleCameraMode
             )
+            Surface(
+                color = TacticalSurface,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, TacticalBorder)
+            ) {
+                IconButton(
+                    onClick = onToggleAudioMute,
+                    modifier = Modifier.testTag("audio_mute_button")
+                ) {
+                    Icon(
+                        imageVector = if (uiState.isAudioMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = stringResource(R.string.cd_audio_toggle),
+                        tint = if (uiState.isAudioMuted) TacticalTextSecondary else DesertGold,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
             Surface(
                 color = TacticalSurface,
                 shape = RoundedCornerShape(10.dp),
@@ -217,24 +249,33 @@ fun TacticalHudOverlay(
                 .padding(start = 8.dp, bottom = 6.dp)
         )
 
-        // 4. BOTTOM-CENTER: Subtle Control Hint Strip
-        Surface(
-            color = TacticalSurface.copy(alpha = 0.72f),
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.6f)),
+        // 4. BOTTOM-CENTER: Context-Sensitive Door / Guard Interaction Pill + Subtle Control Hint Strip
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 4.dp)
         ) {
-            Text(
-                text = stringResource(R.string.hint_controls),
-                style = MaterialTheme.typography.labelSmall,
-                color = TacticalTextSecondary,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+            ContextInteractionPill(
+                prompt = uiState.snapshot.interactionPrompt,
+                onInteract = onInteract
             )
+            Surface(
+                color = TacticalSurface.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.6f))
+            ) {
+                Text(
+                    text = stringResource(R.string.hint_controls),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalTextSecondary,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
 
-        // 5. BOTTOM-RIGHT: Sprint Toggle + Interactive Tactical Base Minimap
+        // 5. BOTTOM-RIGHT: Ergonomic Action Cluster (Jump, Crouch, Sit, Equip, Sprint) + Tactical Minimap
         Row(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.Bottom,
@@ -242,35 +283,16 @@ fun TacticalHudOverlay(
                 .align(Alignment.BottomEnd)
                 .padding(end = 4.dp, bottom = 4.dp)
         ) {
-            Surface(
-                color = if (uiState.isSprinting) DesertGold else TacticalSurface,
-                shape = CircleShape,
-                border = BorderStroke(1.5.dp, if (uiState.isSprinting) DesertGold else TacticalBorder),
-                modifier = Modifier
-                    .size(54.dp)
-                    .clip(CircleShape)
-                    .clickable(onClick = onToggleSprint)
-                    .testTag("sprint_toggle_button")
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.DirectionsRun,
-                        contentDescription = stringResource(R.string.cd_sprint_toggle),
-                        tint = if (uiState.isSprinting) Color(0xFF121714) else TacticalTextPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Text(
-                        text = if (uiState.isSprinting) "RUN" else "WALK",
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = if (uiState.isSprinting) Color(0xFF121714) else TacticalTextSecondary
-                    )
-                }
-            }
+            RightHandActionCluster(
+                posture = uiState.snapshot.posture,
+                isSprinting = uiState.isSprinting,
+                isWeaponEquipped = uiState.snapshot.isWeaponEquipped,
+                onJump = onJump,
+                onToggleCrouch = onToggleCrouch,
+                onToggleSit = onToggleSit,
+                onToggleWeapon = onToggleWeapon,
+                onToggleSprint = onToggleSprint
+            )
 
             TacticalMinimap(
                 snapshot = uiState.snapshot,
@@ -355,9 +377,13 @@ private fun TopLeftTelemetryCard(
             }
             Spacer(modifier = Modifier.height(2.dp))
             Text(
-                text = "${snapshot.currentSector.code}  ${stringResource(snapshot.currentSector.nameResId)}",
+                text = if (snapshot.insideBuildingName != null) {
+                    "INTERIOR  •  ${snapshot.insideBuildingName}"
+                } else {
+                    "${snapshot.currentSector.code}  ${stringResource(snapshot.currentSector.nameResId)}"
+                },
                 style = MaterialTheme.typography.titleSmall,
-                color = TacticalTextPrimary
+                color = if (snapshot.insideBuildingName != null) TacticalCyan else TacticalTextPrimary
             )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -374,7 +400,7 @@ private fun TopLeftTelemetryCard(
                     color = TacticalTextSecondary
                 )
                 Text(
-                    text = if (cameraMode == CameraMode.TPS_FOLLOW) stringResource(R.string.tps_mode_label) else stringResource(R.string.orbit_mode_label),
+                    text = if (cameraMode == CameraMode.TPS_FOLLOW) snapshot.posture.label else stringResource(R.string.orbit_mode_label),
                     style = MaterialTheme.typography.labelSmall,
                     color = DesertGold
                 )
@@ -845,6 +871,8 @@ private fun GraphicsAndLightingPanel(
                 val q = uiState.graphicsQuality
                 Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     StatLine("Frame Rate", "${snap.fps} FPS")
+                    StatLine("Soldiers (Vis / Active)", "${snap.visibleNpcCount} / ${snap.activeNpcCount}")
+                    StatLine("Enterable Buildings", "${snap.interactiveDoorCount}")
                     StatLine("Draw Calls", "${snap.drawCalls}")
                     StatLine("Visible Triangles", "${snap.visibleTriangles}")
                     StatLine("Frustum Culled Sectors", "${snap.culledChunks}")

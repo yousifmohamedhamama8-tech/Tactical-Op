@@ -37,6 +37,7 @@ class MainActivity : ComponentActivity() {
                 Box(modifier = Modifier.fillMaxSize()) {
                     MilitaryBaseViewport(
                         controller = viewModel.tpsController,
+                        audioEngine = viewModel.audioEngine,
                         graphicsQuality = uiState.graphicsQuality,
                         timeOfDay = uiState.timeOfDay,
                         onTelemetryUpdate = viewModel::onTelemetryUpdate
@@ -52,6 +53,12 @@ class MainActivity : ComponentActivity() {
                         onSelectTimeOfDay = viewModel::setTimeOfDay,
                         onToggleCameraMode = viewModel::toggleCameraMode,
                         onToggleSprint = viewModel::toggleSprint,
+                        onJump = viewModel::triggerJump,
+                        onToggleCrouch = viewModel::toggleCrouch,
+                        onToggleSit = viewModel::toggleSit,
+                        onToggleWeapon = viewModel::toggleWeapon,
+                        onInteract = viewModel::triggerInteract,
+                        onToggleAudioMute = viewModel::toggleAudioMute,
                         onResetCamera = viewModel::resetCamera,
                         onToggleHud = viewModel::toggleHudVisibility
                     )
