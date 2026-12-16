@@ -29,7 +29,9 @@ enum class NpcRole {
     MECHANIC_WORKING,
     MECHANIC_CARRIER,
     OFFICER_SCHEDULE,
-    CONVERSING_PAIR
+    CONVERSING_PAIR,
+    // Phase 04 Command Room Specialist Roles
+    MISSILE_DISPLAY_ANALYST
 }
 
 enum class NpcState {
@@ -48,7 +50,9 @@ enum class NpcState {
     OPERATING_CONSOLE,
     MAINTENANCE_WORK,
     CONVERSING,
-    CARRYING_PROP
+    CARRYING_PROP,
+    // Phase 04 Command Room Specialist State
+    VIEWING_DISPLAY
 }
 
 class NpcSoldier(
@@ -104,6 +108,7 @@ class NpcSoldier(
         NpcRole.MECHANIC_CARRIER -> NpcState.CARRYING_PROP
         NpcRole.OFFICER_SCHEDULE -> NpcState.PATROLLING
         NpcRole.CONVERSING_PAIR -> NpcState.CONVERSING
+        NpcRole.MISSILE_DISPLAY_ANALYST -> NpcState.VIEWING_DISPLAY
     }
 
     fun isInIncompatibleActivity(): Boolean {
@@ -251,7 +256,23 @@ class NpcSoldier(
             NpcState.CONVERSING -> {
                 isCurrentlyMoving = false
                 yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
-                HumanoidPose.setConversing(targetPose, worldTime, phaseOffset)
+                val radioCycle = (worldTime + phaseOffset * 2.1f) % 11f
+                if (id == "missile_support_officer" && radioCycle > 6.5f) {
+                    HumanoidPose.setRadioComms(targetPose, worldTime, phaseOffset)
+                } else {
+                    HumanoidPose.setConversing(targetPose, worldTime, phaseOffset)
+                }
+            }
+
+            NpcState.VIEWING_DISPLAY -> {
+                isCurrentlyMoving = false
+                yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                val cycle = (worldTime + phaseOffset * 1.7f) % 12f
+                if (cycle > 8.8f) {
+                    HumanoidPose.setRadioComms(targetPose, worldTime, phaseOffset)
+                } else {
+                    HumanoidPose.setViewingDisplay(targetPose, worldTime, phaseOffset)
+                }
             }
 
             NpcState.SUPERVISING -> {
@@ -899,6 +920,34 @@ class NpcSoldierManager {
                 saluteEligible = true,
                 phaseOffset = 0.9f,
                 greetingLine = "Lt. Okafor: All control-room consoles reporting green, Sir."
+            )
+        )
+        // Phase 04 Command Room Living Activity Additions (+2 specialists = 7 active inside Missile Command Room, 66 base total)
+        soldiers.add(
+            NpcSoldier(
+                id = "missile_display_analyst",
+                displayName = "Spc. Farah (Display Analyst)",
+                role = NpcRole.MISSILE_DISPLAY_ANALYST,
+                appearance = SoldierAppearance.DESERT_PATROL,
+                x = 50.85f, y = 0.57f, z = -64.2f, yawDeg = -90f,
+                homeX = 50.85f, homeZ = -64.2f, homeYawDeg = -90f,
+                saluteEligible = true,
+                phaseOffset = 0.35f,
+                greetingLine = "Spc. Farah: Wall displays and environmental feeds verified, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "missile_desk_runner",
+                displayName = "Cpl. Kareem (Ops Coordinator)",
+                role = NpcRole.BASE_PATROL,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = 56.2f, y = 0.57f, z = -61.8f, yawDeg = -90f,
+                homeX = 56.2f, homeZ = -61.8f, homeYawDeg = -90f,
+                waypoints = listOf(56.2f to -61.8f, 54.4f to -64.3f, 54.4f to -67.8f, 56.2f to -70.1f),
+                saluteEligible = true,
+                phaseOffset = 1.25f,
+                greetingLine = "Cpl. Kareem: Coordinating telemetry briefs between desks, Sir."
             )
         )
 

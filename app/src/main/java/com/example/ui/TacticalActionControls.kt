@@ -42,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,12 +54,11 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.engine.InteractionPrompt
 import com.example.engine.InteractionType
 import com.example.engine.PlayerPosture
@@ -87,6 +87,7 @@ fun RightHandActionCluster(
     onToggleSprint: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     Column(
         horizontalAlignment = Alignment.End,
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -99,8 +100,8 @@ fun RightHandActionCluster(
         ) {
             TacticalCircleAction(
                 icon = Icons.Filled.Shield,
-                label = stringResource(if (isWeaponEquipped) R.string.btn_stow else R.string.btn_equip),
-                contentDescription = stringResource(R.string.cd_weapon_toggle),
+                label = if (isWeaponEquipped) strings.btnStow else strings.btnEquip,
+                contentDescription = strings.cdWeaponToggle,
                 isActive = isWeaponEquipped,
                 activeColor = TacticalCyan,
                 testTag = "weapon_toggle_button",
@@ -108,8 +109,8 @@ fun RightHandActionCluster(
             )
             TacticalCircleAction(
                 icon = Icons.Filled.Chair,
-                label = stringResource(if (posture == PlayerPosture.SITTING) R.string.btn_stand else R.string.btn_sit),
-                contentDescription = stringResource(R.string.cd_sit_toggle),
+                label = if (posture == PlayerPosture.SITTING) strings.btnStand else strings.btnSit,
+                contentDescription = strings.cdSit,
                 isActive = posture == PlayerPosture.SITTING,
                 activeColor = TacticalOlive,
                 testTag = "sit_toggle_button",
@@ -117,8 +118,8 @@ fun RightHandActionCluster(
             )
             TacticalCircleAction(
                 icon = Icons.Filled.KeyboardDoubleArrowDown,
-                label = stringResource(R.string.btn_crouch),
-                contentDescription = stringResource(R.string.cd_crouch_toggle),
+                label = strings.btnCrouch,
+                contentDescription = strings.cdCrouch,
                 isActive = posture == PlayerPosture.CROUCHING,
                 activeColor = TacticalOlive,
                 testTag = "crouch_toggle_button",
@@ -133,8 +134,8 @@ fun RightHandActionCluster(
         ) {
             TacticalCircleAction(
                 icon = Icons.Filled.DirectionsRun,
-                label = if (isSprinting) "RUN" else "WALK",
-                contentDescription = stringResource(R.string.cd_sprint_toggle),
+                label = if (isSprinting) strings.btnRun else strings.btnWalk,
+                contentDescription = strings.cdSprint,
                 isActive = isSprinting,
                 activeColor = DesertGold,
                 testTag = "sprint_toggle_button",
@@ -142,8 +143,8 @@ fun RightHandActionCluster(
             )
             TacticalCircleAction(
                 icon = Icons.Filled.ArrowUpward,
-                label = stringResource(R.string.btn_jump),
-                contentDescription = stringResource(R.string.cd_jump_button),
+                label = strings.btnJump,
+                contentDescription = strings.cdJump,
                 isActive = false,
                 activeColor = DesertGold,
                 testTag = "jump_action_button",
@@ -169,6 +170,7 @@ fun WeaponGameplayCluster(
     onReload: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     var firePressed by remember { mutableStateOf(false) }
 
     Column(
@@ -177,19 +179,21 @@ fun WeaponGameplayCluster(
         modifier = modifier
     ) {
         // Compact fictional ammo counter badge
-        Surface(
-            color = TacticalSurfaceElevated.copy(alpha = 0.90f),
-            shape = RoundedCornerShape(8.dp),
-            border = BorderStroke(1.dp, if (isReloading) DesertGold else TacticalCyan.copy(alpha = 0.7f)),
-            modifier = Modifier.testTag("weapon_ammo_badge")
-        ) {
-            Text(
-                text = if (isReloading) "RELOADING..." else "AMMO $ammoInMag / $ammoReserve",
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.ExtraBold,
-                color = if (isReloading) DesertGold else TacticalCyan,
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-            )
+        CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+            Surface(
+                color = TacticalSurfaceElevated.copy(alpha = 0.90f),
+                shape = RoundedCornerShape(8.dp),
+                border = BorderStroke(1.dp, if (isReloading) DesertGold else TacticalCyan.copy(alpha = 0.7f)),
+                modifier = Modifier.testTag("weapon_ammo_badge")
+            ) {
+                Text(
+                    text = if (isReloading) strings.reloadingStatus else "${strings.ammoPrefix} $ammoInMag / $ammoReserve",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isReloading) DesertGold else TacticalCyan,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
         }
 
         Row(
@@ -198,8 +202,8 @@ fun WeaponGameplayCluster(
         ) {
             TacticalCircleAction(
                 icon = Icons.Filled.Refresh,
-                label = "RLD",
-                contentDescription = stringResource(R.string.cd_weapon_reload),
+                label = strings.btnReloadShort,
+                contentDescription = strings.cdReload,
                 isActive = isReloading,
                 activeColor = DesertGold,
                 testTag = "weapon_reload_button",
@@ -207,8 +211,8 @@ fun WeaponGameplayCluster(
             )
             TacticalCircleAction(
                 icon = Icons.Filled.CenterFocusStrong,
-                label = "AIM",
-                contentDescription = stringResource(R.string.cd_weapon_aim),
+                label = strings.btnAim,
+                contentDescription = strings.cdAim,
                 isActive = isAiming,
                 activeColor = TacticalCyan,
                 testTag = "weapon_aim_button",
@@ -240,12 +244,12 @@ fun WeaponGameplayCluster(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.GpsFixed,
-                        contentDescription = stringResource(R.string.cd_weapon_fire),
+                        contentDescription = strings.cdFire,
                         tint = Color.White,
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = "FIRE",
+                        text = strings.btnFire,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
                         fontWeight = FontWeight.ExtraBold,
                         color = Color.White
@@ -335,6 +339,7 @@ fun ContextInteractionPill(
     onInteract: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     AnimatedVisibility(
         visible = prompt != null,
         enter = fadeIn() + scaleIn(initialScale = 0.92f),
@@ -356,34 +361,36 @@ fun ContextInteractionPill(
                 InteractionType.VEHICLE_ENTER -> Color(0xFF8CD168)
                 else -> DesertGold
             }
-            Surface(
-                color = bgColor,
-                shape = RoundedCornerShape(24.dp),
-                border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.72f)),
-                shadowElevation = 6.dp,
-                modifier = Modifier
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(24.dp))
-                    .clickable(onClick = onInteract)
-                    .testTag("context_interact_button")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 18.dp)
+            CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+                Surface(
+                    color = bgColor,
+                    shape = RoundedCornerShape(24.dp),
+                    border = BorderStroke(1.5.dp, Color.White.copy(alpha = 0.72f)),
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .clickable(onClick = onInteract)
+                        .testTag("context_interact_button")
                 ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = stringResource(R.string.cd_interact_button),
-                        tint = Color(0xFF121714),
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = prompt.label,
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFF121714)
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 18.dp)
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = strings.cdInteract,
+                            tint = Color(0xFF121714),
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Text(
+                            text = strings.translateInteractionPrompt(prompt),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFF121714)
+                        )
+                    }
                 }
             }
         }
@@ -398,6 +405,7 @@ fun SaluteNotificationBanner(
     message: String?,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     AnimatedVisibility(
         visible = !message.isNullOrBlank(),
         enter = fadeIn() + scaleIn(initialScale = 0.95f),
@@ -405,30 +413,32 @@ fun SaluteNotificationBanner(
         modifier = modifier
     ) {
         if (!message.isNullOrBlank()) {
-            Surface(
-                color = TacticalSurfaceElevated.copy(alpha = 0.92f),
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.75f)),
-                modifier = Modifier.testTag("salute_notification_banner")
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+            CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+                Surface(
+                    color = TacticalSurfaceElevated.copy(alpha = 0.92f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.75f)),
+                    modifier = Modifier.testTag("salute_notification_banner")
                 ) {
-                    Icon(
-                        imageVector = Icons.Filled.MilitaryTech,
-                        contentDescription = null,
-                        tint = DesertGold,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = message,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = TacticalTextPrimary,
-                        maxLines = 1
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MilitaryTech,
+                            contentDescription = null,
+                            tint = DesertGold,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = strings.translateSaluteBanner(message),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = TacticalTextPrimary,
+                            maxLines = 1
+                        )
+                    }
                 }
             }
         }

@@ -27,6 +27,7 @@ data class Phase3DynamicMeshes(
     val sparkEffect: SectorRenderChunk,
     val smokePuff: SectorRenderChunk,
     val simRocket: SectorRenderChunk,
+    val simCradle: SectorRenderChunk,
     val simFlame: SectorRenderChunk,
     val mechanicToolbox: SectorRenderChunk
 ) {
@@ -36,6 +37,7 @@ data class Phase3DynamicMeshes(
         sparkEffect.release()
         smokePuff.release()
         simRocket.release()
+        simCradle.release()
         simFlame.release()
         mechanicToolbox.release()
     }
@@ -45,7 +47,7 @@ data class Phase3DynamicMeshes(
  * Builds detailed 3D PBR meshes for all 6 drivable military vehicle categories
  * (chassis, reactive headlights & brake lights, separate animated wheels),
  * plus shared particle/FX meshes (muzzle flash, impact sparks, smoke plume,
- * fictional visual launch rocket, and mechanic carry toolbox).
+ * compact fictional visual missile model, stylized elevating cradle, and mechanic carry toolbox).
  */
 object VehicleMeshesBuilder {
 
@@ -60,6 +62,7 @@ object VehicleMeshesBuilder {
             sparkEffect = buildSparkEffect(),
             smokePuff = buildSmokePuff(),
             simRocket = buildSimRocketProp(),
+            simCradle = buildSimCradle(),
             simFlame = buildSimFlame(),
             mechanicToolbox = buildMechanicToolbox()
         )
@@ -219,27 +222,71 @@ object VehicleMeshesBuilder {
     }
 
     /**
-     * Fictional cinematic launch simulation rocket prop (purely visual game showcase).
+     * Phase 04 Refined Compact Fictional Missile Model (6.2m length, 0.36m body radius).
+     * Sleek, believable tactical proportions with metallic bands, contoured nose cone,
+     * tapered stabilizer fins, and recessed nozzle skirt (purely visual game model).
      */
     private fun buildSimRocketProp(): SectorRenderChunk {
-        val mb = MeshBuilder("fx_sim_rocket")
-        // Main stage cylinder
-        mb.addCylinderY(0f, 0f, 0f, 0.85f, 0.82f, 11.5f, 12, MaterialType.METAL_PAINTED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2])
-        // Accent command stripe band
-        mb.addCylinderY(0f, 8.2f, 0f, 0.86f, 0.86f, 1.1f, 12, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2])
-        // Tapered nose cone
-        mb.addCylinderY(0f, 11.5f, 0f, 0.82f, 0.12f, 3.2f, 12, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
-        // 4 Stabilizer fins
+        val mb = MeshBuilder("fx_sim_rocket_compact")
+        // 1. Recessed exhaust nozzle & rear thruster skirt (y = 0.0..0.46m)
+        mb.addCylinderY(0f, 0.00f, 0f, 0.31f, 0.26f, 0.22f, 14, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+        mb.addCylinderY(0f, 0.20f, 0f, 0.34f, 0.37f, 0.28f, 14, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2])
+
+        // 2. Lower matte olive-slate airframe section (y = 0.48..3.10m)
+        mb.addCylinderY(0f, 0.48f, 0f, 0.36f, 0.36f, 2.62f, 14, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
+
+        // 3. Metallic mid-fuselage coupling ring & tactical high-vis amber band (y = 3.10..3.54m)
+        mb.addCylinderY(0f, 3.10f, 0f, 0.375f, 0.375f, 0.16f, 14, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+        mb.addCylinderY(0f, 3.26f, 0f, 0.368f, 0.368f, 0.28f, 14, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2])
+
+        // 4. Upper tactical grey fuselage section (y = 3.54..4.92m)
+        mb.addCylinderY(0f, 3.54f, 0f, 0.36f, 0.34f, 1.38f, 14, MaterialType.METAL_PAINTED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2])
+        // Subtle red visual-demo band just below nose cone
+        mb.addCylinderY(0f, 4.72f, 0f, 0.348f, 0.344f, 0.18f, 14, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2])
+
+        // 5. Two-stage contoured aerodynamic nose cone (y = 4.92..6.20m)
+        mb.addCylinderY(0f, 4.92f, 0f, 0.34f, 0.17f, 0.76f, 14, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+        mb.addCylinderY(0f, 5.68f, 0f, 0.17f, 0.03f, 0.52f, 12, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+
+        // 6. Four sculpted tapered rear stabilizer fins + four subtle mid-body control strakes
         for (a in floatArrayOf(0f, 90f)) {
-            mb.addBox(0f, 0.2f, 0f, 2.9f, 2.2f, 0.16f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], a, 2f)
+            mb.addBox(0f, 0.26f, 0f, 1.44f, 0.72f, 0.065f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], a, 1.5f, skipBottom = false)
+            mb.addBox(0f, 0.94f, 0f, 1.06f, 0.38f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], a, 1.5f, skipBottom = false)
+            mb.addBox(0f, 3.68f, 0f, 0.94f, 0.32f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], a, 1f, skipBottom = false)
+        }
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Stylized visual presentation cradle mounted cleanly atop the existing Area H carrier vehicle.
+     * Built along +Y so rotating around +X by (90° - elevationDeg) transitions smoothly from horizontal (0°)
+     * to vertical presentation (90°).
+     */
+    private fun buildSimCradle(): SectorRenderChunk {
+        val mb = MeshBuilder("fx_sim_cradle")
+        // Dual parallel dark-steel guide rails cradling the compact missile
+        for (sx in floatArrayOf(-0.56f, 0.56f)) {
+            mb.addBox(sx, 0.10f, -0.34f, 0.16f, 5.30f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, skipBottom = false)
+            // Hydraulic lift arm strut accent
+            mb.addBox(sx, 0.65f, -0.52f, 0.12f, 2.35f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1.5f, skipBottom = false)
+        }
+        // Rear base hinge crossbeam + 3 structural olive support collars along length
+        mb.addBox(0f, -0.10f, -0.20f, 1.56f, 0.26f, 0.88f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, skipBottom = false)
+        for (cy in floatArrayOf(1.15f, 2.85f, 4.45f)) {
+            mb.addBox(0f, cy, -0.36f, 1.28f, 0.22f, 0.34f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 1.5f, skipBottom = false)
+        }
+        // Subtle amber warning beacons on cradle base corners
+        for (bx in floatArrayOf(-0.68f, 0.68f)) {
+            mb.addBox(bx, 0.08f, -0.58f, 0.14f, 0.14f, 0.14f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.66f, 0.16f, 0f, 1f, skipBottom = false)
         }
         return mb.buildAndUpload()
     }
 
     private fun buildSimFlame(): SectorRenderChunk {
-        val mb = MeshBuilder("fx_sim_flame")
-        mb.addCylinderY(0f, -5.8f, 0f, 0.25f, 1.15f, 5.8f, 10, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.62f, 0.18f)
-        mb.addCylinderY(0f, -3.4f, 0f, 0.15f, 0.72f, 3.4f, 8, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.94f, 0.65f)
+        val mb = MeshBuilder("fx_sim_flame_compact")
+        // Proportionally scaled glowing propulsion plume for the 0.36m radius compact missile
+        mb.addCylinderY(0f, -3.2f, 0f, 0.10f, 0.48f, 3.2f, 10, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.58f, 0.16f)
+        mb.addCylinderY(0f, -1.9f, 0f, 0.06f, 0.28f, 1.9f, 8, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.95f, 0.68f)
         return mb.buildAndUpload()
     }
 

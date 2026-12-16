@@ -74,6 +74,9 @@ class BaseAudioEngine {
     private val countdownFinalBuf = synthConsoleBeep(1180.0, 0.30f)
     private val launchRumbleBuf = synthLaunchRumble()
     private val maintenanceToolBuf = synthMaintenanceTool()
+    // Phase 04 Command Room & Cinematic Visual Showcase SFX
+    private val cinematicServoBuf = synthCinematicServoHum()
+    private val notificationChimeBuf = synthNotificationChime()
 
     fun setEnvironmentState(
         trainingFactor: Float,
@@ -139,6 +142,10 @@ class BaseAudioEngine {
     }
     fun playLaunchRumble() { if (!isMuted && !isPaused) enqueueVoice(launchRumbleBuf, 0.92f) }
     fun playMaintenanceTool() { if (!isMuted && !isPaused) enqueueVoice(maintenanceToolBuf, 0.72f) }
+
+    // Phase 04 Command Room & Cinematic Audio Cues
+    fun playCinematicServoHum() { if (!isMuted && !isPaused) enqueueVoice(cinematicServoBuf, 0.78f) }
+    fun playNotificationChime() { if (!isMuted && !isPaused) enqueueVoice(notificationChimeBuf, 0.52f) }
 
     private fun enqueueVoice(samples: FloatArray, gain: Float) {
         synchronized(voiceLock) {
@@ -253,13 +260,17 @@ class BaseAudioEngine {
                         sample += lpWork * toolEnv * 0.045f * smoothWork
                     }
 
-                    // 5. Control Room electronic equipment & soft radar ping ambience
+                    // 5. Control Room electronic equipment, quiet server hum & occasional non-repetitive computer chirps
                     if (smoothCtrlRoom > 0.02f) {
-                        val fanHum = sin(timeSec * 2.0 * PI * 185.0).toFloat() * 0.011f
-                        val pingPhase = timeSec % 2.6
-                        val pingEnv = if (pingPhase < 0.16) exp(-pingPhase * 22.0).toFloat() else 0f
-                        val pingTone = sin(timeSec * 2.0 * PI * 1320.0).toFloat() * pingEnv * 0.018f
-                        sample += (fanHum + pingTone) * smoothCtrlRoom
+                        val fanHum = sin(timeSec * 2.0 * PI * 185.0).toFloat() * 0.010f +
+                            sin(timeSec * 2.0 * PI * 92.5).toFloat() * 0.007f
+                        val pingPhase = timeSec % 3.7
+                        val pingEnv = if (pingPhase < 0.14) exp(-pingPhase * 24.0).toFloat() else 0f
+                        val pingTone = sin(timeSec * 2.0 * PI * 1240.0).toFloat() * pingEnv * 0.014f
+                        val chirpPhase = (timeSec + 1.35) % 6.3
+                        val chirpEnv = if (chirpPhase < 0.09) exp(-chirpPhase * 32.0).toFloat() else 0f
+                        val chirpTone = sin(timeSec * 2.0 * PI * 1680.0).toFloat() * chirpEnv * 0.011f
+                        sample += (fanHum + pingTone + chirpTone) * smoothCtrlRoom
                     }
 
                     // 6. Responsive Military Vehicle Diesel Engine Rumble & RPM Loop
@@ -501,6 +512,40 @@ class BaseAudioEngine {
             lp += (n - lp) * 0.22f
             val crisp = sin(2.0 * PI * 420.0 * t).toFloat() * 0.14f
             out[i] = (lp * 0.20f + crisp) * env
+        }
+        return out
+    }
+
+    private fun synthCinematicServoHum(): FloatArray {
+        val len = (sampleRate * 1.85f).toInt()
+        val out = FloatArray(len)
+        val rng = Random(1414)
+        var lp = 0f
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            val env = sin((i.toFloat() / len) * PI).toFloat()
+            val motor = sin(2.0 * PI * (72.0 + t * 26.0) * t).toFloat() * 0.24f +
+                sin(2.0 * PI * (144.0 + t * 52.0) * t).toFloat() * 0.12f
+            val n = rng.nextFloat() * 2f - 1f
+            lp += (n - lp) * 0.08f
+            out[i] = (motor + lp * 0.16f) * env * 0.72f
+        }
+        return out
+    }
+
+    private fun synthNotificationChime(): FloatArray {
+        val len = (sampleRate * 0.26f).toInt()
+        val out = FloatArray(len)
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            val tone1 = if (t < 0.12f) {
+                sin(2.0 * PI * 880.0 * t).toFloat() * exp(-t * 24f) * 0.24f
+            } else 0f
+            val tone2 = if (t >= 0.09f) {
+                val t2 = t - 0.09f
+                sin(2.0 * PI * 1320.0 * t2).toFloat() * exp(-t2 * 20f) * 0.24f
+            } else 0f
+            out[i] = tone1 + tone2
         }
         return out
     }

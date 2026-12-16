@@ -56,7 +56,7 @@ data class BaseHudUiState(
         maintRepairActive = false,
         maintRepairProgress = 0f,
         maintConditionPercent = 100,
-        activeNpcCount = 64,
+        activeNpcCount = 66,
         visibleNpcCount = 0,
         interactiveDoorCount = 9,
         fps = 60,
@@ -70,7 +70,8 @@ data class BaseHudUiState(
     val isSprinting: Boolean = false,
     val isAudioMuted: Boolean = false,
     val activePanel: HudPanel = HudPanel.NONE,
-    val hudVisible: Boolean = true
+    val hudVisible: Boolean = true,
+    val language: AppLanguage = AppLanguage.ENGLISH
 )
 
 class BaseSimulationViewModel : ViewModel() {
@@ -80,6 +81,27 @@ class BaseSimulationViewModel : ViewModel() {
 
     private val _uiState = MutableStateFlow(BaseHudUiState())
     val uiState: StateFlow<BaseHudUiState> = _uiState.asStateFlow()
+
+    private var languageInitialized = false
+
+    fun initLanguage(lang: AppLanguage) {
+        if (!languageInitialized) {
+            languageInitialized = true
+            _uiState.update { it.copy(language = lang) }
+        }
+    }
+
+    fun setLanguage(lang: AppLanguage) {
+        languageInitialized = true
+        if (_uiState.value.language != lang) {
+            _uiState.update { it.copy(language = lang) }
+            audioEngine.playNotificationChime()
+        }
+    }
+
+    fun onCommandTabSelected() {
+        audioEngine.playNotificationChime()
+    }
 
     fun onTelemetryUpdate(snapshot: SimulationSnapshot) {
         _uiState.update {

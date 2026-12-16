@@ -8,13 +8,19 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.AppLanguage
 import com.example.ui.BaseSimulationViewModel
+import com.example.ui.LanguagePreferences
+import com.example.ui.LocalAppLanguage
+import com.example.ui.LocalAppStrings
+import com.example.ui.LocalizedStrings
 import com.example.ui.MilitaryBaseViewport
 import com.example.ui.TacticalHudOverlay
 import com.example.ui.theme.MilitaryBaseTheme
@@ -30,52 +36,66 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         configureImmersiveMode()
 
+        // Restore persisted user language (English or Arabic) without resetting game state
+        viewModel.initLanguage(LanguagePreferences.load(this))
+
         setContent {
-            MilitaryBaseTheme {
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val strings = LocalizedStrings.forLanguage(uiState.language)
 
-                Box(modifier = Modifier.fillMaxSize()) {
-                    MilitaryBaseViewport(
-                        controller = viewModel.tpsController,
-                        audioEngine = viewModel.audioEngine,
-                        graphicsQuality = uiState.graphicsQuality,
-                        timeOfDay = uiState.timeOfDay,
-                        onTelemetryUpdate = viewModel::onTelemetryUpdate
-                    )
+            MilitaryBaseTheme(isArabic = uiState.language == AppLanguage.ARABIC) {
+                CompositionLocalProvider(
+                    LocalAppLanguage provides uiState.language,
+                    LocalAppStrings provides strings
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        MilitaryBaseViewport(
+                            controller = viewModel.tpsController,
+                            audioEngine = viewModel.audioEngine,
+                            graphicsQuality = uiState.graphicsQuality,
+                            timeOfDay = uiState.timeOfDay,
+                            onTelemetryUpdate = viewModel::onTelemetryUpdate
+                        )
 
-                    TacticalHudOverlay(
-                        uiState = uiState,
-                        onJoystickMove = viewModel.tpsController::setJoystickInput,
-                        onTogglePanel = viewModel::togglePanel,
-                        onClosePanel = viewModel::closePanel,
-                        onSelectSector = viewModel::teleportToSector,
-                        onSelectQuality = viewModel::setGraphicsQuality,
-                        onSelectTimeOfDay = viewModel::setTimeOfDay,
-                        onToggleCameraMode = viewModel::toggleCameraMode,
-                        onToggleSprint = viewModel::toggleSprint,
-                        onJump = viewModel::triggerJump,
-                        onToggleCrouch = viewModel::toggleCrouch,
-                        onToggleSit = viewModel::toggleSit,
-                        onToggleWeapon = viewModel::toggleWeapon,
-                        onFireHeld = viewModel::setFireHeld,
-                        onToggleAim = viewModel::toggleAim,
-                        onReload = viewModel::triggerReload,
-                        onInteract = viewModel::triggerInteract,
-                        onVehicleSteer = viewModel::setVehicleSteer,
-                        onVehicleThrottle = viewModel::setVehicleThrottle,
-                        onVehicleBrake = viewModel::setVehicleBrake,
-                        onVehicleReverse = viewModel::setVehicleReverse,
-                        onToggleVehicleHeadlights = viewModel::toggleVehicleHeadlights,
-                        onExitVehicle = viewModel::exitVehicle,
-                        onExitStation = viewModel::exitStation,
-                        onArmLaunch = viewModel::armLaunchSim,
-                        onStartLaunch = viewModel::startLaunchSim,
-                        onCancelLaunch = viewModel::cancelLaunchSim,
-                        onStartMaintenanceRepair = viewModel::startMaintenanceRepair,
-                        onToggleAudioMute = viewModel::toggleAudioMute,
-                        onResetCamera = viewModel::resetCamera,
-                        onToggleHud = viewModel::toggleHudVisibility
-                    )
+                        TacticalHudOverlay(
+                            uiState = uiState,
+                            onJoystickMove = viewModel.tpsController::setJoystickInput,
+                            onTogglePanel = viewModel::togglePanel,
+                            onClosePanel = viewModel::closePanel,
+                            onSelectSector = viewModel::teleportToSector,
+                            onSelectQuality = viewModel::setGraphicsQuality,
+                            onSelectTimeOfDay = viewModel::setTimeOfDay,
+                            onSelectLanguage = { lang ->
+                                LanguagePreferences.save(this@MainActivity, lang)
+                                viewModel.setLanguage(lang)
+                            },
+                            onToggleCameraMode = viewModel::toggleCameraMode,
+                            onToggleSprint = viewModel::toggleSprint,
+                            onJump = viewModel::triggerJump,
+                            onToggleCrouch = viewModel::toggleCrouch,
+                            onToggleSit = viewModel::toggleSit,
+                            onToggleWeapon = viewModel::toggleWeapon,
+                            onFireHeld = viewModel::setFireHeld,
+                            onToggleAim = viewModel::toggleAim,
+                            onReload = viewModel::triggerReload,
+                            onInteract = viewModel::triggerInteract,
+                            onVehicleSteer = viewModel::setVehicleSteer,
+                            onVehicleThrottle = viewModel::setVehicleThrottle,
+                            onVehicleBrake = viewModel::setVehicleBrake,
+                            onVehicleReverse = viewModel::setVehicleReverse,
+                            onToggleVehicleHeadlights = viewModel::toggleVehicleHeadlights,
+                            onExitVehicle = viewModel::exitVehicle,
+                            onExitStation = viewModel::exitStation,
+                            onArmLaunch = viewModel::armLaunchSim,
+                            onStartLaunch = viewModel::startLaunchSim,
+                            onCancelLaunch = viewModel::cancelLaunchSim,
+                            onCommandTabSelected = viewModel::onCommandTabSelected,
+                            onStartMaintenanceRepair = viewModel::startMaintenanceRepair,
+                            onToggleAudioMute = viewModel::toggleAudioMute,
+                            onResetCamera = viewModel::resetCamera,
+                            onToggleHud = viewModel::toggleHudVisibility
+                        )
+                    }
                 }
             }
         }

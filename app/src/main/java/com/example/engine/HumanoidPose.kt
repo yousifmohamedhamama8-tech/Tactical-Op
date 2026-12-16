@@ -345,21 +345,59 @@ data class HumanoidPose(
         }
 
         /**
-         * Seated control-room operator typing at interactive radar or telemetry console.
+         * Seated control-room operator typing in realistic bursts while periodically glancing up
+         * at the large panoramic wall displays or adjusting headset comms.
          */
         fun setConsoleTyping(out: HumanoidPose, time: Float, seed: Float) {
-            val typeL = sin(time * 8.4f + seed) * 7f
-            val typeR = cos(time * 9.1f + seed * 1.7f) * 7f
+            val burstCycle = (time + seed * 2.3f) % 9.0f
+            val lookingUp = burstCycle > 6.2f && burstCycle < 8.1f
+            val typingAmp = if (lookingUp) 1.5f else 7.5f
+            val typeL = sin(time * 8.6f + seed) * typingAmp
+            val typeR = cos(time * 9.3f + seed * 1.7f) * typingAmp
             out.pelvisOffsetY = -0.44f
-            out.torsoPitchDeg = 6f
-            out.headYawDeg = sin(time * 0.72f + seed) * 18f
-            out.headPitchDeg = -6f + sin(time * 0.45f + seed) * 5f
+            out.torsoPitchDeg = if (lookingUp) -1f else 6f
+            out.headYawDeg = sin(time * 0.72f + seed) * (if (lookingUp) 26f else 15f)
+            out.headPitchDeg = if (lookingUp) -18f else (-4f + sin(time * 0.45f + seed) * 4f)
             out.leftLegPitchDeg = -84f
             out.rightLegPitchDeg = -84f
-            out.leftArmPitchDeg = -66f + typeL
+            out.leftArmPitchDeg = if (lookingUp) -50f else (-66f + typeL)
             out.leftArmRollDeg = 12f
-            out.rightArmPitchDeg = -66f + typeR
+            out.rightArmPitchDeg = if (lookingUp) -54f else (-66f + typeR)
             out.rightArmRollDeg = -12f
+        }
+
+        /**
+         * Standing command-room analyst examining large wall displays with periodic scanning & pointing.
+         */
+        fun setViewingDisplay(out: HumanoidPose, time: Float, seed: Float) {
+            val cycle = (time + seed * 1.9f) % 8.5f
+            val pointing = cycle > 4.6f && cycle < 6.8f
+            out.pelvisOffsetY = sin(time * 1.8f + seed) * 0.012f
+            out.torsoPitchDeg = -3f
+            out.headYawDeg = sin(time * 0.62f + seed) * 28f
+            out.headPitchDeg = -16f + sin(time * 0.45f + seed) * 5f
+            out.leftLegPitchDeg = -4f
+            out.rightLegPitchDeg = 4f
+            out.leftArmPitchDeg = -36f
+            out.leftArmRollDeg = 14f
+            out.rightArmPitchDeg = if (pointing) -98f + sin(time * 3.2f) * 6f else -24f
+            out.rightArmRollDeg = if (pointing) -10f else -8f
+        }
+
+        /**
+         * Natural radio/headset communication pose with right hand raised slightly toward shoulder mic/earpiece.
+         */
+        fun setRadioComms(out: HumanoidPose, time: Float, seed: Float) {
+            out.pelvisOffsetY = sin(time * 2.0f + seed) * 0.012f
+            out.torsoPitchDeg = 1f
+            out.headYawDeg = sin(time * 0.9f + seed) * 14f
+            out.headPitchDeg = -4f + sin(time * 3.1f + seed) * 4f
+            out.leftLegPitchDeg = -3f
+            out.rightLegPitchDeg = 3f
+            out.leftArmPitchDeg = -18f
+            out.leftArmRollDeg = 8f
+            out.rightArmPitchDeg = -118f + sin(time * 2.4f + seed) * 4f
+            out.rightArmRollDeg = -28f
         }
 
         /**

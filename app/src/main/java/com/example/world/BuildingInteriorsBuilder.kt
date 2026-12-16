@@ -499,19 +499,71 @@ object BuildingInteriorsBuilder {
         innerD: Float,
         yawDeg: Float
     ) {
-        // 1. Massive Cinematic Wall Status Display + Amber/Red Visual Warning Indicator Strips
+        // 1. Upgraded Panoramic Rear Wall Display System + Architectural Frame & Multi-Color Indicator Strips
         val wallZ = -innerD * 0.45f
-        mb.addBox(wx(0f, wallZ), floorY + 0.82f, wz(0f, wallZ), 10.6f, 2.15f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.BASE)
-        // Main Center Tactical Map Screen + Dual Amber/Red Telemetry Panels
-        mb.addBox(wx(0f, wallZ + 0.13f), floorY + 1.00f, wz(0f, wallZ + 0.13f), 4.4f, 1.72f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.94f, 0.54f, 0.18f, yawDeg, 1.5f, LodTier.BASE)
-        mb.addBox(wx(-3.5f, wallZ + 0.13f), floorY + 1.06f, wz(-3.5f, wallZ + 0.13f), 2.1f, 1.52f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.88f, 0.26f, 0.18f, yawDeg, 1.5f, LodTier.DETAIL)
-        mb.addBox(wx(3.5f, wallZ + 0.13f), floorY + 1.06f, wz(3.5f, wallZ + 0.13f), 2.1f, 1.52f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.26f, 0.78f, 0.56f, yawDeg, 1.5f, LodTier.DETAIL)
-        // Overhead visual warning light beacons flanking the main display
-        for (bx in floatArrayOf(-5.0f, 5.0f)) {
-            mb.addBox(wx(bx, wallZ + 0.16f), floorY + 2.68f, wz(bx, wallZ + 0.16f), 0.36f, 0.24f, 0.22f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], yawDeg, 1f, LodTier.DETAIL)
+        // Main heavy matte-steel wall backing frame & beveled display surround
+        mb.addBox(wx(0f, wallZ), floorY + 0.72f, wz(0f, wallZ), 12.2f, 2.38f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.BASE)
+        // Architectural lower console dado / cable baseboard beneath wall displays
+        mb.addBox(wx(0f, wallZ + 0.12f), floorY, wz(0f, wallZ + 0.12f), 12.4f, 0.72f, 0.34f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], yawDeg, 2f, LodTier.DETAIL)
+        // Center Strategic Base Map & Telemetry Display (larger framed panoramic screen)
+        mb.addBox(wx(0f, wallZ + 0.14f), floorY + 0.94f, wz(0f, wallZ + 0.14f), 4.9f, 1.84f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.94f, 0.56f, 0.18f, yawDeg, 1.5f, LodTier.BASE)
+        // Header ticker bar above center screen
+        mb.addBox(wx(0f, wallZ + 0.15f), floorY + 2.82f, wz(0f, wallZ + 0.15f), 4.9f, 0.16f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.82f, 0.84f, yawDeg, 1f, LodTier.DETAIL)
+        // Left & Right Multi-Zone Informational Wall Displays
+        mb.addBox(wx(-4.15f, wallZ + 0.14f), floorY + 1.00f, wz(-4.15f, wallZ + 0.14f), 2.75f, 1.62f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.88f, 0.28f, 0.18f, yawDeg, 1.5f, LodTier.DETAIL)
+        mb.addBox(wx(4.15f, wallZ + 0.14f), floorY + 1.00f, wz(4.15f, wallZ + 0.14f), 2.75f, 1.62f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.80f, 0.62f, yawDeg, 1.5f, LodTier.DETAIL)
+        // Equipment Label Plaques & Multi-Color Status Indicator LED Banks along Display Frame
+        for (px in floatArrayOf(-4.15f, 0f, 4.15f)) {
+            mb.addBox(wx(px, wallZ + 0.20f), floorY + 0.78f, wz(px, wallZ + 0.20f), 1.45f, 0.10f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+        }
+        val ledColors = arrayOf(
+            floatArrayOf(0.18f, 0.92f, 0.42f), // Green ready
+            floatArrayOf(0.98f, 0.76f, 0.18f), // Amber active
+            floatArrayOf(0.20f, 0.85f, 0.95f), // Cyan link
+            floatArrayOf(0.95f, 0.24f, 0.18f)  // Red alert
+        )
+        for (side in floatArrayOf(-5.78f, 5.78f)) {
+            for ((idx, col) in ledColors.withIndex()) {
+                mb.addBox(
+                    wx(side, wallZ + 0.16f), floorY + 1.25f + idx * 0.34f, wz(side, wallZ + 0.16f),
+                    0.18f, 0.14f, 0.08f, MaterialType.EMISSIVE_LIGHT,
+                    col[0], col[1], col[2], yawDeg, 1f, LodTier.DETAIL
+                )
+            }
+        }
+        // Overhead visual warning light beacons & recessed cornice glow flanking the main display
+        for (bx in floatArrayOf(-5.55f, 5.55f)) {
+            mb.addBox(wx(bx, wallZ + 0.18f), floorY + 2.86f, wz(bx, wallZ + 0.18f), 0.38f, 0.24f, 0.22f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], yawDeg, 1f, LodTier.DETAIL)
         }
 
-        // 2. Front Row: 3 Operator Telemetry Consoles facing rear wall display
+        // 1B. Architectural Acoustic Wall Panels & 4 Secondary Side-Wall Information Monitors
+        val sideWallX = innerW * 0.475f
+        for (side in floatArrayOf(-1f, 1f)) {
+            val sx = side * sideWallX
+            val sideYaw = if (side < 0f) yawDeg + 90f else yawDeg - 90f
+            // Vertical architectural steel pilasters framing the command room walls
+            for (pz in floatArrayOf(-4.2f, -1.2f, 1.8f, 4.1f)) {
+                mb.addBox(wx(sx, pz), floorY, wz(sx, pz), 0.24f, 3.22f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], sideYaw, 1.5f, LodTier.DETAIL)
+            }
+            // Recessed matte acoustic paneling between pilasters
+            for (az in floatArrayOf(-2.7f, 0.3f, 2.95f)) {
+                mb.addBox(wx(sx - side * 0.02f, az), floorY + 0.25f, wz(sx - side * 0.02f, az), 2.55f, 2.65f, 0.08f, MaterialType.METAL_CORRUGATED, 0.22f, 0.25f, 0.27f, sideYaw, 2f, LodTier.DETAIL)
+            }
+            // Two Secondary Wall-Mounted Information Displays per Side Wall (4 total)
+            for ((mIdx, mz) in floatArrayOf(-3.25f, 2.85f).withIndex()) {
+                val screenX = sx - side * 0.12f
+                mb.addBox(wx(screenX, mz), floorY + 1.38f, wz(screenX, mz), 1.92f, 1.12f, 0.12f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], sideYaw, 1.5f, LodTier.DETAIL)
+                val sr = if (mIdx == 0) 0.18f else 0.92f
+                val sg = if (mIdx == 0) 0.78f else 0.62f
+                val sb = if (mIdx == 0) 0.88f else 0.20f
+                mb.addBox(wx(screenX - side * 0.07f, mz), floorY + 1.48f, wz(screenX - side * 0.07f, mz), 1.72f, 0.92f, 0.05f, MaterialType.EMISSIVE_LIGHT, sr, sg, sb, sideYaw, 1f, LodTier.DETAIL)
+                // Equipment plaque + green ready LED below side monitor
+                mb.addBox(wx(screenX - side * 0.05f, mz), floorY + 1.24f, wz(screenX - side * 0.05f, mz), 0.72f, 0.08f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], sideYaw, 1f, LodTier.DETAIL)
+                mb.addBox(wx(screenX - side * 0.07f, mz + 0.72f), floorY + 1.24f, wz(screenX - side * 0.07f, mz + 0.72f), 0.10f, 0.08f, 0.05f, MaterialType.EMISSIVE_LIGHT, 0.20f, 0.94f, 0.48f, sideYaw, 1f, LodTier.DETAIL)
+            }
+        }
+
+        // 2. Front Row: 3 Operator Telemetry Consoles facing rear wall display (+ PC towers & desk radios)
         val opRowZ = -1.9f
         for (ox in floatArrayOf(-3.6f, 0f, 3.6f)) {
             addControlConsoleDesk(
@@ -521,12 +573,34 @@ object BuildingInteriorsBuilder {
                 yawDeg = (yawDeg + 180f) % 360f,
                 screenR = 0.95f, screenG = 0.56f, screenB = 0.18f
             )
+            // Under-desk PC tower workstation + desk comms transceiver unit
+            mb.addBox(wx(ox + 0.98f, opRowZ + 0.18f), floorY, wz(ox + 0.98f, opRowZ + 0.18f), 0.28f, 0.56f, 0.52f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(ox + 0.98f, opRowZ + 0.44f), floorY + 0.44f, wz(ox + 0.98f, opRowZ + 0.44f), 0.12f, 0.05f, 0.04f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.92f, 0.52f, yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(ox - 0.96f, opRowZ + 0.16f), floorY + 0.78f, wz(ox - 0.96f, opRowZ + 0.16f), 0.26f, 0.12f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
         }
 
-        // 3. Elevated Command Launch Simulation Console Desk (Player Interactive Station!)
+        // 2B. Upgraded Side-Wing Specialist Consoles (Left & Right flanking Command Platform)
+        for (side in floatArrayOf(-1f, 1f)) {
+            val wingX = side * 4.75f
+            val wingZ = 1.35f
+            addControlConsoleDesk(
+                mb = mb, colliders = colliders,
+                x = wx(wingX, wingZ), z = wz(wingX, wingZ),
+                floorY = floorY, w = 2.25f, d = 1.00f,
+                yawDeg = (yawDeg + 180f) % 360f,
+                screenR = if (side < 0f) 0.22f else 0.92f,
+                screenG = if (side < 0f) 0.80f else 0.68f,
+                screenB = if (side < 0f) 0.86f else 0.22f
+            )
+            // Under-desk PC tower + glowing status bar
+            mb.addBox(wx(wingX + side * 0.82f, wingZ + 0.18f), floorY, wz(wingX + side * 0.82f, wingZ + 0.18f), 0.26f, 0.54f, 0.48f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        }
+
+        // 3. Elevated Command Launch Simulation Console Desk (Player Interactive Station — exact position preserved!)
         val cmdZ = 1.15f
-        // Subtle 0.08m raised command platform
+        // Subtle 0.06m raised command platform with illuminated amber perimeter safety trim
         mb.addBox(wx(0f, cmdZ + 0.4f), floorY, wz(0f, cmdZ + 0.4f), 4.0f, 0.06f, 2.4f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(wx(0f, cmdZ - 0.78f), floorY + 0.04f, wz(0f, cmdZ - 0.78f), 4.04f, 0.03f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.94f, 0.62f, 0.18f, yawDeg, 1f, LodTier.DETAIL)
         addControlConsoleDesk(
             mb = mb, colliders = colliders,
             x = wx(0f, cmdZ), z = wz(0f, cmdZ),
@@ -534,6 +608,10 @@ object BuildingInteriorsBuilder {
             yawDeg = (yawDeg + 180f) % 360f,
             screenR = 0.96f, screenG = 0.32f, screenB = 0.20f
         )
+        // Commander desk dual-channel status beacon & tactical binder prop
+        mb.addBox(wx(-1.18f, cmdZ + 0.18f), floorY + 0.84f, wz(-1.18f, cmdZ + 0.18f), 0.32f, 0.16f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(-1.18f, cmdZ + 0.18f), floorY + 1.00f, wz(-1.18f, cmdZ + 0.18f), 0.22f, 0.06f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.20f, 0.92f, 0.56f, yawDeg, 1f, LodTier.DETAIL)
+
         stations?.add(
             InteractiveStation(
                 id = "missile_command_console",
@@ -550,11 +628,25 @@ object BuildingInteriorsBuilder {
             )
         )
 
-        // 4. Side Telemetry & Communications Racks
-        for (sz in floatArrayOf(-2.2f, 0.8f)) {
+        // 4. Side Telemetry & Communications Racks (preserved)
+        for (sz in floatArrayOf(-1.4f, 0.2f)) {
             addCommsServerRack(mb, colliders, wx(-innerW * 0.43f, sz), wz(-innerW * 0.43f, sz), floorY, yawDeg + 90f, accentCyan = false)
             addCommsServerRack(mb, colliders, wx(innerW * 0.43f, sz), wz(innerW * 0.43f, sz), floorY, yawDeg - 90f, accentCyan = false)
         }
+
+        // 5. Decorative Floor Cable Conduits & Overhead Industrial Cable Trays + Recessed Command Lighting
+        // Low-profile floor cable raceways (0.025m height — walkable without collision)
+        mb.addBox(wx(0f, -0.35f), floorY, wz(0f, -0.35f), 0.36f, 0.025f, 3.1f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+        mb.addBox(wx(0f, -3.2f), floorY, wz(0f, -3.2f), 9.2f, 0.025f, 0.28f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(wx(0f, 0.25f), floorY, wz(0f, 0.25f), 11.4f, 0.025f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+
+        // Overhead suspended steel cable trays & recessed light strips
+        for (trayX in floatArrayOf(-3.6f, 3.6f)) {
+            mb.addBox(wx(trayX, -0.4f), floorY + 3.06f, wz(trayX, -0.4f), 0.48f, 0.12f, 8.6f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+            mb.addBox(wx(trayX, -0.4f), floorY + 3.02f, wz(trayX, -0.4f), 0.16f, 0.04f, 7.6f, MaterialType.EMISSIVE_LIGHT, 0.85f, 0.92f, 1.0f, yawDeg, 1.5f, LodTier.DETAIL)
+        }
+        // Center warm tactical command ceiling light bar over main command platform
+        mb.addBox(wx(0f, cmdZ + 0.2f), floorY + 3.08f, wz(0f, cmdZ + 0.2f), 3.2f, 0.08f, 0.32f, MaterialType.EMISSIVE_LIGHT, 0.96f, 0.82f, 0.56f, yawDeg, 1.5f, LodTier.DETAIL)
     }
 
     private fun addControlConsoleDesk(

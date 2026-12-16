@@ -38,10 +38,21 @@ enum class InteractionType {
 
 enum class LaunchSimPhase(val label: String) {
     IDLE("STANDBY"),
-    ARMED("SIM ARMED"),
+    ARMED("DEMO ARMED"),
     COUNTDOWN("COUNTDOWN"),
-    LAUNCHING("LAUNCH VISUAL"),
-    COMPLETE("CYCLE COMPLETE")
+    CAMERA_APPROACH("STAGING VIEW"),
+    VEHICLE_PRESENT("CARRIER ELEVATION"),
+    SEPARATE_PAUSE("SEPARATION HOLD"),
+    ASCENT("VISUAL ASCENT"),
+    RETURN("RETURNING"),
+    COMPLETE("CYCLE COMPLETE");
+
+    val isCinematicActive: Boolean
+        get() = this == CAMERA_APPROACH ||
+            this == VEHICLE_PRESENT ||
+            this == SEPARATE_PAUSE ||
+            this == ASCENT ||
+            this == RETURN
 }
 
 data class InteractionPrompt(
@@ -102,6 +113,7 @@ data class SimulationSnapshot(
     val launchPhase: LaunchSimPhase,
     val launchCountdownSec: Int,
     val launchAltitudeMeters: Int,
+    val launchCradleElevDeg: Int = 0,
     val maintRepairActive: Boolean,
     val maintRepairProgress: Float,
     val maintConditionPercent: Int,
@@ -180,11 +192,13 @@ class TpsController {
     private var savedBeforeStationZ = 0f
     private var savedBeforeStationYaw = 180f
 
-    // Phase 03 Fictional Ballistic Launch Simulation (Game Visual Sequence Only)
+    // Phase 03 + Phase 04 Fictional Cinematic Carrier & Missile Visual Sequence (Game Animation Only)
     @Volatile var launchPhase = LaunchSimPhase.IDLE; private set
     @Volatile var launchCountdownTimer = 0f; private set
     @Volatile var launchRocketY = 0f; private set
     @Volatile var launchFlightTime = 0f; private set
+    @Volatile var launchCradleElevDeg = 0f; private set
+    @Volatile var launchStageTimer = 0f; private set
     private var lastCountdownBeepInt = 6
     private var launchSmokeAccum = 0f
     @Volatile private var pendingArmLaunch = false
@@ -383,10 +397,11 @@ class TpsController {
             )
         }
 
-        // 5. Smooth Camera Update (supports Cinematic Launch View, Vehicle Chase, Interior TPS, Exterior TPS, Aerial)
+        // 5. Smooth Camera Update (supports Multi-Stage Cinematic View, Vehicle Chase, Interior TPS, Exterior TPS, Aerial)
         val desired = computeDesiredCamera(staticColliders, doors)
-        val camLerpPos = if (launchPhase == LaunchSimPhase.LAUNCHING) 4.2f else 11.5f
-        val camLerpTgt = if (launchPhase == LaunchSimPhase.LAUNCHING) 6.0f else 14.0f
+        val inCinematic = launchPhase.isCinematicActive
+        val camLerpPos = if (inCinematic) 3.4f else 11.5f
+        val camLerpTgt = if (inCinematic) 5.2f else 14.0f
         val smoothPos = 1f - exp(-camLerpPos * dt)
         val smoothTgt = 1f - exp(-camLerpTgt * dt)
         camPosX += (desired[0] - camPosX) * smoothPos
@@ -500,6 +515,11 @@ class TpsController {
 
     private fun updateLaunchSimulation(dt: Float, audioEngine: BaseAudioEngine?) {
         when (launchPhase) {
+            LaunchSimPhase.IDLE, LaunchSimPhase.ARMED, LaunchSimPhase.COMPLETE -> {
+                launchCradleElevDeg = (launchCradleElevDeg - dt * 45f).coerceAtLeast(0f)
+                launchRocketY = 0f
+                launchStageTimer = 0f
+            }
             LaunchSimPhase.COUNTDOWN -> {
                 launchCountdownTimer -= dt
                 val secInt = kotlin.math.ceil(launchCountdownTimer.toDouble()).toInt().coerceAtLeast(0)
@@ -509,43 +529,122 @@ class TpsController {
                 }
                 if (launchCountdownTimer <= 0f) {
                     launchCountdownTimer = 0f
-                    launchPhase = LaunchSimPhase.LAUNCHING
+                    launchPhase = LaunchSimPhase.CAMERA_APPROACH
+                    launchStageTimer = 0f
+                    launchCradleElevDeg = 0f
                     launchRocketY = 0f
                     launchFlightTime = 0f
                     launchSmokeAccum = 0f
                     audioEngine?.playCountdownBeep(isFinal = true)
+                    audioEngine?.playCinematicServoHum()
+                }
+            }
+            LaunchSimPhase.CAMERA_APPROACH -> {
+                launchStageTimer += dt
+                if (launchStageTimer >= 1.85f) {
+                    launchPhase = LaunchSimPhase.VEHICLE_PRESENT
+                    launchStageTimer = 0f
+                    audioEngine?.playCinematicServoHum()
+                }
+            }
+            LaunchSimPhase.VEHICLE_PRESENT -> {
+                launchStageTimer += dt
+                val t = (launchStageTimer / 2.65f).coerceIn(0f, 1f)
+                // Smoothstep ease-in-out curve for stylized visual carrier cradle elevation (0° -> 90°)
+                val ease = t * t * (3f - 2f * t)
+                launchCradleElevDeg = ease * 90f
+                launchSmokeAccum += dt
+                if (launchSmokeAccum >= 0.28f) {
+                    launchSmokeAccum = 0f
+                    val ang = launchStageTimer * 4.2f
+                    spawnVisualEffect(
+                        x = LAUNCH_HINGE_X + cos(ang) * 0.9f,
+                        y = LAUNCH_HINGE_Y - 0.1f,
+                        z = LAUNCH_HINGE_Z + sin(ang) * 0.9f,
+                        vx = cos(ang) * 0.8f,
+                        vy = 0.7f,
+                        vz = sin(ang) * 0.8f,
+                        scale = 0.55f,
+                        maxLife = 1.1f,
+                        isSmoke = true
+                    )
+                }
+                if (t >= 1f) {
+                    launchCradleElevDeg = 90f
+                    launchPhase = LaunchSimPhase.SEPARATE_PAUSE
+                    launchStageTimer = 0f
+                    audioEngine?.playNotificationChime()
+                }
+            }
+            LaunchSimPhase.SEPARATE_PAUSE -> {
+                launchStageTimer += dt
+                // Stylized initial smooth hover separation (+2.4m over 0.75s) followed by brief dramatic pause (0.70s)
+                val riseT = (launchStageTimer / 0.75f).coerceIn(0f, 1f)
+                val easeOut = 1f - (1f - riseT) * (1f - riseT)
+                launchRocketY = easeOut * 2.4f
+                if (riseT < 0.95f) {
+                    launchSmokeAccum += dt
+                    if (launchSmokeAccum >= 0.14f) {
+                        launchSmokeAccum = 0f
+                        val ang = launchStageTimer * 9.5f
+                        spawnVisualEffect(
+                            x = LAUNCH_HINGE_X + cos(ang) * 0.7f,
+                            y = LAUNCH_HINGE_Y + 0.2f,
+                            z = LAUNCH_HINGE_Z + sin(ang) * 0.7f,
+                            vx = cos(ang) * 1.4f,
+                            vy = 0.8f,
+                            vz = sin(ang) * 1.4f,
+                            scale = 0.65f,
+                            maxLife = 1.0f,
+                            isSmoke = true
+                        )
+                    }
+                }
+                if (launchStageTimer >= 1.45f) {
+                    launchPhase = LaunchSimPhase.ASCENT
+                    launchStageTimer = 0f
+                    launchFlightTime = 0f
+                    launchSmokeAccum = 0f
                     audioEngine?.playLaunchRumble()
                 }
             }
-            LaunchSimPhase.LAUNCHING -> {
+            LaunchSimPhase.ASCENT -> {
+                launchStageTimer += dt
                 launchFlightTime += dt
-                // Smooth accelerating vertical ascent for visual simulation display (purely kinematic game FX)
-                val accel = 4.6f
-                launchRocketY = 0.5f * accel * launchFlightTime * launchFlightTime + 2.2f * launchFlightTime
-                // Emit controlled rising exhaust smoke puffs near pad & tail
+                // Smooth eased fictional visual ascent curve into high sky
+                launchRocketY = 2.4f + 2.8f * launchFlightTime + 4.3f * launchFlightTime * launchFlightTime
                 launchSmokeAccum += dt
-                if (launchSmokeAccum >= 0.085f && launchFlightTime < 6.8f) {
+                if (launchSmokeAccum >= 0.08f && launchFlightTime < 5.0f) {
                     launchSmokeAccum = 0f
-                    val spread = 1.4f
-                    val angle = launchFlightTime * 7.3f
+                    val spread = 0.85f
+                    val ang = launchFlightTime * 8.1f
                     spawnVisualEffect(
-                        x = LAUNCH_PAD_X + cos(angle) * spread,
-                        y = (launchRocketY - 0.8f).coerceAtLeast(0.4f),
-                        z = LAUNCH_PAD_Z + sin(angle) * spread,
-                        vx = cos(angle) * 2.4f,
-                        vy = 2.6f,
-                        vz = sin(angle) * 2.4f,
-                        scale = 1.6f,
+                        x = LAUNCH_HINGE_X + cos(ang) * spread,
+                        y = (LAUNCH_HINGE_Y + launchRocketY - 0.5f).coerceAtLeast(LAUNCH_HINGE_Y - 0.2f),
+                        z = LAUNCH_HINGE_Z + sin(ang) * spread,
+                        vx = cos(ang) * 1.9f,
+                        vy = 1.8f,
+                        vz = sin(ang) * 1.9f,
+                        scale = 1.05f,
                         maxLife = 1.45f,
                         isSmoke = true
                     )
                 }
-                if (launchFlightTime >= 8.2f) {
-                    launchPhase = LaunchSimPhase.COMPLETE
-                    launchRocketY = 0f
+                if (launchFlightTime >= 6.0f) {
+                    launchPhase = LaunchSimPhase.RETURN
+                    launchStageTimer = 0f
                 }
             }
-            else -> Unit
+            LaunchSimPhase.RETURN -> {
+                launchStageTimer += dt
+                val t = (launchStageTimer / 1.35f).coerceIn(0f, 1f)
+                launchCradleElevDeg = (1f - t) * 90f
+                if (t >= 1f) {
+                    launchCradleElevDeg = 0f
+                    launchRocketY = 0f
+                    launchPhase = LaunchSimPhase.COMPLETE
+                }
+            }
         }
     }
 
@@ -1176,15 +1275,36 @@ class TpsController {
     }
 
     private fun computeDesiredCamera(staticColliders: List<AABB>, doors: List<InteractiveDoor>): FloatArray {
-        // 1. Cinematic External Camera during Fictional Ballistic Launch Visual Showcase
-        if (launchPhase == LaunchSimPhase.LAUNCHING) {
-            val camX = 65.5f
-            val camY = 9.5f + (launchRocketY * 0.14f).coerceAtMost(14f)
-            val camZ = -41.5f
-            val tgtX = LAUNCH_PAD_X
-            val tgtY = (launchRocketY + 5.5f).coerceAtMost(120f)
-            val tgtZ = LAUNCH_PAD_Z
-            return floatArrayOf(camX, camY, camZ, tgtX, tgtY, tgtZ)
+        // 1. Multi-Stage Cinematic External Camera during Fictional Carrier & Visual Missile Showcase
+        when (launchPhase) {
+            LaunchSimPhase.CAMERA_APPROACH -> {
+                val t = (launchStageTimer / 1.85f).coerceIn(0f, 1f)
+                val camX = 64.5f + t * 5.2f
+                val camY = 7.4f - t * 1.4f
+                val camZ = -52.5f - t * 3.0f
+                return floatArrayOf(camX, camY, camZ, LAUNCH_PAD_X, 4.4f, LAUNCH_PAD_Z)
+            }
+            LaunchSimPhase.VEHICLE_PRESENT -> {
+                val t = (launchStageTimer / 2.65f).coerceIn(0f, 1f)
+                val camX = 69.7f + t * 1.8f
+                val camY = 6.0f + t * 1.2f
+                val camZ = -55.5f - t * 2.5f
+                return floatArrayOf(camX, camY, camZ, LAUNCH_HINGE_X, 5.2f + t * 2.4f, LAUNCH_HINGE_Z + (1f - t) * 2.2f)
+            }
+            LaunchSimPhase.SEPARATE_PAUSE -> {
+                val camX = 71.5f
+                val camY = 7.2f
+                val camZ = -58.0f
+                return floatArrayOf(camX, camY, camZ, LAUNCH_HINGE_X, LAUNCH_HINGE_Y + launchRocketY + 3.2f, LAUNCH_HINGE_Z)
+            }
+            LaunchSimPhase.ASCENT -> {
+                val camX = 70.5f - (launchFlightTime * 0.9f).coerceAtMost(6.0f)
+                val camY = 7.4f + (launchRocketY * 0.12f).coerceAtMost(13f)
+                val camZ = -56.0f + (launchFlightTime * 1.8f).coerceAtMost(10.0f)
+                val tgtY = (LAUNCH_HINGE_Y + launchRocketY + 3.2f).coerceAtMost(118f)
+                return floatArrayOf(camX, camY, camZ, LAUNCH_HINGE_X, tgtY, LAUNCH_HINGE_Z)
+            }
+            else -> Unit
         }
 
         val yawRad = cameraYawDeg * (PI / 180.0)
@@ -1307,5 +1427,9 @@ class TpsController {
     companion object {
         const val LAUNCH_PAD_X = 82f
         const val LAUNCH_PAD_Z = -69f
+        // Rear presentation hinge mounted cleanly atop the existing Area H carrier vehicle deck
+        const val LAUNCH_HINGE_X = 82f
+        const val LAUNCH_HINGE_Y = 4.35f
+        const val LAUNCH_HINGE_Z = -72.8f
     }
 }

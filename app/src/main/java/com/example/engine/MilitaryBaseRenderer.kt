@@ -478,6 +478,7 @@ class MilitaryBaseRenderer(
                     launchPhase = controller.launchPhase,
                     launchCountdownSec = kotlin.math.ceil(controller.launchCountdownTimer.toDouble()).toInt().coerceAtLeast(0),
                     launchAltitudeMeters = controller.launchRocketY.roundToInt(),
+                    launchCradleElevDeg = controller.launchCradleElevDeg.roundToInt(),
                     maintRepairActive = controller.maintRepairActive,
                     maintRepairProgress = controller.maintRepairProgress,
                     maintConditionPercent = controller.currentMaintenanceCondition(),
@@ -699,18 +700,48 @@ class MilitaryBaseRenderer(
             }
         }
 
-        // G. Phase 03 Fictional Visual Launch Rocket + Exhaust Flame Showcase (at Pad 82, -69)
-        if (!shadowPass && p3 != null && controller.launchPhase == LaunchSimPhase.LAUNCHING) {
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, TpsController.LAUNCH_PAD_X, controller.launchRocketY, TpsController.LAUNCH_PAD_Z)
-            Matrix.rotateM(modelMatrix, 0, (elapsedSeconds * 16f) % 360f, 0f, 1f, 0f)
-            drawDynamicChunk(p3.simRocket, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+        // G. Phase 04 Stylized Elevating Presentation Cradle + Compact Fictional Missile Showcase (atop Pad 01 Carrier)
+        if (p3 != null) {
+            val hingeX = TpsController.LAUNCH_HINGE_X
+            val hingeY = TpsController.LAUNCH_HINGE_Y
+            val hingeZ = TpsController.LAUNCH_HINGE_Z
+            val elevDeg = controller.launchCradleElevDeg
+            val pitchFromVertical = 90f - elevDeg
 
-            val pulse = 0.85f + 0.28f * abs(sin(elapsedSeconds * 34f))
+            // 1. Stylized elevating cradle mounted cleanly atop the existing carrier vehicle
             Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, TpsController.LAUNCH_PAD_X, controller.launchRocketY, TpsController.LAUNCH_PAD_Z)
-            Matrix.scaleM(modelMatrix, 0, pulse, 0.9f + pulse * 0.45f, pulse)
-            drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            Matrix.translateM(modelMatrix, 0, hingeX, hingeY, hingeZ)
+            Matrix.rotateM(modelMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
+            drawDynamicChunk(p3.simCradle, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+            // 2. Compact 6.2m fictional missile (rests in cradle, elevates to 90°, separates, pauses, then ascends)
+            val showMissile = controller.launchPhase != LaunchSimPhase.RETURN
+            if (showMissile) {
+                Matrix.setIdentityM(modelMatrix, 0)
+                when (controller.launchPhase) {
+                    LaunchSimPhase.SEPARATE_PAUSE, LaunchSimPhase.ASCENT -> {
+                        val yWorld = hingeY + controller.launchRocketY
+                        Matrix.translateM(modelMatrix, 0, hingeX, yWorld, hingeZ)
+                        if (controller.launchPhase == LaunchSimPhase.ASCENT) {
+                            Matrix.rotateM(modelMatrix, 0, (controller.launchFlightTime * 24f) % 360f, 0f, 1f, 0f)
+                        }
+                    }
+                    else -> {
+                        Matrix.translateM(modelMatrix, 0, hingeX, hingeY, hingeZ)
+                        Matrix.rotateM(modelMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
+                    }
+                }
+                drawDynamicChunk(p3.simRocket, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+                // 3. Scaled glowing visual propulsion plume during ASCENT stage
+                if (!shadowPass && controller.launchPhase == LaunchSimPhase.ASCENT) {
+                    val pulse = 0.86f + 0.24f * abs(sin(elapsedSeconds * 36f))
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, hingeX, hingeY + controller.launchRocketY, hingeZ)
+                    Matrix.scaleM(modelMatrix, 0, pulse, 0.88f + pulse * 0.42f, pulse)
+                    drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                }
+            }
         }
 
         // H. Phase 03 Lightweight Pooled Visual FX (Weapon Impact Sparks & Launch Smoke Plume)

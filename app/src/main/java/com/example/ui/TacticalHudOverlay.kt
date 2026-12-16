@@ -38,6 +38,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.PersonPin
@@ -51,6 +52,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,11 +67,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.example.R
 import com.example.engine.CameraMode
 import com.example.engine.GraphicsQuality
 import com.example.engine.SimulationSnapshot
@@ -100,6 +102,7 @@ fun TacticalHudOverlay(
     onSelectSector: (SectorZoneInfo) -> Unit,
     onSelectQuality: (GraphicsQuality) -> Unit,
     onSelectTimeOfDay: (TimeOfDay) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onToggleCameraMode: () -> Unit,
     onToggleSprint: () -> Unit,
     onJump: () -> Unit,
@@ -120,166 +123,173 @@ fun TacticalHudOverlay(
     onArmLaunch: () -> Unit,
     onStartLaunch: () -> Unit,
     onCancelLaunch: () -> Unit,
+    onCommandTabSelected: () -> Unit,
     onStartMaintenanceRepair: () -> Unit,
     onToggleAudioMute: () -> Unit,
     onResetCamera: () -> Unit,
     onToggleHud: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+
     if (uiState.activePanel != HudPanel.NONE) {
         BackHandler(onBack = onClosePanel)
     }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal = 12.dp, vertical = 8.dp)
-    ) {
-        // Minimal HUD Restore Button when HUD is hidden
-        if (!uiState.hudVisible) {
-            Surface(
-                color = TacticalSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, TacticalBorder),
+    // Keep outer HUD spatial anchors LTR so movement thumbstick remains LEFT and action cluster/minimap remain RIGHT in landscape.
+    // Individual text panels, banners, drawers, and control room displays apply RTL when Arabic is selected.
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            // Minimal HUD Restore Button when HUD is hidden
+            if (!uiState.hudVisible) {
+                Surface(
+                    color = TacticalSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
+                    modifier = Modifier.align(Alignment.TopEnd)
+                ) {
+                    IconButton(
+                        onClick = onToggleHud,
+                        modifier = Modifier.testTag("restore_hud_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Visibility,
+                            contentDescription = strings.cdHudToggle,
+                            tint = DesertGold,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
+                return@Box
+            }
+
+            // 1. TOP-LEFT: Base Designation, Active Sector / Interior Building, Compass Heading & Coordinates
+            TopLeftTelemetryCard(
+                snapshot = uiState.snapshot,
+                cameraMode = uiState.cameraMode,
+                modifier = Modifier.align(Alignment.TopStart)
+            )
+
+            // 1B. TOP-CENTER: Military Salute / Guard Greeting Notification Banner
+            SaluteNotificationBanner(
+                message = uiState.snapshot.saluteBannerText,
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = 52.dp)
+            )
+
+            // 2. TOP-RIGHT: Tactical Action Controls (Sectors, Settings, Camera Mode, Audio, Reset, Hide HUD)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.align(Alignment.TopEnd)
             ) {
-                IconButton(
-                    onClick = onToggleHud,
-                    modifier = Modifier.testTag("restore_hud_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Visibility,
-                        contentDescription = stringResource(R.string.cd_hud_toggle),
-                        tint = DesertGold,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-            }
-            return
-        }
-
-        // 1. TOP-LEFT: Base Designation, Active Sector / Interior Building, Compass Heading & Coordinates
-        TopLeftTelemetryCard(
-            snapshot = uiState.snapshot,
-            cameraMode = uiState.cameraMode,
-            modifier = Modifier.align(Alignment.TopStart)
-        )
-
-        // 1B. TOP-CENTER: Military Salute / Guard Greeting Notification Banner
-        SaluteNotificationBanner(
-            message = uiState.snapshot.saluteBannerText,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 52.dp)
-        )
-
-        // 2. TOP-RIGHT: Tactical Action Controls (Sectors, Graphics, Camera Mode, Audio, Reset, Hide HUD)
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.align(Alignment.TopEnd)
-        ) {
-            HudActionPill(
-                icon = Icons.Filled.Map,
-                label = stringResource(R.string.btn_sectors),
-                contentDescription = stringResource(R.string.cd_sectors_button),
-                isActive = uiState.activePanel == HudPanel.SECTORS,
-                testTag = "sectors_button",
-                onClick = { onTogglePanel(HudPanel.SECTORS) }
-            )
-            HudActionPill(
-                icon = Icons.Filled.Tune,
-                label = stringResource(R.string.btn_graphics),
-                contentDescription = stringResource(R.string.cd_graphics_button),
-                isActive = uiState.activePanel == HudPanel.GRAPHICS,
-                testTag = "graphics_button",
-                onClick = { onTogglePanel(HudPanel.GRAPHICS) }
-            )
-            HudActionPill(
-                icon = if (uiState.cameraMode == CameraMode.TPS_FOLLOW) Icons.Filled.PersonPin else Icons.Filled.FlightTakeoff,
-                label = if (uiState.cameraMode == CameraMode.TPS_FOLLOW) "TPS" else "AERIAL",
-                contentDescription = stringResource(R.string.cd_camera_toggle),
-                isActive = uiState.cameraMode == CameraMode.AERIAL_RECON,
-                testTag = "camera_mode_button",
-                onClick = onToggleCameraMode
-            )
-            Surface(
-                color = TacticalSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, TacticalBorder)
-            ) {
-                IconButton(
-                    onClick = onToggleAudioMute,
-                    modifier = Modifier.testTag("audio_mute_button")
-                ) {
-                    Icon(
-                        imageVector = if (uiState.isAudioMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        contentDescription = stringResource(R.string.cd_audio_toggle),
-                        tint = if (uiState.isAudioMuted) TacticalTextSecondary else DesertGold,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Surface(
-                color = TacticalSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, TacticalBorder)
-            ) {
-                IconButton(
-                    onClick = onResetCamera,
-                    modifier = Modifier.testTag("reset_camera_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.MyLocation,
-                        contentDescription = stringResource(R.string.cd_reset_view),
-                        tint = TacticalTextPrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            Surface(
-                color = TacticalSurface,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, TacticalBorder)
-            ) {
-                IconButton(
-                    onClick = onToggleHud,
-                    modifier = Modifier.testTag("hide_hud_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.VisibilityOff,
-                        contentDescription = stringResource(R.string.cd_hud_toggle),
-                        tint = TacticalTextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-        }
-
-        val snap = uiState.snapshot
-
-        // CONTEXT-ADAPTIVE LANDSCAPE LAYOUT:
-        // Mode A: Operating Radar Console, Missile Launch Console, or Maintenance Bay
-        if (snap.activeStationType != null) {
-            when (snap.activeStationType) {
-                StationType.RADAR_CONSOLE -> RadarControlConsoleOverlay(
-                    stationLabel = snap.activeStationLabel ?: "RADAR CONTROL CONSOLE",
-                    onExitStation = onExitStation
+                HudActionPill(
+                    icon = Icons.Filled.Map,
+                    label = strings.btnSectors,
+                    contentDescription = strings.cdSectors,
+                    isActive = uiState.activePanel == HudPanel.SECTORS,
+                    testTag = "sectors_button",
+                    onClick = { onTogglePanel(HudPanel.SECTORS) }
                 )
-                StationType.MISSILE_CONTROL_CONSOLE -> MissileControlConsoleOverlay(
-                    snapshot = snap,
-                    onArmLaunch = onArmLaunch,
-                    onStartLaunch = onStartLaunch,
-                    onCancelLaunch = onCancelLaunch,
-                    onExitStation = onExitStation
+                HudActionPill(
+                    icon = Icons.Filled.Tune,
+                    label = strings.btnSettings,
+                    contentDescription = strings.cdSettings,
+                    isActive = uiState.activePanel == HudPanel.GRAPHICS,
+                    testTag = "graphics_button",
+                    onClick = { onTogglePanel(HudPanel.GRAPHICS) }
                 )
-                StationType.VEHICLE_MAINTENANCE -> MaintenanceInspectionOverlay(
-                    snapshot = snap,
-                    onStartRepair = onStartMaintenanceRepair,
-                    onExitStation = onExitStation
+                HudActionPill(
+                    icon = if (uiState.cameraMode == CameraMode.TPS_FOLLOW) Icons.Filled.PersonPin else Icons.Filled.FlightTakeoff,
+                    label = if (uiState.cameraMode == CameraMode.TPS_FOLLOW) strings.camTps else strings.camAerial,
+                    contentDescription = strings.cdCameraToggle,
+                    isActive = uiState.cameraMode == CameraMode.AERIAL_RECON,
+                    testTag = "camera_mode_button",
+                    onClick = onToggleCameraMode
                 )
+                Surface(
+                    color = TacticalSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TacticalBorder)
+                ) {
+                    IconButton(
+                        onClick = onToggleAudioMute,
+                        modifier = Modifier.testTag("audio_mute_button")
+                    ) {
+                        Icon(
+                            imageVector = if (uiState.isAudioMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                            contentDescription = strings.cdAudioToggle,
+                            tint = if (uiState.isAudioMuted) TacticalTextSecondary else DesertGold,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = TacticalSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TacticalBorder)
+                ) {
+                    IconButton(
+                        onClick = onResetCamera,
+                        modifier = Modifier.testTag("reset_camera_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.MyLocation,
+                            contentDescription = strings.cdResetView,
+                            tint = TacticalTextPrimary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = TacticalSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TacticalBorder)
+                ) {
+                    IconButton(
+                        onClick = onToggleHud,
+                        modifier = Modifier.testTag("hide_hud_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.VisibilityOff,
+                            contentDescription = strings.cdHudToggle,
+                            tint = TacticalTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
             }
-        } else if (snap.isDrivingVehicle) {
+
+            val snap = uiState.snapshot
+
+            // CONTEXT-ADAPTIVE LANDSCAPE LAYOUT:
+            // Mode A: Operating Radar Console, Upgraded Missile Command Center, or Maintenance Bay
+            if (snap.activeStationType != null) {
+                when (snap.activeStationType) {
+                    StationType.RADAR_CONSOLE -> RadarControlConsoleOverlay(
+                        stationLabel = snap.activeStationLabel ?: strings.radarConsoleTitle,
+                        onExitStation = onExitStation
+                    )
+                    StationType.MISSILE_CONTROL_CONSOLE -> UpgradedMissileCommandOverlay(
+                        snapshot = snap,
+                        onArmLaunch = onArmLaunch,
+                        onStartLaunch = onStartLaunch,
+                        onCancelLaunch = onCancelLaunch,
+                        onExitStation = onExitStation,
+                        onTabSelected = onCommandTabSelected
+                    )
+                    StationType.VEHICLE_MAINTENANCE -> MaintenanceInspectionOverlay(
+                        snapshot = snap,
+                        onStartRepair = onStartMaintenanceRepair,
+                        onExitStation = onExitStation
+                    )
+                }
+            } else if (snap.isDrivingVehicle) {
             // Mode B: Dedicated Military Vehicle Control Layout (shown ONLY inside a vehicle)
             VehicleDrivingHudOverlay(
                 snapshot = snap,
@@ -324,12 +334,14 @@ fun TacticalHudOverlay(
                     shape = RoundedCornerShape(8.dp),
                     border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.6f))
                 ) {
-                    Text(
-                        text = stringResource(R.string.hint_controls),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = TacticalTextSecondary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+                        Text(
+                            text = strings.hintControls,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TacticalTextSecondary,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
                 }
             }
 
@@ -391,13 +403,15 @@ fun TacticalHudOverlay(
                     onSelectSector = onSelectSector,
                     onClose = onClosePanel
                 )
-                HudPanel.GRAPHICS -> GraphicsAndLightingPanel(
-                    uiState = uiState,
-                    onSelectQuality = onSelectQuality,
-                    onSelectTimeOfDay = onSelectTimeOfDay,
-                    onClose = onClosePanel
-                )
-                HudPanel.NONE -> Unit
+                    HudPanel.GRAPHICS -> GraphicsAndLightingPanel(
+                        uiState = uiState,
+                        onSelectQuality = onSelectQuality,
+                        onSelectTimeOfDay = onSelectTimeOfDay,
+                        onSelectLanguage = onSelectLanguage,
+                        onClose = onClosePanel
+                    )
+                    HudPanel.NONE -> Unit
+                }
             }
         }
     }
@@ -409,76 +423,75 @@ private fun TopLeftTelemetryCard(
     cameraMode: CameraMode,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
     // Convert cameraYawDeg (180 = North -Z, 0 = South +Z, 90 = East +X, -90 = West -X) to compass degrees 0..359
     val compassDeg = (((180f - snapshot.cameraYawDeg) % 360f) + 360f) % 360f
-    val cardinal = when (((compassDeg + 22.5f) / 45f).toInt() % 8) {
-        0 -> "N"
-        1 -> "NE"
-        2 -> "E"
-        3 -> "SE"
-        4 -> "S"
-        5 -> "SW"
-        6 -> "W"
-        else -> "NW"
-    }
+    val cardinalIdx = (((compassDeg + 22.5f) / 45f).toInt() % 8).coerceIn(0, 7)
+    val cardinal = strings.cardinals[cardinalIdx]
 
-    Surface(
-        color = TacticalSurface,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, TacticalBorder),
-        modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(TacticalOlive)
-                )
+    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+        Surface(
+            color = TacticalSurface,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, TacticalBorder),
+            modifier = modifier
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(CircleShape)
+                            .background(TacticalOlive)
+                    )
+                    Text(
+                        text = strings.baseDesignation,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DesertGold
+                    )
+                    Text(
+                        text = "| ${snapshot.fps} ${strings.fpsUnit}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TacticalCyan
+                    )
+                }
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = stringResource(R.string.base_designation),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DesertGold
+                    text = if (snapshot.insideBuildingName != null) {
+                        "${strings.interiorPrefix}  •  ${strings.translateBuildingName(snapshot.insideBuildingName)}"
+                    } else {
+                        "${snapshot.currentSector.code}  ${strings.sectorName(snapshot.currentSector.id)}"
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = if (snapshot.insideBuildingName != null) TacticalCyan else TacticalTextPrimary
                 )
-                Text(
-                    text = "| ${snapshot.fps} FPS",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TacticalCyan
-                )
-            }
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = if (snapshot.insideBuildingName != null) {
-                    "INTERIOR  •  ${snapshot.insideBuildingName}"
-                } else {
-                    "${snapshot.currentSector.code}  ${stringResource(snapshot.currentSector.nameResId)}"
-                },
-                style = MaterialTheme.typography.titleSmall,
-                color = if (snapshot.insideBuildingName != null) TacticalCyan else TacticalTextPrimary
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "HDG ${compassDeg.roundToInt().toString().padStart(3, '0')}° $cardinal",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TacticalTextSecondary
-                )
-                Text(
-                    text = "POS ${snapshot.playerX.roundToInt()}E, ${(-snapshot.playerZ).roundToInt()}N",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = TacticalTextSecondary
-                )
-                Text(
-                    text = if (cameraMode == CameraMode.TPS_FOLLOW) snapshot.animState.displayLabel else stringResource(R.string.orbit_mode_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = DesertGold
-                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${strings.headingPrefix} ${compassDeg.roundToInt().toString().padStart(3, '0')}° $cardinal",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TacticalTextSecondary
+                    )
+                    Text(
+                        text = "${strings.positionPrefix} ${snapshot.playerX.roundToInt()}${strings.eastAbbr}, ${(-snapshot.playerZ).roundToInt()}${strings.northAbbr}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TacticalTextSecondary
+                    )
+                    Text(
+                        text = if (cameraMode == CameraMode.TPS_FOLLOW) {
+                            strings.translateAnimState(snapshot.animState)
+                        } else {
+                            strings.aerialModeLabel
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        color = DesertGold
+                    )
+                }
             }
         }
     }
@@ -493,33 +506,36 @@ private fun HudActionPill(
     testTag: String,
     onClick: () -> Unit
 ) {
-    Surface(
-        color = if (isActive) DesertGold else TacticalSurface,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (isActive) DesertGold else TacticalBorder),
-        modifier = Modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
-            .testTag(testTag)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier.padding(horizontal = 12.dp)
+    val strings = LocalAppStrings.current
+    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+        Surface(
+            color = if (isActive) DesertGold else TacticalSurface,
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, if (isActive) DesertGold else TacticalBorder),
+            modifier = Modifier
+                .height(48.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .clickable(onClick = onClick)
+                .testTag(testTag)
         ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = if (isActive) Color(0xFF121714) else DesertGold,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = if (isActive) Color(0xFF121714) else TacticalTextPrimary
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = if (isActive) Color(0xFF121714) else DesertGold,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = if (strings.language == AppLanguage.ENGLISH) label.uppercase() else label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (isActive) Color(0xFF121714) else TacticalTextPrimary
+                )
+            }
         }
     }
 }
@@ -694,15 +710,16 @@ private fun TacticalMinimap(
                 drawCircle(color = Color.White, radius = 1.5.dp.toPx(), center = Offset(px, pz))
             }
 
+            val strings = LocalAppStrings.current
             Text(
-                text = "N",
+                text = strings.minimapNorth,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 color = DesertGold,
                 modifier = Modifier.align(Alignment.TopCenter)
             )
             Text(
-                text = "MAP",
+                text = strings.minimapLabel,
                 style = MaterialTheme.typography.labelSmall,
                 color = TacticalTextSecondary,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp)
@@ -717,89 +734,92 @@ private fun SectorQuickTravelPanel(
     onSelectSector: (SectorZoneInfo) -> Unit,
     onClose: () -> Unit
 ) {
-    Surface(
-        color = TacticalSurfaceElevated,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, TacticalBorder),
-        modifier = Modifier
-            .width(276.dp)
-            .fillMaxHeight()
-            .testTag("sectors_drawer_panel")
-    ) {
-        Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
+    val strings = LocalAppStrings.current
+    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+        Surface(
+            color = TacticalSurfaceElevated,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, TacticalBorder),
+            modifier = Modifier
+                .width(284.dp)
+                .fillMaxHeight()
+                .testTag("sectors_drawer_panel")
+        ) {
+            Column(modifier = Modifier.fillMaxSize().padding(12.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Icon(Icons.Filled.Explore, contentDescription = null, tint = DesertGold, modifier = Modifier.size(18.dp))
-                    Text(
-                        text = stringResource(R.string.panel_sectors_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = DesertGold
-                    )
-                }
-                IconButton(
-                    onClick = onClose,
-                    modifier = Modifier.testTag("close_sectors_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.cd_close_panel),
-                        tint = TacticalTextSecondary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
-            HorizontalDivider(color = TacticalBorder)
-            Spacer(modifier = Modifier.height(6.dp))
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                contentPadding = PaddingValues(bottom = 8.dp),
-                modifier = Modifier.fillMaxSize()
-            ) {
-                items(BaseSectorsMetadata.SECTORS) { sector ->
-                    val selected = (sector.id == activeSectorId)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) DesertGold.copy(alpha = 0.20f) else Color(0x66121A17))
-                            .border(
-                                width = 1.dp,
-                                color = if (selected) DesertGold else TacticalBorder.copy(alpha = 0.6f),
-                                shape = RoundedCornerShape(8.dp)
-                            )
-                            .clickable { onSelectSector(sector) }
-                            .padding(horizontal = 10.dp)
-                            .testTag("sector_item_${sector.id}")
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(Color(sector.colorArgb))
+                        Icon(Icons.Filled.Explore, contentDescription = null, tint = DesertGold, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = strings.panelSectorsTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DesertGold
                         )
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(sector.nameResId),
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (selected) DesertGold else TacticalTextPrimary,
-                                maxLines = 1
+                    }
+                    IconButton(
+                        onClick = onClose,
+                        modifier = Modifier.testTag("close_sectors_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = strings.cdClose,
+                            tint = TacticalTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                HorizontalDivider(color = TacticalBorder)
+                Spacer(modifier = Modifier.height(6.dp))
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    items(BaseSectorsMetadata.SECTORS) { sector ->
+                        val selected = (sector.id == activeSectorId)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(50.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) DesertGold.copy(alpha = 0.20f) else Color(0x66121A17))
+                                .border(
+                                    width = 1.dp,
+                                    color = if (selected) DesertGold else TacticalBorder.copy(alpha = 0.6f),
+                                    shape = RoundedCornerShape(8.dp)
+                                )
+                                .clickable { onSelectSector(sector) }
+                                .padding(horizontal = 10.dp)
+                                .testTag("sector_item_${sector.id}")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(sector.colorArgb))
                             )
-                            Text(
-                                text = "${sector.code}  •  JUMP TPS",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TacticalTextSecondary
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.sectorName(sector.id),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (selected) DesertGold else TacticalTextPrimary,
+                                    maxLines = 1
+                                )
+                                Text(
+                                    text = "${sector.code}  •  ${strings.sectorJumpSubtitle}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TacticalTextSecondary
+                                )
+                            }
                         }
                     }
                 }
@@ -813,148 +833,207 @@ private fun GraphicsAndLightingPanel(
     uiState: BaseHudUiState,
     onSelectQuality: (GraphicsQuality) -> Unit,
     onSelectTimeOfDay: (TimeOfDay) -> Unit,
+    onSelectLanguage: (AppLanguage) -> Unit,
     onClose: () -> Unit
 ) {
-    Surface(
-        color = TacticalSurfaceElevated,
-        shape = RoundedCornerShape(12.dp),
-        border = BorderStroke(1.dp, TacticalBorder),
-        modifier = Modifier
-            .width(288.dp)
-            .fillMaxHeight()
-            .testTag("graphics_drawer_panel")
-    ) {
-        LazyColumn(
-            contentPadding = PaddingValues(12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-            modifier = Modifier.fillMaxSize()
+    val strings = LocalAppStrings.current
+    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+        Surface(
+            color = TacticalSurfaceElevated,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, TacticalBorder),
+            modifier = Modifier
+                .width(296.dp)
+                .fillMaxHeight()
+                .testTag("graphics_drawer_panel")
         ) {
-            item {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.panel_graphics_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = DesertGold
-                    )
-                    IconButton(
-                        onClick = onClose,
-                        modifier = Modifier.testTag("close_graphics_button")
+            LazyColumn(
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.fillMaxSize()
+            ) {
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.panelSettingsTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = DesertGold
+                        )
+                        IconButton(
+                            onClick = onClose,
+                            modifier = Modifier.testTag("close_graphics_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Close,
+                                contentDescription = strings.cdClose,
+                                tint = TacticalTextSecondary,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = TacticalBorder)
+                }
+
+                // Phase 04 Language Selector (Native العربية / English, live switch + persistent)
+                item {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.cd_close_panel),
-                            tint = TacticalTextSecondary,
-                            modifier = Modifier.size(20.dp)
+                            imageVector = Icons.Filled.Language,
+                            contentDescription = null,
+                            tint = TacticalCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Text(
+                            text = strings.labelLanguage,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = TacticalCyan,
+                            fontWeight = FontWeight.Bold
                         )
                     }
-                }
-                HorizontalDivider(color = TacticalBorder)
-            }
-
-            item {
-                Text(
-                    text = stringResource(R.string.label_quality_preset),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TacticalTextSecondary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    GraphicsQuality.entries.forEach { preset ->
-                        val active = uiState.graphicsQuality == preset
-                        Surface(
-                            color = if (active) DesertGold else Color(0x66121A17),
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, if (active) DesertGold else TacticalBorder),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable { onSelectQuality(preset) }
-                                .testTag("quality_${preset.name.lowercase()}")
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = preset.label,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (active) Color(0xFF121714) else TacticalTextPrimary
-                                )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        AppLanguage.entries.forEach { lang ->
+                            val active = uiState.language == lang
+                            Surface(
+                                color = if (active) TacticalCyan else Color(0x66121A17),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.2.dp, if (active) TacticalCyan else TacticalBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSelectLanguage(lang) }
+                                    .testTag("lang_${lang.code}")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = lang.nativeLabel,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = if (active) Color(0xFF0A1412) else TacticalTextPrimary
+                                    )
+                                }
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                Text(
-                    text = stringResource(R.string.label_time_of_day),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TacticalTextSecondary
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TimeOfDay.entries.chunked(2).forEach { pair ->
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            pair.forEach { tod ->
-                                val active = uiState.timeOfDay == tod
-                                Surface(
-                                    color = if (active) TacticalOlive else Color(0x66121A17),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, if (active) TacticalOlive else TacticalBorder),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable { onSelectTimeOfDay(tod) }
-                                        .testTag("tod_${tod.name.lowercase()}")
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = tod.label,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = if (active) Color(0xFF121714) else TacticalTextPrimary
-                                        )
+                item {
+                    HorizontalDivider(color = TacticalBorder.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = strings.labelQualityPreset,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TacticalTextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        GraphicsQuality.entries.forEach { preset ->
+                            val active = uiState.graphicsQuality == preset
+                            Surface(
+                                color = if (active) DesertGold else Color(0x66121A17),
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (active) DesertGold else TacticalBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSelectQuality(preset) }
+                                    .testTag("quality_${preset.name.lowercase()}")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = strings.translateQuality(preset),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (active) Color(0xFF121714) else TacticalTextPrimary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
+                    Text(
+                        text = strings.labelTimeOfDay,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = TacticalTextSecondary
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        TimeOfDay.entries.chunked(2).forEach { pair ->
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                pair.forEach { tod ->
+                                    val active = uiState.timeOfDay == tod
+                                    Surface(
+                                        color = if (active) TacticalOlive else Color(0x66121A17),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, if (active) TacticalOlive else TacticalBorder),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onSelectTimeOfDay(tod) }
+                                            .testTag("tod_${tod.name.lowercase()}")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = strings.translateTimeOfDay(tod),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (active) Color(0xFF121714) else TacticalTextPrimary
+                                            )
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            item {
-                HorizontalDivider(color = TacticalBorder)
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = stringResource(R.string.label_render_stats),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = DesertGold
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                val snap = uiState.snapshot
-                val q = uiState.graphicsQuality
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    StatLine("Frame Rate", "${snap.fps} FPS")
-                    StatLine("Personnel (Vis / Active)", "${snap.visibleNpcCount} / ${snap.activeNpcCount}")
-                    StatLine("Drivable Vehicles", "${snap.drivableVehicleCount}")
-                    StatLine("Enterable Buildings", "${snap.interactiveDoorCount}")
-                    StatLine("Player Anim State", snap.animState.displayLabel)
-                    StatLine("Draw Calls", "${snap.drawCalls}")
-                    StatLine("Visible Triangles", "${snap.visibleTriangles}")
-                    StatLine("Frustum Culled Sectors", "${snap.culledChunks}")
-                    StatLine("Shadow Map", if (q.shadowsEnabled) "${q.shadowMapSize}px ${if (q.pcfShadows) "PCF" else "Hard"}" else "Off")
-                    StatLine("LOD Detail Range", "${q.detailLodDistance.toInt()}m / ${q.maxDrawDistance.toInt()}m")
+                item {
+                    HorizontalDivider(color = TacticalBorder)
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(
+                        text = strings.labelRenderStats,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = DesertGold
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    val snap = uiState.snapshot
+                    val q = uiState.graphicsQuality
+                    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        StatLine(strings.statFps, "${snap.fps} ${strings.fpsUnit}")
+                        StatLine(strings.statPersonnel, "${snap.visibleNpcCount} / ${snap.activeNpcCount}")
+                        StatLine(strings.statVehicles, "${snap.drivableVehicleCount}")
+                        StatLine(strings.statBuildings, "${snap.interactiveDoorCount}")
+                        StatLine(strings.statAnimState, strings.translateAnimState(snap.animState))
+                        StatLine(strings.statDrawCalls, "${snap.drawCalls}")
+                        StatLine(strings.statTriangles, "${snap.visibleTriangles}")
+                        StatLine(strings.statCulled, "${snap.culledChunks}")
+                        StatLine(
+                            strings.statShadowMap,
+                            if (q.shadowsEnabled) "${q.shadowMapSize}px ${if (q.pcfShadows) "PCF" else strings.shadowHard}" else strings.shadowOff
+                        )
+                        StatLine(strings.statLodRange, "${q.detailLodDistance.toInt()}${strings.metersUnit} / ${q.maxDrawDistance.toInt()}${strings.metersUnit}")
+                    }
                 }
             }
         }

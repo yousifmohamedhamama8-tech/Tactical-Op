@@ -26,11 +26,12 @@ private val TacticalDarkColorScheme = darkColorScheme(
 
 @Composable
 fun MilitaryBaseTheme(
+    isArabic: Boolean = false,
     content: @Composable () -> Unit
 ) {
     MaterialTheme(
         colorScheme = TacticalDarkColorScheme,
-        typography = AppTypography,
+        typography = if (isArabic) ArabicTypography else AppTypography,
         content = content
     )
 }
