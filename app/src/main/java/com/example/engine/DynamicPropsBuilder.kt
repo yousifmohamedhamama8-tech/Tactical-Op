@@ -6,7 +6,11 @@ enum class SoldierAppearance {
     REGULAR_OLIVE,
     DESERT_PATROL,
     GUARD_HEAVY,
-    LEADER_OFFICER
+    LEADER_OFFICER,
+    CHEF_WHITE,
+    MEDICAL_DOCTOR,
+    MEDICAL_NURSE,
+    MEDICAL_PATIENT
 }
 
 data class HumanoidMeshSet(
@@ -50,7 +54,7 @@ data class DynamicPropMeshes(
 }
 
 /**
- * Builds articulated 3D human soldier rigs (4 distinct uniform variants + LOD stand-ins),
+ * Builds articulated 3D human soldier, kitchen, and medical rigs (8 distinct uniform variants + LOD stand-ins),
  * a fictional simulation rifle prop, animated swinging building door leaves,
  * rotating Air Defense radar dish, and ceremonial parade flags.
  */
@@ -79,6 +83,11 @@ object DynamicPropsBuilder {
         val skin: FloatArray
         val isLeader = (appearance == SoldierAppearance.LEADER_OFFICER)
         val isGuard = (appearance == SoldierAppearance.GUARD_HEAVY)
+        val isChef = (appearance == SoldierAppearance.CHEF_WHITE)
+        val isDoctor = (appearance == SoldierAppearance.MEDICAL_DOCTOR)
+        val isNurse = (appearance == SoldierAppearance.MEDICAL_NURSE)
+        val isPatient = (appearance == SoldierAppearance.MEDICAL_PATIENT)
+        val isCivilianStaff = isChef || isDoctor || isNurse || isPatient
 
         when (appearance) {
             SoldierAppearance.REGULAR_OLIVE -> {
@@ -109,42 +118,115 @@ object DynamicPropsBuilder {
                 headgear = Palette.HAZARD_RED // Distinct crimson instructor/command beret
                 skin = floatArrayOf(0.74f, 0.59f, 0.48f)
             }
+            SoldierAppearance.CHEF_WHITE -> {
+                shirt = floatArrayOf(0.94f, 0.95f, 0.96f) // Crisp white chef jacket
+                vest = floatArrayOf(0.20f, 0.22f, 0.25f)  // Dark kitchen apron
+                pants = floatArrayOf(0.18f, 0.20f, 0.23f) // Dark kitchen trousers
+                headgear = floatArrayOf(0.96f, 0.97f, 0.98f) // White chef toque
+                skin = floatArrayOf(0.73f, 0.58f, 0.47f)
+            }
+            SoldierAppearance.MEDICAL_DOCTOR -> {
+                shirt = floatArrayOf(0.93f, 0.96f, 0.97f) // White doctor lab coat
+                vest = floatArrayOf(0.20f, 0.50f, 0.58f)  // Teal inner scrub collar
+                pants = floatArrayOf(0.22f, 0.28f, 0.34f) // Slate trousers
+                headgear = floatArrayOf(0.20f, 0.16f, 0.14f) // Hair cap
+                skin = floatArrayOf(0.77f, 0.62f, 0.52f)
+            }
+            SoldierAppearance.MEDICAL_NURSE -> {
+                shirt = floatArrayOf(0.18f, 0.58f, 0.64f) // Clinical teal scrubs
+                vest = floatArrayOf(0.14f, 0.48f, 0.55f)  // Scrub pocket trim
+                pants = floatArrayOf(0.16f, 0.52f, 0.58f) // Matching scrub pants
+                headgear = floatArrayOf(0.92f, 0.96f, 0.98f) // Clinical cap
+                skin = floatArrayOf(0.71f, 0.56f, 0.46f)
+            }
+            SoldierAppearance.MEDICAL_PATIENT -> {
+                shirt = floatArrayOf(0.66f, 0.78f, 0.86f) // Soft light-blue hospital attire
+                vest = floatArrayOf(0.58f, 0.72f, 0.80f)
+                pants = floatArrayOf(0.54f, 0.66f, 0.75f)
+                headgear = floatArrayOf(0.24f, 0.19f, 0.15f) // Hair cap
+                skin = floatArrayOf(0.74f, 0.59f, 0.49f)
+            }
         }
 
         // 1. Torso (origin at pelvis Y = 0.90m, extends upward +0.58m)
         val torsoMb = MeshBuilder("torso_$appearance")
-        torsoMb.addBox(0f, -0.04f, 0f, 0.42f, 0.16f, 0.25f, MaterialType.CMU_BLOCK, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
-        torsoMb.addBox(0f, 0.10f, 0f, 0.44f, 0.48f, 0.26f, MaterialType.CMU_BLOCK, shirt[0], shirt[1], shirt[2], 0f, 1f, skipBottom = false)
-        // Tactical plate carrier vest & ammo/utility pouches
-        torsoMb.addBox(0f, 0.16f, 0f, 0.47f, 0.36f, 0.30f, MaterialType.METAL_PAINTED, vest[0], vest[1], vest[2], 0f, 1f, skipBottom = false)
-        // Rear field pack (regular/guard) or radio pack (leader)
-        torsoMb.addBox(0f, 0.15f, -0.22f, 0.33f, 0.38f, 0.15f, MaterialType.CMU_BLOCK, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
-        if (isLeader) {
-            // Gold officer shoulder epaulets, command chest bar, and tall comms antenna
-            torsoMb.addBox(-0.22f, 0.55f, 0f, 0.11f, 0.05f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
-            torsoMb.addBox(0.22f, 0.55f, 0f, 0.11f, 0.05f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
-            torsoMb.addBox(0f, 0.40f, 0.16f, 0.24f, 0.07f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
-            torsoMb.addCylinderY(-0.12f, 0.52f, -0.24f, 0.014f, 0.008f, 0.65f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
-        } else if (isGuard) {
-            // High-visibility security chest band & radio whip
-            torsoMb.addBox(0f, 0.36f, 0.16f, 0.42f, 0.06f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
-            torsoMb.addCylinderY(-0.12f, 0.52f, -0.24f, 0.012f, 0.008f, 0.52f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+        if (isCivilianStaff) {
+            torsoMb.addBox(0f, -0.04f, 0f, 0.40f, 0.15f, 0.24f, MaterialType.CMU_BLOCK, pants[0], pants[1], pants[2], 0f, 1f, skipBottom = false)
+            torsoMb.addBox(0f, 0.10f, 0f, 0.43f, 0.48f, 0.25f, MaterialType.CMU_BLOCK, shirt[0], shirt[1], shirt[2], 0f, 1f, skipBottom = false)
+            when {
+                isChef -> {
+                    // Kitchen waist apron front panel & double-breasted coat buttons
+                    torsoMb.addBox(0f, -0.10f, 0.135f, 0.38f, 0.44f, 0.03f, MaterialType.CMU_BLOCK, vest[0], vest[1], vest[2], 0f, 1f, skipBottom = false)
+                    torsoMb.addBox(0f, 0.51f, 0.132f, 0.20f, 0.05f, 0.02f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f)
+                }
+                isDoctor -> {
+                    // Long white coat front panels, teal inner shirt strip, stethoscope accent & red medical badge
+                    torsoMb.addBox(0f, 0.18f, 0.132f, 0.13f, 0.36f, 0.02f, MaterialType.CMU_BLOCK, vest[0], vest[1], vest[2], 0f, 1f)
+                    torsoMb.addBox(-0.14f, 0.44f, 0.135f, 0.04f, 0.14f, 0.03f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                    torsoMb.addBox(0.14f, 0.44f, 0.135f, 0.04f, 0.14f, 0.03f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                    torsoMb.addBox(0.12f, 0.38f, 0.142f, 0.08f, 0.06f, 0.02f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f)
+                }
+                isNurse -> {
+                    // Scrub pocket & clinical ID badge
+                    torsoMb.addBox(-0.11f, 0.40f, 0.135f, 0.09f, 0.07f, 0.02f, MaterialType.CONCRETE, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], 0f, 1f)
+                    torsoMb.addBox(-0.11f, 0.40f, 0.144f, 0.05f, 0.03f, 0.01f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f)
+                }
+                else -> {
+                    // Patient hospital gown collar trim
+                    torsoMb.addBox(0f, 0.50f, 0.13f, 0.24f, 0.06f, 0.02f, MaterialType.CONCRETE, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], 0f, 1f)
+                }
+            }
         } else {
-            torsoMb.addCylinderY(-0.12f, 0.52f, -0.24f, 0.012f, 0.008f, 0.45f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+            torsoMb.addBox(0f, -0.04f, 0f, 0.42f, 0.16f, 0.25f, MaterialType.CMU_BLOCK, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+            torsoMb.addBox(0f, 0.10f, 0f, 0.44f, 0.48f, 0.26f, MaterialType.CMU_BLOCK, shirt[0], shirt[1], shirt[2], 0f, 1f, skipBottom = false)
+            // Tactical plate carrier vest & ammo/utility pouches
+            torsoMb.addBox(0f, 0.16f, 0f, 0.47f, 0.36f, 0.30f, MaterialType.METAL_PAINTED, vest[0], vest[1], vest[2], 0f, 1f, skipBottom = false)
+            // Rear field pack (regular/guard) or radio pack (leader)
+            torsoMb.addBox(0f, 0.15f, -0.22f, 0.33f, 0.38f, 0.15f, MaterialType.CMU_BLOCK, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+            if (isLeader) {
+                // Gold officer shoulder epaulets, command chest bar, and tall comms antenna
+                torsoMb.addBox(-0.22f, 0.55f, 0f, 0.11f, 0.05f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                torsoMb.addBox(0.22f, 0.55f, 0f, 0.11f, 0.05f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                torsoMb.addBox(0f, 0.40f, 0.16f, 0.24f, 0.07f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                torsoMb.addCylinderY(-0.12f, 0.52f, -0.24f, 0.014f, 0.008f, 0.65f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+            } else if (isGuard) {
+                // High-visibility security chest band & radio whip
+                torsoMb.addBox(0f, 0.36f, 0.16f, 0.42f, 0.06f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                torsoMb.addCylinderY(-0.12f, 0.52f, -0.24f, 0.012f, 0.008f, 0.52f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+            } else {
+                torsoMb.addCylinderY(-0.12f, 0.52f, -0.24f, 0.012f, 0.008f, 0.45f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+            }
         }
 
         // 2. Head (origin at neck base Y = 0.0, extends upward +0.34m)
         val headMb = MeshBuilder("head_$appearance")
         headMb.addCylinderY(0f, 0f, 0f, 0.07f, 0.07f, 0.09f, 8, MaterialType.CONCRETE, skin[0], skin[1], skin[2])
         headMb.addDome(0f, 0.18f, 0f, 0.125f, 0.14f, 0.135f, 6, 10, MaterialType.CONCRETE, skin[0], skin[1], skin[2], fullSphere = true)
-        if (isLeader) {
-            // Distinct tilted command beret with gold crest badge
-            headMb.addDome(0.02f, 0.24f, -0.01f, 0.16f, 0.10f, 0.16f, 5, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2], fullSphere = false)
-            headMb.addBox(0.02f, 0.26f, 0.14f, 0.06f, 0.06f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
-        } else {
-            // Combat helmet shell + tactical goggles
-            headMb.addDome(0f, 0.20f, -0.01f, 0.155f, 0.145f, 0.165f, 6, 10, MaterialType.METAL_PAINTED, headgear[0], headgear[1], headgear[2], fullSphere = false)
-            headMb.addBox(0f, 0.20f, 0.13f, 0.20f, 0.06f, 0.05f, MaterialType.GLASS, 0.18f, 0.24f, 0.28f, 0f, 1f)
+        when {
+            isLeader -> {
+                // Distinct tilted command beret with gold crest badge
+                headMb.addDome(0.02f, 0.24f, -0.01f, 0.16f, 0.10f, 0.16f, 5, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2], fullSphere = false)
+                headMb.addBox(0.02f, 0.26f, 0.14f, 0.06f, 0.06f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+            }
+            isChef -> {
+                // Tall white pleated culinary chef toque hat
+                headMb.addCylinderY(0f, 0.25f, 0f, 0.135f, 0.145f, 0.11f, 10, MaterialType.CONCRETE, headgear[0], headgear[1], headgear[2])
+                headMb.addDome(0f, 0.36f, 0f, 0.155f, 0.11f, 0.155f, 5, 10, MaterialType.CONCRETE, headgear[0], headgear[1], headgear[2], fullSphere = false)
+            }
+            isNurse -> {
+                // Clean surgical/clinical cap with teal accent band
+                headMb.addDome(0f, 0.21f, -0.01f, 0.142f, 0.12f, 0.148f, 5, 10, MaterialType.CONCRETE, headgear[0], headgear[1], headgear[2], fullSphere = false)
+                headMb.addBox(0f, 0.24f, 0.13f, 0.10f, 0.04f, 0.03f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f)
+            }
+            isDoctor || isPatient -> {
+                // Natural dark hair dome (no combat helmet indoors)
+                headMb.addDome(0f, 0.20f, -0.015f, 0.135f, 0.125f, 0.142f, 5, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2], fullSphere = false)
+            }
+            else -> {
+                // Combat helmet shell + tactical goggles
+                headMb.addDome(0f, 0.20f, -0.01f, 0.155f, 0.145f, 0.165f, 6, 10, MaterialType.METAL_PAINTED, headgear[0], headgear[1], headgear[2], fullSphere = false)
+                headMb.addBox(0f, 0.20f, 0.13f, 0.20f, 0.06f, 0.05f, MaterialType.GLASS, 0.18f, 0.24f, 0.28f, 0f, 1f)
+            }
         }
 
         // 3. Legs & Arms (hip/shoulder pivoted)

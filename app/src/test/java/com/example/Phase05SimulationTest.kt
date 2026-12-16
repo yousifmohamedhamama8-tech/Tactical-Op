@@ -63,13 +63,13 @@ class Phase05SimulationTest {
         var sawAscent = false
         var verifiedSmokeCount = 0
 
-        // Step through countdown (5s), camera approach (1.45s), vehicle present (3.1s), separate pause (1.1s), and ascent
-        for (step in 0 until 420) {
+        // Step through countdown (5s), camera approach (1.75s), cylinder elev (2.55s), cover open (1.35s), missile emerge (2.15s), pause (1.15s), and ascent
+        for (step in 0 until 540) {
             worldTime += dt
             controller.update(dt, worldTime, emptyList(), emptyList(), emptyList(), stations, vehicleManager, npcManager, null)
             if (controller.launchPhase == LaunchSimPhase.ASCENT && controller.launchRocketY > 1.5f) {
                 sawAscent = true
-                val nozzleY = TpsController.LAUNCH_HINGE_Y + controller.launchRocketY
+                val nozzleY = controller.currentMissileNozzleWorldY()
                 for (p in controller.visualEffects) {
                     if (p.isAlive && p.isSmoke) {
                         verifiedSmokeCount++
@@ -105,10 +105,10 @@ class Phase05SimulationTest {
         // Provide the 4 barracks interactive doors matching BaseSpecializedZonesBuilder
         val dummyAabb = com.example.engine.AABB(0f, 0f, 0f, 0f, 0f, 0f)
         val barracksDoors = listOf(
-            InteractiveDoor("barracks_1", "BARRACKS 01", -96f, 0.35f, -31.5f, 0f, -97f, -31.5f, -95f, -31.5f, dummyAabb),
-            InteractiveDoor("barracks_2", "BARRACKS 02", -96f, 0.35f, -15.5f, 0f, -97f, -15.5f, -95f, -15.5f, dummyAabb),
-            InteractiveDoor("barracks_3", "BARRACKS 03", -72f, 0.35f, -31.5f, 0f, -73f, -31.5f, -71f, -31.5f, dummyAabb),
-            InteractiveDoor("barracks_4", "BARRACKS 04", -72f, 0.35f, -15.5f, 0f, -73f, -15.5f, -71f, -15.5f, dummyAabb)
+            InteractiveDoor("barracks_1", "BARRACKS 01", -105f, 0.35f, -9.25f, 0f, -106.2f, -9.25f, -103.8f, -9.25f, dummyAabb),
+            InteractiveDoor("barracks_2", "BARRACKS 02", -67f, 0.35f, -9.25f, 0f, -68.2f, -9.25f, -65.8f, -9.25f, dummyAabb),
+            InteractiveDoor("barracks_3", "BARRACKS 03", -105f, 0.35f, 16.25f, 180f, -106.2f, 16.25f, -103.8f, 16.25f, dummyAabb),
+            InteractiveDoor("barracks_4", "BARRACKS 04", -67f, 0.35f, 16.25f, 180f, -68.2f, 16.25f, -65.8f, 16.25f, dummyAabb)
         )
 
         assertTrue("DUSK_OPS must trigger nightly routine", TimeOfDay.DUSK_OPS.isNightRoutineActive)
@@ -118,9 +118,10 @@ class Phase05SimulationTest {
         val dt = 0.25f
         val observedPhases = mutableSetOf<NightRoutinePhase>()
 
-        // Simulate 180 seconds of nighttime so all 4 stages (Assembly -> Handover -> Barracks -> Overnight) complete
-        for (tick in 0 until 720) {
+        // Simulate 220 seconds of nighttime so all 4 stages (Assembly -> Handover -> Barracks -> Overnight) complete cleanly via roads & doors
+        for (tick in 0 until 880) {
             worldTime += dt
+            barracksDoors.forEach { it.update(dt) }
             npcManager.updateAll(
                 dt = dt,
                 worldTime = worldTime,
@@ -170,8 +171,9 @@ class Phase05SimulationTest {
 
         // Now switch back to daytime and verify clean Morning Wake-Up -> DAYTIME restoration
         var sawWakeUp = false
-        for (tick in 0 until 480) {
+        for (tick in 0 until 800) {
             worldTime += dt
+            barracksDoors.forEach { it.update(dt) }
             npcManager.updateAll(
                 dt = dt,
                 worldTime = worldTime,

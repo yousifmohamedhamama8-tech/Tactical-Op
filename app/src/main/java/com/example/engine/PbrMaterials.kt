@@ -146,6 +146,7 @@ enum class GraphicsQuality(
 
 enum class TimeOfDay(
     val label: String,
+    val defaultHours: Float,
     val sunDir: Vec3,
     val sunColor: Vec3,
     val sunIntensity: Float,
@@ -158,6 +159,7 @@ enum class TimeOfDay(
 ) {
     MORNING(
         label = "07:30 Morning",
+        defaultHours = 7.5f,
         sunDir = Vec3(0.62f, 0.48f, 0.62f).normalized(),
         sunColor = Vec3(1.0f, 0.93f, 0.82f),
         sunIntensity = 3.1f,
@@ -169,7 +171,8 @@ enum class TimeOfDay(
         nightFactor = 0.12f
     ),
     MIDDAY(
-        label = "13:00 Clear",
+        label = "12:00 Noon",
+        defaultHours = 12.0f,
         sunDir = Vec3(0.38f, 0.82f, 0.42f).normalized(),
         sunColor = Vec3(1.0f, 0.98f, 0.93f),
         sunIntensity = 3.6f,
@@ -181,7 +184,8 @@ enum class TimeOfDay(
         nightFactor = 0.0f
     ),
     GOLDEN_HOUR(
-        label = "17:45 Golden",
+        label = "17:45 Sunset",
+        defaultHours = 17.75f,
         sunDir = Vec3(-0.74f, 0.29f, 0.60f).normalized(),
         sunColor = Vec3(1.0f, 0.71f, 0.42f),
         sunIntensity = 3.0f,
@@ -193,7 +197,8 @@ enum class TimeOfDay(
         nightFactor = 0.55f
     ),
     DUSK_OPS(
-        label = "20:15 Night Ops",
+        label = "21:00 Night",
+        defaultHours = 21.0f,
         sunDir = Vec3(-0.68f, 0.24f, -0.70f).normalized(),
         sunColor = Vec3(0.38f, 0.48f, 0.76f),
         sunIntensity = 0.65f,

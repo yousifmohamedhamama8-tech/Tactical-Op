@@ -99,7 +99,8 @@ class NightlyBaseRoutineCoordinator {
     private val handoverQueueOrder = ArrayDeque<String>()
 
     /**
-     * Returns true if the soldier remains on security/command watch overnight instead of going to sleep.
+     * Returns true if the NPC remains on 24/7 watch, control-room, kitchen, or hospital duty
+     * instead of marching to barracks beds overnight.
      */
     fun isNightDutyGuard(npc: NpcSoldier): Boolean {
         if (npc.role == NpcRole.BASE_PATROL && (npc.id.endsWith("_1") || npc.id.endsWith("_2"))) {
@@ -114,7 +115,17 @@ class NightlyBaseRoutineCoordinator {
             NpcRole.MISSILE_OPERATOR,
             NpcRole.MISSILE_COMMANDER,
             NpcRole.MISSILE_DISPLAY_ANALYST,
-            NpcRole.MECHANIC_WORKING -> true
+            NpcRole.MECHANIC_WORKING,
+            NpcRole.KITCHEN_HEAD_CHEF,
+            NpcRole.KITCHEN_ASSISTANT_CHEF,
+            NpcRole.KITCHEN_PREP_STAFF,
+            NpcRole.KITCHEN_SERVING_STAFF,
+            NpcRole.KITCHEN_CLEANING_STAFF,
+            NpcRole.HOSPITAL_DOCTOR,
+            NpcRole.HOSPITAL_NURSE,
+            NpcRole.HOSPITAL_RECEPTIONIST,
+            NpcRole.HOSPITAL_PATIENT_BED,
+            NpcRole.HOSPITAL_PATIENT_WAITING -> true
             else -> false
         }
     }
@@ -127,7 +138,8 @@ class NightlyBaseRoutineCoordinator {
         isNightTime: Boolean,
         soldiers: List<NpcSoldier>,
         doors: List<InteractiveDoor>,
-        colliders: List<AABB>
+        colliders: List<AABB>,
+        vehicles: List<DrivableVehicle> = emptyList()
     ) {
         phaseElapsedSec += dt
 
@@ -145,9 +157,8 @@ class NightlyBaseRoutineCoordinator {
             return
         }
 
-        // 2. Drive per-NPC movement & state transitions for all non-guard participants
+        // 2. Drive per-NPC movement & state transitions for all non-guard participants (100% wall-safe!)
         var assembledCount = 0
-        var handedOverPendingCount = 0
         var sleepingCount = 0
         var awakeReturningCount = 0
 
@@ -157,7 +168,17 @@ class NightlyBaseRoutineCoordinator {
 
             when (npc.nightState) {
                 NpcNightState.MOVING_TO_ASSEMBLY -> {
-                    val arrived = moveNpcTowards(npc, npc.routineTargetX, npc.routineTargetZ, dt, worldTime, speed = 2.05f, soldiers = soldiers, colliders = colliders, avoidWalls = false)
+                    val arrived = if (npc.routeQueue.isNotEmpty()) {
+                        BaseNavigationGraph.followRouteWithFullCollision(
+                            npc = npc, dt = dt, speed = 2.15f,
+                            soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles
+                        )
+                    } else {
+                        BaseNavigationGraph.moveNpcWithFullCollision(
+                            npc = npc, tx = npc.routineTargetX, tz = npc.routineTargetZ, dt = dt, speed = 2.05f,
+                            soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles
+                        )
+                    }
                     if (arrived) {
                         npc.nightState = NpcNightState.IN_ASSEMBLY_LINE
                         npc.yawDeg = npc.routineTargetYaw
@@ -166,7 +187,7 @@ class NightlyBaseRoutineCoordinator {
                 }
                 NpcNightState.IN_ASSEMBLY_LINE -> {
                     assembledCount++
-                    npc.yawDeg = lerpAngleDeg(npc.yawDeg, npc.routineTargetYaw, 1f - exp(-7f * dt))
+                    npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, npc.routineTargetYaw, 1f - exp(-7f * dt))
                     if (npc.isRoutineLeader) {
                         HumanoidPose.setSupervising(npc.pose, worldTime, npc.phaseOffset)
                     } else {
@@ -174,8 +195,10 @@ class NightlyBaseRoutineCoordinator {
                     }
                 }
                 NpcNightState.MOVING_TO_ARMORY -> {
-                    handedOverPendingCount++
-                    val arrived = followRouteAndMove(npc, dt, worldTime, speed = 2.15f, soldiers = soldiers, colliders = colliders)
+                    val arrived = BaseNavigationGraph.followRouteWithFullCollision(
+                        npc = npc, dt = dt, speed = 2.15f,
+                        soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles
+                    )
                     if (arrived) {
                         npc.nightState = NpcNightState.HANDING_OVER_WEAPON
                         npc.routineActionTimer = 0f
@@ -184,8 +207,7 @@ class NightlyBaseRoutineCoordinator {
                     }
                 }
                 NpcNightState.HANDING_OVER_WEAPON -> {
-                    handedOverPendingCount++
-                    npc.yawDeg = lerpAngleDeg(npc.yawDeg, 180f, 1f - exp(-9f * dt))
+                    npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, 180f, 1f - exp(-9f * dt))
                     npc.routineActionTimer += dt
                     val dur = 1.6f
                     val frac = (npc.routineActionTimer / dur).coerceIn(0f, 1f)
@@ -200,7 +222,7 @@ class NightlyBaseRoutineCoordinator {
                     if (npc.routineActionTimer >= dur) {
                         releaseArmorySlot(npc.id)
                         assignNextFromArmoryQueue(soldiers)
-                        // Transition this soldier cleanly to Stage C (Return to Barracks)
+                        // Transition this soldier cleanly to Stage C (Return to Barracks via safe road corridor)
                         sendSoldierToBarracks(npc)
                     }
                 }
@@ -209,28 +231,41 @@ class NightlyBaseRoutineCoordinator {
                     if (bed == null) {
                         npc.nightState = NpcNightState.IN_ASSEMBLY_LINE
                     } else {
-                        autoOpenBarracksDoorIfNear(npc, bed.barracksId, doors)
-                        val arrived = followRouteAndMove(npc, dt, worldTime, speed = 2.0f, soldiers = soldiers, colliders = colliders)
+                        BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 5.4f)
+                        val arrived = BaseNavigationGraph.followRouteWithFullCollision(
+                            npc = npc, dt = dt, speed = 2.0f,
+                            soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles
+                        )
                         if (arrived) {
-                            autoOpenBarracksDoorIfNear(npc, bed.barracksId, doors, forceRadius = 6.0f)
-                            npc.nightState = NpcNightState.ENTERING_BARRACKS
-                            npc.routeQueue.clear()
-                            npc.routeQueue.addLast(bed.doorInsideX to bed.doorInsideZ)
-                            npc.routeQueue.addLast(bed.aisleX to bed.aisleZ)
-                            npc.routeQueue.addLast(bed.bedSideX to bed.bedSideZ)
+                            // Strictly wait outside doorway until door swings open (>= 0.55f) before entering!
+                            val doorOpen = BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 6.5f)
+                            if (doorOpen) {
+                                npc.nightState = NpcNightState.ENTERING_BARRACKS
+                                npc.routeQueue.clear()
+                                npc.routeQueue.addLast(bed.doorInsideX to bed.doorInsideZ)
+                                npc.routeQueue.addLast(bed.aisleX to bed.aisleZ)
+                                npc.routeQueue.addLast(bed.bedSideX to bed.bedSideZ)
+                            } else {
+                                npc.speedMps = 0f
+                                HumanoidPose.setIdle(npc.pose, worldTime, npc.phaseOffset, npc.hasActiveWeapon)
+                            }
                         }
                     }
                 }
                 NpcNightState.ENTERING_BARRACKS -> {
                     val bed = npc.assignedBed
                     if (bed != null) {
-                        autoOpenBarracksDoorIfNear(npc, bed.barracksId, doors, forceRadius = 6.0f)
-                        // Smoothly step up onto the 0.57m interior barracks floor once past doorway
+                        BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 7.5f)
+                        // Smoothly step up onto the 0.57m interior barracks floor once passing entrance threshold
                         npc.y += (0.57f - npc.y) * (1f - exp(-10f * dt))
-                        val arrived = followRouteAndMove(npc, dt, worldTime, speed = 1.75f, soldiers = soldiers, colliders = colliders, skipStaticAvoid = true)
+                        // FULL wall & bunk-frame collision enforced indoors — NEVER skips static colliders!
+                        val arrived = BaseNavigationGraph.followRouteWithFullCollision(
+                            npc = npc, dt = dt, speed = 1.75f,
+                            soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
+                            arrivalRadius = 0.42f
+                        )
                         if (arrived) {
                             npc.y = 0.57f
-                            // Some soldiers sit briefly on the bed edge before lying down; others lie down directly
                             if (npc.sitBeforeSleepSec > 0.1f) {
                                 npc.nightState = NpcNightState.SITTING_ON_BED
                                 npc.routineActionTimer = 0f
@@ -254,7 +289,7 @@ class NightlyBaseRoutineCoordinator {
                         npc.x += (bed.bedSideX - npc.x) * (1f - exp(-7f * dt))
                         npc.z += (bed.bedSideZ - npc.z) * (1f - exp(-7f * dt))
                         npc.y = 0.57f
-                        npc.yawDeg = lerpAngleDeg(npc.yawDeg, bed.bedYawDeg, 1f - exp(-8f * dt))
+                        npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, bed.bedYawDeg, 1f - exp(-8f * dt))
                         HumanoidPose.setSittingOnBed(npc.pose, worldTime, npc.phaseOffset)
                         if (npc.routineActionTimer >= npc.sitBeforeSleepSec) {
                             enterSleepingPose(npc, bed)
@@ -269,7 +304,7 @@ class NightlyBaseRoutineCoordinator {
                         npc.z += (bed.sleepCenterZ - npc.z) * (1f - exp(-8f * dt))
                         npc.y += (bed.mattressTopY - npc.y) * (1f - exp(-8f * dt))
                         // Face toward foot of bed (+local Z) so head rests accurately on the pillow (-local Z)
-                        npc.yawDeg = lerpAngleDeg(npc.yawDeg, bed.bedYawDeg, 1f - exp(-8f * dt))
+                        npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, bed.bedYawDeg, 1f - exp(-8f * dt))
                         HumanoidPose.setSleepingOnBed(npc.pose, worldTime, npc.phaseOffset)
                     }
                 }
@@ -288,7 +323,7 @@ class NightlyBaseRoutineCoordinator {
                             npc.routeQueue.addLast(bed.aisleX to bed.aisleZ)
                             npc.routeQueue.addLast(bed.doorInsideX to bed.doorInsideZ)
                             npc.routeQueue.addLast(bed.doorApproachX to bed.doorApproachZ)
-                            autoOpenBarracksDoorIfNear(npc, bed.barracksId, doors, forceRadius = 20f)
+                            BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 22f)
                         }
                     } else {
                         npc.nightState = NpcNightState.RETURNING_TO_DAY_POST
@@ -298,12 +333,16 @@ class NightlyBaseRoutineCoordinator {
                     awakeReturningCount++
                     val bed = npc.assignedBed
                     if (bed != null) {
-                        autoOpenBarracksDoorIfNear(npc, bed.barracksId, doors, forceRadius = 8f)
+                        BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 10f)
                     }
-                    val arrived = followRouteAndMove(npc, dt, worldTime, speed = 1.9f, soldiers = soldiers, colliders = colliders, skipStaticAvoid = true)
+                    // FULL wall & door collision enforced when exiting!
+                    val arrived = BaseNavigationGraph.followRouteWithFullCollision(
+                        npc = npc, dt = dt, speed = 1.9f,
+                        soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
+                        arrivalRadius = 0.44f
+                    )
                     if (arrived) {
                         npc.y = 0.05f
-                        // Release bed and restore daytime weapon if originally armed
                         if (bed != null && bed.occupantNpcId == npc.id) {
                             bed.occupantNpcId = null
                         }
@@ -315,14 +354,20 @@ class NightlyBaseRoutineCoordinator {
                         }
                         npc.nightState = NpcNightState.RETURNING_TO_DAY_POST
                         npc.routeQueue.clear()
-                        npc.routeQueue.addLast(-86f to 3f)
-                        npc.routeQueue.addLast(npc.homeX to npc.homeZ)
+                        // Route back along paved base road network to daytime post (zero building-cutting!)
+                        for (wp in BaseNavigationGraph.computeRoadRoute(npc.x, npc.z, npc.homeX, npc.homeZ)) {
+                            npc.routeQueue.addLast(wp)
+                        }
                     }
                 }
                 NpcNightState.RETURNING_TO_DAY_POST -> {
                     awakeReturningCount++
                     npc.y += (0.05f - npc.y) * (1f - exp(-8f * dt))
-                    val arrived = followRouteAndMove(npc, dt, worldTime, speed = 2.25f, soldiers = soldiers, colliders = colliders)
+                    val arrived = BaseNavigationGraph.followRouteWithFullCollision(
+                        npc = npc, dt = dt, speed = 2.25f,
+                        soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
+                        arrivalRadius = 0.50f
+                    )
                     if (arrived) {
                         npc.nightState = NpcNightState.DAYTIME_NORMAL
                         npc.x = npc.homeX
@@ -344,14 +389,12 @@ class NightlyBaseRoutineCoordinator {
         when (phase) {
             NightRoutinePhase.STAGE_A_ASSEMBLY -> {
                 val participants = soldiers.count { isRoutineParticipant(it) }
-                // Transition to Stage B once units assemble (or after 10s max so stragglers never stall the sequence)
-                if ((assembledCount >= (participants * 0.72f).toInt() && phaseElapsedSec >= 4.0f) || phaseElapsedSec >= 11.0f) {
+                if ((assembledCount >= (participants * 0.72f).toInt() && phaseElapsedSec >= 4.0f) || phaseElapsedSec >= 18.0f) {
                     beginWeaponHandoverStage(soldiers)
                 }
             }
             NightRoutinePhase.STAGE_B_WEAPON_HANDOVER -> {
                 assignNextFromArmoryQueue(soldiers)
-                // Only advance to Stage C globally once all armed soldiers have completed weapon handover
                 val anyArmedLeft = soldiers.any {
                     isRoutineParticipant(it) && it.carriesWeaponProp && !it.hasHandedOverWeapon
                 }
@@ -363,7 +406,7 @@ class NightlyBaseRoutineCoordinator {
                 val allInBeds = soldiers.none {
                     isRoutineParticipant(it) && it.assignedBed != null && it.nightState != NpcNightState.SLEEPING_IN_BED
                 }
-                if (allInBeds || phaseElapsedSec >= 34.0f) {
+                if (allInBeds || phaseElapsedSec >= 42.0f) {
                     phase = NightRoutinePhase.STAGE_D_OVERNIGHT
                     phaseElapsedSec = 0f
                 }
@@ -372,7 +415,7 @@ class NightlyBaseRoutineCoordinator {
                 // Overnight steady state: sleeping soldiers rest in barracks, security guards hold watch
             }
             NightRoutinePhase.WAKE_TO_DAYTIME -> {
-                if (awakeReturningCount == 0 || phaseElapsedSec >= 24.0f) {
+                if (awakeReturningCount == 0 || phaseElapsedSec >= 40.0f) {
                     finishMorningReset(soldiers)
                 }
             }
@@ -382,7 +425,7 @@ class NightlyBaseRoutineCoordinator {
 
     /**
      * Stage A: Evening Assembly.
-     * Training groups stop drills; non-guard patrols march to organized unit assembly rows
+     * Training groups stop drills; non-guard patrols route along paved roads to organized unit assembly rows
      * in the Barracks Courtyard with unit leaders stationed clearly in front of their lines.
      */
     private fun beginEveningAssembly(soldiers: List<NpcSoldier>) {
@@ -410,32 +453,33 @@ class NightlyBaseRoutineCoordinator {
             npc.isRoutineLeader = isLeader
 
             if (isLeader) {
-                // Leaders stand cleanly in front of the unit assembly formation facing their squads
                 val lx = -90.5f + leaderIdx * 2.6f
                 val lz = -2.2f
                 npc.routineTargetX = lx
                 npc.routineTargetZ = lz
-                npc.routineTargetYaw = 0f // Facing South (+Z) toward assembled unit rows
+                npc.routineTargetYaw = 0f
                 leaderIdx++
             } else if (npc.role == NpcRole.TRAIN_GROUP_A ||
                 npc.role == NpcRole.TRAIN_GROUP_B ||
                 npc.role == NpcRole.TRAIN_GROUP_C_RANGE
             ) {
-                // Organized training unit rows in the central barracks courtyard walkway
                 val col = traineeIdx % 6
                 val row = traineeIdx / 6
                 npc.routineTargetX = -92.5f + col * 2.5f
                 npc.routineTargetZ = 1.2f + row * 2.3f
-                npc.routineTargetYaw = 180f // Facing North (-Z) toward leaders & armory
+                npc.routineTargetYaw = 180f
                 traineeIdx++
             } else {
-                // Off-duty patrols, runners & courtyard personnel assemble cleanly in south courtyard row
                 val col = supportIdx % 5
                 val row = supportIdx / 5
                 npc.routineTargetX = -91.5f + col * 2.7f
                 npc.routineTargetZ = 8.4f + row * 2.3f
                 npc.routineTargetYaw = 180f
                 supportIdx++
+            }
+            // Use BaseNavigationGraph so soldiers from Training/Parade/Motor Pool follow roads into Barracks Courtyard!
+            for (wp in BaseNavigationGraph.computeRoadRoute(npc.x, npc.z, npc.routineTargetX, npc.routineTargetZ)) {
+                npc.routeQueue.addLast(wp)
             }
             npc.nightState = NpcNightState.MOVING_TO_ASSEMBLY
         }
@@ -452,7 +496,6 @@ class NightlyBaseRoutineCoordinator {
         armorySlotOccupants.fill(null)
         handoverQueueOrder.clear()
 
-        // Station one supervising leader right beside the armory handover counter
         var supervisorAssigned = false
         for (npc in soldiers) {
             if (!isRoutineParticipant(npc)) continue
@@ -461,6 +504,10 @@ class NightlyBaseRoutineCoordinator {
                 npc.routineTargetX = -81.8f
                 npc.routineTargetZ = -16.8f
                 npc.routineTargetYaw = -105f
+                npc.routeQueue.clear()
+                for (wp in BaseNavigationGraph.computeRoadRoute(npc.x, npc.z, npc.routineTargetX, npc.routineTargetZ)) {
+                    npc.routeQueue.addLast(wp)
+                }
                 npc.nightState = NpcNightState.MOVING_TO_ASSEMBLY
             } else if (npc.carriesWeaponProp && !npc.hasHandedOverWeapon) {
                 handoverQueueOrder.addLast(npc.id)
@@ -477,12 +524,9 @@ class NightlyBaseRoutineCoordinator {
             armorySlotOccupants[slotIdx] = npc.id
             val (sx, sz) = armoryQueueSlots[slotIdx]
             npc.routeQueue.clear()
-            // Guide cleanly along central north-south paved corridor (-86) around pergola
-            if (npc.z > -6f) {
-                npc.routeQueue.addLast((if (sx < -86f) -91.2f else -80.8f) to -6.5f)
-                npc.routeQueue.addLast((if (sx < -86f) -91.2f else -80.8f) to -14.8f)
+            for (wp in BaseNavigationGraph.computeRoadRoute(npc.x, npc.z, sx, sz)) {
+                npc.routeQueue.addLast(wp)
             }
-            npc.routeQueue.addLast(sx to sz)
             npc.nightState = NpcNightState.MOVING_TO_ARMORY
         }
     }
@@ -497,8 +541,6 @@ class NightlyBaseRoutineCoordinator {
 
     /**
      * Stage C: Return to Barracks.
-     * Unarmed soldiers & leaders now walk to their uniquely assigned barracks beds;
-     * armed soldiers already started heading to barracks right after completing handover.
      */
     private fun beginBarracksReturnStage(soldiers: List<NpcSoldier>) {
         phase = NightRoutinePhase.STAGE_C_TO_BARRACKS
@@ -514,21 +556,17 @@ class NightlyBaseRoutineCoordinator {
     private fun sendSoldierToBarracks(npc: NpcSoldier) {
         val bed = claimUniqueBed(npc.id) ?: return
         npc.assignedBed = bed
-        // Roughly half of lower-bunk soldiers sit briefly on bed edge before lying down
         npc.sitBeforeSleepSec = if (!bed.isUpperBunk && (npc.id.hashCode() and 1) == 0) 3.2f else 0f
         npc.routeQueue.clear()
-        // Smooth corridor approach to the barracks entrance without cutting through building walls
-        val doorCorridorZ = if (bed.doorApproachZ < 0f) -6.2f else 13.0f
-        npc.routeQueue.addLast(npc.x.coerceIn(-91f, -80f) to doorCorridorZ)
-        npc.routeQueue.addLast(bed.doorApproachX to doorCorridorZ)
-        npc.routeQueue.addLast(bed.doorApproachX to bed.doorApproachZ)
+        // Strictly follow Barracks road/courtyard graph to the exact exterior doorway staging point!
+        for (wp in BaseNavigationGraph.computeRoadRoute(npc.x, npc.z, bed.doorApproachX, bed.doorApproachZ)) {
+            npc.routeQueue.addLast(wp)
+        }
         npc.nightState = NpcNightState.MOVING_TO_BARRACKS_DOOR
     }
 
     private fun claimUniqueBed(npcId: String): BarracksBedSlot? {
-        // Ensure zero duplicate claims: if already assigned, return existing bed
         bedSlots.firstOrNull { it.occupantNpcId == npcId }?.let { return it }
-        // Prioritize lower bunks first (more natural & easier to inspect visually), then upper bunks
         val freeBed = bedSlots.firstOrNull { !it.isUpperBunk && it.occupantNpcId == null }
             ?: bedSlots.firstOrNull { it.occupantNpcId == null }
             ?: return null
@@ -576,7 +614,9 @@ class NightlyBaseRoutineCoordinator {
                     npc.assignedBed?.let { if (it.occupantNpcId == npc.id) it.occupantNpcId = null }
                     npc.assignedBed = null
                     npc.routeQueue.clear()
-                    npc.routeQueue.addLast(npc.homeX to npc.homeZ)
+                    for (wp in BaseNavigationGraph.computeRoadRoute(npc.x, npc.z, npc.homeX, npc.homeZ)) {
+                        npc.routeQueue.addLast(wp)
+                    }
                     npc.nightState = NpcNightState.RETURNING_TO_DAY_POST
                 }
             }
@@ -598,131 +638,6 @@ class NightlyBaseRoutineCoordinator {
             npc.y = 0.05f
             npc.routeQueue.clear()
         }
-    }
-
-    private fun autoOpenBarracksDoorIfNear(
-        npc: NpcSoldier,
-        barracksId: String,
-        doors: List<InteractiveDoor>,
-        forceRadius: Float = 4.2f
-    ) {
-        for (door in doors) {
-            if (door.id != barracksId) continue
-            val d = door.distanceTo(npc.x, npc.z)
-            if (d < forceRadius && !door.isOpen) {
-                door.isOpen = true
-            }
-        }
-    }
-
-    private fun followRouteAndMove(
-        npc: NpcSoldier,
-        dt: Float,
-        worldTime: Float,
-        speed: Float,
-        soldiers: List<NpcSoldier>,
-        colliders: List<AABB>,
-        skipStaticAvoid: Boolean = false
-    ): Boolean {
-        val next = npc.routeQueue.firstOrNull() ?: return true
-        val arrived = moveNpcTowards(
-            npc = npc,
-            tx = next.first,
-            tz = next.second,
-            dt = dt,
-            worldTime = worldTime,
-            speed = speed,
-            soldiers = soldiers,
-            colliders = colliders,
-            avoidWalls = !skipStaticAvoid
-        )
-        if (arrived) {
-            npc.routeQueue.removeFirstOrNull()
-        }
-        return npc.routeQueue.isEmpty()
-    }
-
-    private fun moveNpcTowards(
-        npc: NpcSoldier,
-        tx: Float,
-        tz: Float,
-        dt: Float,
-        worldTime: Float,
-        speed: Float,
-        soldiers: List<NpcSoldier>,
-        colliders: List<AABB>,
-        avoidWalls: Boolean
-    ): Boolean {
-        val dx = tx - npc.x
-        val dz = tz - npc.z
-        val dist = hypot(dx, dz)
-        if (dist < 0.32f) {
-            npc.speedMps = 0f
-            return true
-        }
-
-        var dirX = dx / dist
-        var dirZ = dz / dist
-
-        // Soft NPC-to-NPC separation so soldiers never overlap or walk through one another
-        var sepX = 0f
-        var sepZ = 0f
-        for (other in soldiers) {
-            if (other === npc) continue
-            if (other.nightState == NpcNightState.SLEEPING_IN_BED) continue
-            val ox = npc.x - other.x
-            val oz = npc.z - other.z
-            val dSq = ox * ox + oz * oz
-            if (dSq in 0.0001f..0.72f) {
-                val d = kotlin.math.sqrt(dSq)
-                val push = (0.85f - d) * 0.75f
-                sepX += (ox / d) * push
-                sepZ += (oz / d) * push
-            }
-        }
-        dirX += sepX * 0.45f
-        dirZ += sepZ * 0.45f
-        val dLen = hypot(dirX, dirZ).coerceAtLeast(0.001f)
-        dirX /= dLen
-        dirZ /= dLen
-
-        val step = (speed * dt).coerceAtMost(dist)
-        var nextX = npc.x + dirX * step
-        var nextZ = npc.z + dirZ * step
-
-        if (avoidWalls) {
-            val scratch = FloatArray(2)
-            for (box in colliders) {
-                if (box.maxY < 0.4f) continue
-                if (box.pushOutCircleXZ(nextX, nextZ, 0.34f, scratch)) {
-                    nextX = scratch[0]
-                    nextZ = scratch[1]
-                }
-            }
-        }
-
-        npc.x = nextX
-        npc.z = nextZ
-        npc.speedMps = speed
-
-        val desiredYaw = (atan2(dirX.toDouble(), dirZ.toDouble()) * (180.0 / PI)).toFloat()
-        npc.yawDeg = lerpAngleDeg(npc.yawDeg, desiredYaw, 1f - exp(-9f * dt))
-        npc.walkPhase += dt * (speed * 3.8f)
-        HumanoidPose.setLocomotion(
-            out = npc.pose,
-            phase = npc.walkPhase,
-            speedNorm = (speed / 2.2f).coerceIn(0.45f, 1f),
-            isSprinting = false,
-            isCrouching = false,
-            holdingWeapon = npc.hasActiveWeapon
-        )
-        return false
-    }
-
-    private fun lerpAngleDeg(from: Float, to: Float, alpha: Float): Float {
-        var diff = ((to - from + 540f) % 360f) - 180f
-        if (diff < -180f) diff += 360f
-        return from + diff * alpha
     }
 
     companion object {

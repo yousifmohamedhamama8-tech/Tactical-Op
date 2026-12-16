@@ -38,6 +38,12 @@ class BaseAudioEngine {
     @Volatile private var workshopProximity: Float = 0f
     @Volatile private var controlRoomFactor: Float = 0f
     @Volatile private var indoorsFactor: Float = 0f
+    // Phase 06 Living Base Atmosphere controls
+    @Volatile private var nightAtmosphereFactor: Float = 0f
+    @Volatile private var kitchenProximity: Float = 0f
+    @Volatile private var diningProximity: Float = 0f
+    @Volatile private var hospitalProximity: Float = 0f
+    @Volatile private var cockpitCabinFactor: Float = 0f
 
     // Continuous vehicle engine state
     @Volatile private var vehicleEngineActive: Boolean = false
@@ -55,10 +61,13 @@ class BaseAudioEngine {
     private val voiceLock = Any()
     private val activeVoices = ArrayList<OneShotVoice>(20)
 
-    // Pre-synthesized crisp one-shot PCM buffers (Phase 02 + Phase 03)
-    private val stepWalkBuf = synthFootstep(isSprint = false, isCrouch = false)
-    private val stepSprintBuf = synthFootstep(isSprint = true, isCrouch = false)
-    private val stepCrouchBuf = synthFootstep(isSprint = false, isCrouch = true)
+    // Pre-synthesized crisp one-shot PCM buffers (Phase 02 + Phase 03 + Phase 06 indoor/outdoor footsteps)
+    private val stepWalkBuf = synthFootstep(isSprint = false, isCrouch = false, isIndoors = false)
+    private val stepSprintBuf = synthFootstep(isSprint = true, isCrouch = false, isIndoors = false)
+    private val stepCrouchBuf = synthFootstep(isSprint = false, isCrouch = true, isIndoors = false)
+    private val stepWalkIndoorBuf = synthFootstep(isSprint = false, isCrouch = false, isIndoors = true)
+    private val stepSprintIndoorBuf = synthFootstep(isSprint = true, isCrouch = false, isIndoors = true)
+    private val stepCrouchIndoorBuf = synthFootstep(isSprint = false, isCrouch = true, isIndoors = true)
     private val jumpBuf = synthJump()
     private val landBuf = synthLand()
     private val doorOpenBuf = synthDoor(opening = true)
@@ -90,6 +99,20 @@ class BaseAudioEngine {
         controlRoomFactor = controlRoomAmbience.coerceIn(0f, 1f)
     }
 
+    fun setPhase06Atmosphere(
+        nightFactor: Float,
+        kitchenFactor: Float,
+        diningFactor: Float,
+        hospitalFactor: Float,
+        cockpitFactor: Float
+    ) {
+        nightAtmosphereFactor = nightFactor.coerceIn(0f, 1f)
+        kitchenProximity = kitchenFactor.coerceIn(0f, 1f)
+        diningProximity = diningFactor.coerceIn(0f, 1f)
+        hospitalProximity = hospitalFactor.coerceIn(0f, 1f)
+        cockpitCabinFactor = cockpitFactor.coerceIn(0f, 1f)
+    }
+
     fun setVehicleEngineState(active: Boolean, speedNorm: Float, throttle: Float) {
         vehicleEngineActive = active
         vehicleSpeedNorm = speedNorm.coerceIn(0f, 1f)
@@ -116,12 +139,20 @@ class BaseAudioEngine {
         workerThread = null
     }
 
-    fun playFootstep(isSprint: Boolean, isCrouch: Boolean) {
+    fun playFootstep(isSprint: Boolean, isCrouch: Boolean, isIndoors: Boolean = false) {
         if (isMuted || isPaused) return
-        val buf = when {
-            isCrouch -> stepCrouchBuf
-            isSprint -> stepSprintBuf
-            else -> stepWalkBuf
+        val buf = if (isIndoors) {
+            when {
+                isCrouch -> stepCrouchIndoorBuf
+                isSprint -> stepSprintIndoorBuf
+                else -> stepWalkIndoorBuf
+            }
+        } else {
+            when {
+                isCrouch -> stepCrouchBuf
+                isSprint -> stepSprintBuf
+                else -> stepWalkBuf
+            }
         }
         enqueueVoice(buf, if (isCrouch) 0.55f else if (isSprint) 0.92f else 0.72f)
     }
@@ -192,6 +223,8 @@ class BaseAudioEngine {
         var lpWind2 = 0f
         var lpCadence = 0f
         var lpWork = 0f
+        var lpKitchen = 0f
+        var lpDining = 0f
         var timeSec = 0.0
         var enginePhase = 0.0
         val invSr = 1.0 / sampleRate
@@ -199,6 +232,11 @@ class BaseAudioEngine {
         var smoothTrain = 0f
         var smoothWork = 0f
         var smoothCtrlRoom = 0f
+        var smoothNight = 0f
+        var smoothKitchen = 0f
+        var smoothDining = 0f
+        var smoothHospital = 0f
+        var smoothCockpit = 0f
         var smoothEngGain = 0f
         var smoothEngRpm = 0f
 
@@ -216,6 +254,11 @@ class BaseAudioEngine {
                 val targetTrn = trainingProximity
                 val targetWrk = workshopProximity
                 val targetCtrl = controlRoomFactor
+                val targetNight = nightAtmosphereFactor
+                val targetKit = kitchenProximity
+                val targetDin = diningProximity
+                val targetHosp = hospitalProximity
+                val targetCockpit = cockpitCabinFactor
                 val targetEngGain = if (vehicleEngineActive) 1f else 0f
                 val targetEngRpm = (vehicleSpeedNorm * 0.72f + vehicleThrottle * 0.45f).coerceIn(0f, 1f)
 
@@ -225,17 +268,33 @@ class BaseAudioEngine {
                     smoothTrain += (targetTrn - smoothTrain) * 0.0008f
                     smoothWork += (targetWrk - smoothWork) * 0.0008f
                     smoothCtrlRoom += (targetCtrl - smoothCtrlRoom) * 0.0010f
+                    smoothNight += (targetNight - smoothNight) * 0.0006f
+                    smoothKitchen += (targetKit - smoothKitchen) * 0.0010f
+                    smoothDining += (targetDin - smoothDining) * 0.0010f
+                    smoothHospital += (targetHosp - smoothHospital) * 0.0010f
+                    smoothCockpit += (targetCockpit - smoothCockpit) * 0.0015f
                     smoothEngGain += (targetEngGain - smoothEngGain) * 0.0018f
                     smoothEngRpm += (targetEngRpm - smoothEngRpm) * 0.0014f
 
-                    // 1. Soft desert wind (two-pole low-pass filtered noise with slow gust LFO)
+                    // 1. Soft desert wind (muffled indoors & inside vehicle cockpit)
                     val white = rng.nextFloat() * 2f - 1f
                     val gust = 0.55f + 0.45f * sin(timeSec * 0.34).toFloat() * cos(timeSec * 0.13).toFloat()
                     val cutoff = 0.035f + 0.030f * gust
                     lpWind += (white - lpWind) * cutoff
                     lpWind2 += (lpWind - lpWind2) * (cutoff * 1.4f)
-                    val windAmp = (0.048f + 0.032f * gust) * (1f - smoothIndoors * 0.72f)
+                    val outdoorMask = (1f - smoothIndoors * 0.76f) * (1f - smoothCockpit * 0.65f)
+                    val windAmp = (0.046f + 0.030f * gust) * outdoorMask
                     var sample = lpWind2 * windAmp
+
+                    // 1B. Phase 06 Subtle Nighttime Desert Crickets (outdoors at night only)
+                    if (smoothNight > 0.35f && outdoorMask > 0.25f) {
+                        val nightBlend = ((smoothNight - 0.35f) / 0.65f).coerceIn(0f, 1f) * outdoorMask
+                        val chirpCycle = timeSec % 2.4
+                        val chirpGate = if (chirpCycle < 0.42) sin(chirpCycle * PI / 0.42).toFloat() else 0f
+                        val pulseMod = 0.5f + 0.5f * sin(timeSec * 2.0 * PI * 18.0).toFloat()
+                        val cricket = sin(timeSec * 2.0 * PI * 3650.0).toFloat() * chirpGate * pulseMod * 0.009f
+                        sample += cricket * nightBlend
+                    }
 
                     // 2. Subtle base utility / indoor HVAC hum
                     val hum = sin(timeSec * 2.0 * PI * 58.0).toFloat() * 0.008f +
@@ -273,14 +332,40 @@ class BaseAudioEngine {
                         sample += (fanHum + pingTone + chirpTone) * smoothCtrlRoom
                     }
 
-                    // 6. Responsive Military Vehicle Diesel Engine Rumble & RPM Loop
+                    // 5B. Phase 06 Working Military Kitchen (soft sizzling pan & gentle utensil clinks)
+                    if (smoothKitchen > 0.02f) {
+                        lpKitchen += (white - lpKitchen) * 0.34f
+                        val sizzle = (white - lpKitchen) * 0.026f * (0.75f + 0.25f * sin(timeSec * 3.1).toFloat())
+                        val clinkPhase = (timeSec + 0.7) % 4.6
+                        val clinkEnv = if (clinkPhase < 0.06) exp(-clinkPhase * 55.0).toFloat() else 0f
+                        val clink = sin(timeSec * 2.0 * PI * 2480.0).toFloat() * clinkEnv * 0.015f
+                        sample += (sizzle + clink) * smoothKitchen
+                    }
+
+                    // 5C. Phase 06 Dining Hall soft ambient meal murmur
+                    if (smoothDining > 0.02f) {
+                        lpDining += (white - lpDining) * 0.065f
+                        val murmurMod = 0.6f + 0.4f * sin(timeSec * 2.3).toFloat() * cos(timeSec * 1.1).toFloat()
+                        sample += lpDining * 0.032f * murmurMod * smoothDining
+                    }
+
+                    // 5D. Phase 06 Quiet Military Hospital clinical ambience & gentle vitals monitor pulse
+                    if (smoothHospital > 0.02f) {
+                        val pulseCycle = timeSec % 1.25
+                        val pulseEnv = if (pulseCycle < 0.065) exp(-pulseCycle * 45.0).toFloat() else 0f
+                        val ecgPip = sin(timeSec * 2.0 * PI * 960.0).toFloat() * pulseEnv * 0.0085f
+                        sample += ecgPip * smoothHospital
+                    }
+
+                    // 6. Responsive Military Vehicle Diesel Engine Rumble & RPM Loop (warmer cabin acoustics in cockpit)
                     if (smoothEngGain > 0.01f) {
                         val baseFreq = 38.0 + smoothEngRpm * 62.0
                         enginePhase += 2.0 * PI * baseFreq * invSr
                         if (enginePhase > 2.0 * PI * 100.0) enginePhase -= 2.0 * PI * 100.0
-                        val piston1 = sin(enginePhase).toFloat() * 0.085f
-                        val piston2 = sin(enginePhase * 2.0).toFloat() * 0.050f
-                        val piston3 = sin(enginePhase * 3.0).toFloat() * 0.024f
+                        val cabinFilter = 1f - smoothCockpit * 0.42f
+                        val piston1 = sin(enginePhase).toFloat() * (0.085f + smoothCockpit * 0.018f)
+                        val piston2 = sin(enginePhase * 2.0).toFloat() * 0.050f * cabinFilter
+                        val piston3 = sin(enginePhase * 3.0).toFloat() * 0.024f * cabinFilter
                         val chug = 0.85f + 0.15f * sin(enginePhase * 0.5).toFloat()
                         sample += (piston1 + piston2 + piston3) * chug * smoothEngGain * (0.72f + smoothEngRpm * 0.45f)
                     }
@@ -317,19 +402,24 @@ class BaseAudioEngine {
         }
     }
 
-    private fun synthFootstep(isSprint: Boolean, isCrouch: Boolean): FloatArray {
+    private fun synthFootstep(isSprint: Boolean, isCrouch: Boolean, isIndoors: Boolean): FloatArray {
         val len = (sampleRate * 0.11f).toInt()
         val out = FloatArray(len)
-        val rng = Random(if (isSprint) 101 else if (isCrouch) 202 else 303)
+        val rng = Random((if (isSprint) 101 else if (isCrouch) 202 else 303) + if (isIndoors) 500 else 0)
         var lp = 0f
-        val freq = if (isSprint) 128f else if (isCrouch) 92f else 110f
+        val freq = if (isIndoors) {
+            if (isSprint) 225f else if (isCrouch) 165f else 195f
+        } else {
+            if (isSprint) 128f else if (isCrouch) 92f else 110f
+        }
         for (i in 0 until len) {
             val t = i.toFloat() / sampleRate
-            val env = exp(-t * (if (isSprint) 34f else 42f))
-            val thud = sin(2.0 * PI * freq * t * (1.0 - t * 2.5)).toFloat() * 0.34f
+            val env = exp(-t * (if (isIndoors) 52f else if (isSprint) 34f else 42f))
+            val thud = sin(2.0 * PI * freq * t * (1.0 - t * 2.2)).toFloat() * (if (isIndoors) 0.30f else 0.34f)
             val grit = rng.nextFloat() * 2f - 1f
-            lp += (grit - lp) * (if (isSprint) 0.24f else 0.15f)
-            out[i] = (thud + lp * 0.26f) * env
+            lp += (grit - lp) * (if (isIndoors) 0.34f else if (isSprint) 0.24f else 0.15f)
+            val tileSnap = if (isIndoors) sin(2.0 * PI * 680.0 * t).toFloat() * exp(-t * 95f) * 0.16f else 0f
+            out[i] = (thud + lp * (if (isIndoors) 0.14f else 0.26f) + tileSnap) * env
         }
         return out
     }

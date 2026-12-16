@@ -176,10 +176,12 @@ class DrivableVehicle(
         localToWorld(category.seatLocalX, category.seatLocalY, category.seatLocalZ)
 
     /**
-     * Phase 05 Interior Cockpit Driver Eye Position (world coordinates).
+     * Phase 06 Interior Cockpit Driver Eye Position (world coordinates).
+     * Framed cleanly above the steering hub so all 5 physical 3D dashboard gauges,
+     * indicator bulbs, steering wheel rim, hood, and road ahead are crisp and unobstructed.
      */
     fun cockpitEyeWorldPos(): Triple<Float, Float, Float> =
-        localToWorld(category.seatLocalX, category.seatLocalY + 0.68f, category.seatLocalZ + 0.04f)
+        localToWorld(category.seatLocalX, category.seatLocalY + 0.66f, category.seatLocalZ + 0.02f)
 
     /**
      * Returns left headlight world pos, right headlight world pos, and downward-angled forward beam direction.

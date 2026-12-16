@@ -640,6 +640,190 @@ data class HumanoidPose(
             out.rightArmPitchDeg = -16f
             out.rightArmRollDeg = -10f
         }
+
+        /**
+         * Phase 06: Seated soldier eating a meal with rhythmic fork/spoon lift and natural posture.
+         */
+        fun setEatingSeated(out: HumanoidPose, time: Float, seed: Float) {
+            val cycle = (time * 1.45f + seed * 2.1f) % (2f * PI.toFloat())
+            val lift = (sin(cycle) * 0.5f + 0.5f)
+            val chew = sin(time * 5.2f + seed) * 2.2f
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.44f
+            out.torsoPitchDeg = 9f - lift * 3.5f
+            out.headYawDeg = sin(time * 0.55f + seed) * 10f
+            out.headPitchDeg = 10f - lift * 6f + chew * 0.5f
+            out.leftLegPitchDeg = -84f
+            out.rightLegPitchDeg = -84f
+            // Left hand rests steady near tray edge; right arm scoops & lifts meal toward mouth
+            out.leftArmPitchDeg = -58f
+            out.leftArmRollDeg = 14f
+            out.rightArmPitchDeg = -60f - lift * 44f
+            out.rightArmRollDeg = -14f - lift * 10f
+        }
+
+        /**
+         * Phase 06: Seated soldier lifting a beverage cup smoothly to drink.
+         */
+        fun setDrinkingSeated(out: HumanoidPose, time: Float, seed: Float) {
+            val sip = (sin(time * 0.95f + seed) * 0.5f + 0.5f).coerceIn(0f, 1f)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.44f
+            out.torsoPitchDeg = 4f - sip * 6f
+            out.headYawDeg = sin(time * 0.4f + seed) * 8f
+            out.headPitchDeg = -10f * sip
+            out.leftLegPitchDeg = -84f
+            out.rightLegPitchDeg = -84f
+            out.leftArmPitchDeg = -50f
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = -56f - sip * 56f
+            out.rightArmRollDeg = -16f - sip * 8f
+        }
+
+        /**
+         * Phase 06: Seated soldier conversing warmly across the mess table during lunch.
+         */
+        fun setTalkingSeated(out: HumanoidPose, time: Float, seed: Float) {
+            val gesture = sin(time * 3.2f + seed) * 14f
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.44f
+            out.torsoPitchDeg = 3f
+            out.headYawDeg = sin(time * 0.95f + seed) * 24f
+            out.headPitchDeg = sin(time * 2.2f + seed) * 5f
+            out.leftLegPitchDeg = -84f
+            out.rightLegPitchDeg = -84f
+            out.leftArmPitchDeg = -52f - abs(gesture) * 0.5f
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = -58f + gesture
+            out.rightArmRollDeg = -14f
+        }
+
+        /**
+         * Phase 06: Chef stirring a simmering stockpot / sauté pan at the kitchen stove.
+         */
+        fun setCookingStir(out: HumanoidPose, time: Float, seed: Float) {
+            val stirX = sin(time * 3.8f + seed)
+            val stirZ = cos(time * 3.8f + seed)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = sin(time * 1.9f + seed) * 0.012f
+            out.torsoPitchDeg = 10f
+            out.headYawDeg = stirX * 10f
+            out.headPitchDeg = 14f
+            out.leftLegPitchDeg = -4f
+            out.rightLegPitchDeg = 4f
+            out.leftArmPitchDeg = -64f + stirZ * 6f
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = -74f + stirZ * 14f
+            out.rightArmRollDeg = -12f + stirX * 12f
+        }
+
+        /**
+         * Phase 06: Kitchen staff chopping vegetables / preparing meal trays at prep counter.
+         */
+        fun setCookingPrep(out: HumanoidPose, time: Float, seed: Float) {
+            val chop = sin(time * 8.4f + seed)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.02f
+            out.torsoPitchDeg = 14f
+            out.headYawDeg = sin(time * 0.7f + seed) * 8f
+            out.headPitchDeg = 18f
+            out.leftLegPitchDeg = -5f
+            out.rightLegPitchDeg = 5f
+            out.leftArmPitchDeg = -66f
+            out.leftArmRollDeg = 16f
+            out.rightArmPitchDeg = -68f + chop * 16f
+            out.rightArmRollDeg = -10f
+        }
+
+        /**
+         * Phase 06: Kitchen serving staff scooping & handing meal trays over the serving counter.
+         */
+        fun setServingMeal(out: HumanoidPose, time: Float, seed: Float) {
+            val reach = (sin(time * 2.1f + seed) * 0.5f + 0.5f)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = 0f
+            out.torsoPitchDeg = 8f + reach * 8f
+            out.headYawDeg = sin(time * 0.9f + seed) * 14f
+            out.headPitchDeg = 6f
+            out.leftLegPitchDeg = -3f
+            out.rightLegPitchDeg = 3f
+            out.leftArmPitchDeg = -54f - reach * 24f
+            out.leftArmRollDeg = 14f
+            out.rightArmPitchDeg = -62f - reach * 30f
+            out.rightArmRollDeg = -14f
+        }
+
+        /**
+         * Phase 06: Kitchen cleaning staff wiping counters / tables smoothly side to side.
+         */
+        fun setCleaningCounter(out: HumanoidPose, time: Float, seed: Float) {
+            val wipe = sin(time * 4.4f + seed)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.05f
+            out.torsoPitchDeg = 16f
+            out.headYawDeg = wipe * 14f
+            out.headPitchDeg = 16f
+            out.leftLegPitchDeg = -6f
+            out.rightLegPitchDeg = 6f
+            out.leftArmPitchDeg = -46f
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = -72f + abs(wipe) * 10f
+            out.rightArmRollDeg = -10f + wipe * 20f
+        }
+
+        /**
+         * Phase 06: Hospital doctor/nurse examining a patient or checking bedside vitals monitor.
+         */
+        fun setMedicalExamine(out: HumanoidPose, time: Float, seed: Float) {
+            val check = sin(time * 1.7f + seed)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.04f
+            out.torsoPitchDeg = 14f + check * 4f
+            out.headYawDeg = sin(time * 0.85f + seed) * 18f
+            out.headPitchDeg = 12f
+            out.leftLegPitchDeg = -4f
+            out.rightLegPitchDeg = 4f
+            out.leftArmPitchDeg = -54f
+            out.leftArmRollDeg = 14f
+            out.rightArmPitchDeg = -74f + check * 12f
+            out.rightArmRollDeg = -14f
+        }
+
+        /**
+         * Phase 06: Hospital clinician reviewing patient clipboard / digital chart.
+         */
+        fun setMedicalChartReview(out: HumanoidPose, time: Float, seed: Float) {
+            val write = sin(time * 4.8f + seed) * 6f
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = sin(time * 1.6f + seed) * 0.01f
+            out.torsoPitchDeg = 5f
+            out.headYawDeg = sin(time * 0.6f + seed) * 12f
+            out.headPitchDeg = 14f
+            out.leftLegPitchDeg = -3f
+            out.rightLegPitchDeg = 3f
+            out.leftArmPitchDeg = -62f
+            out.leftArmRollDeg = 18f
+            out.rightArmPitchDeg = -66f + write
+            out.rightArmRollDeg = -18f
+        }
+
+        /**
+         * Phase 06: Hospital patient resting calmly on a clinical ward bed with subtle breathing.
+         */
+        fun setPatientResting(out: HumanoidPose, time: Float, seed: Float) {
+            val breath = sin(time * 1.25f + seed) * 0.014f
+            out.bodyLayPitchDeg = -84f
+            out.pelvisOffsetY = breath
+            out.torsoPitchDeg = 4f
+            out.headYawDeg = sin(time * 0.35f + seed) * 12f
+            out.headPitchDeg = -8f
+            out.leftLegPitchDeg = 6f
+            out.rightLegPitchDeg = -4f
+            out.leftArmPitchDeg = -16f
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = -20f
+            out.rightArmRollDeg = -12f
+        }
     }
 }
 

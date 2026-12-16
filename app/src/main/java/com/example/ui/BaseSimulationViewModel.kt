@@ -8,8 +8,10 @@ import com.example.engine.LaunchSimPhase
 import com.example.engine.PlayerAnimState
 import com.example.engine.PlayerPosture
 import com.example.engine.SimulationSnapshot
+import com.example.engine.TimeControlSettings
 import com.example.engine.TimeOfDay
 import com.example.engine.TpsController
+import com.example.engine.WorldTimeController
 import com.example.world.BaseSectorsMetadata
 import com.example.world.SectorZoneInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -71,18 +73,36 @@ data class BaseHudUiState(
     val isAudioMuted: Boolean = false,
     val activePanel: HudPanel = HudPanel.NONE,
     val hudVisible: Boolean = true,
-    val language: AppLanguage = AppLanguage.ENGLISH
+    val language: AppLanguage = AppLanguage.ENGLISH,
+    val autoTimeProgression: Boolean = true,
+    val isTimePaused: Boolean = false
 )
 
 class BaseSimulationViewModel : ViewModel() {
 
     val tpsController = TpsController()
     val audioEngine = BaseAudioEngine()
+    val worldTimeController = WorldTimeController()
 
     private val _uiState = MutableStateFlow(BaseHudUiState())
     val uiState: StateFlow<BaseHudUiState> = _uiState.asStateFlow()
 
     private var languageInitialized = false
+    private var timeInitialized = false
+
+    fun initTimeSettings(settings: TimeControlSettings) {
+        if (!timeInitialized) {
+            timeInitialized = true
+            worldTimeController.applySettings(settings)
+            _uiState.update {
+                it.copy(
+                    autoTimeProgression = settings.autoProgressionEnabled,
+                    isTimePaused = settings.isPaused,
+                    timeOfDay = worldTimeController.nearestPreset()
+                )
+            }
+        }
+    }
 
     fun initLanguage(lang: AppLanguage) {
         if (!languageInitialized) {
@@ -107,7 +127,8 @@ class BaseSimulationViewModel : ViewModel() {
         _uiState.update {
             it.copy(
                 snapshot = snapshot,
-                isSprinting = tpsController.isSprinting
+                isSprinting = tpsController.isSprinting,
+                timeOfDay = WorldTimeController.presetForHour(snapshot.worldTimeHours)
             )
         }
     }
@@ -116,8 +137,48 @@ class BaseSimulationViewModel : ViewModel() {
         _uiState.update { it.copy(graphicsQuality = quality) }
     }
 
-    fun setTimeOfDay(tod: TimeOfDay) {
-        _uiState.update { it.copy(timeOfDay = tod) }
+    fun setTimeOfDay(tod: TimeOfDay): TimeControlSettings {
+        worldTimeController.selectPreset(tod)
+        _uiState.update {
+            it.copy(
+                timeOfDay = tod,
+                snapshot = it.snapshot.copy(
+                    worldTimeHours = worldTimeController.worldTimeHours,
+                    worldClockFormatted = worldTimeController.formattedClock24(),
+                    worldTimePeriod = worldTimeController.currentPeriod()
+                )
+            )
+        }
+        return worldTimeController.snapshotSettings()
+    }
+
+    fun setAutoTimeProgression(enabled: Boolean): TimeControlSettings {
+        worldTimeController.autoProgressionEnabled = enabled
+        _uiState.update { it.copy(autoTimeProgression = enabled) }
+        return worldTimeController.snapshotSettings()
+    }
+
+    fun toggleTimePaused(): TimeControlSettings {
+        val next = !worldTimeController.isPaused
+        worldTimeController.isPaused = next
+        _uiState.update { it.copy(isTimePaused = next) }
+        return worldTimeController.snapshotSettings()
+    }
+
+    fun setManualTimeHours(hours: Float): TimeControlSettings {
+        worldTimeController.setManualTimeHours(hours)
+        val preset = worldTimeController.nearestPreset()
+        _uiState.update {
+            it.copy(
+                timeOfDay = preset,
+                snapshot = it.snapshot.copy(
+                    worldTimeHours = worldTimeController.worldTimeHours,
+                    worldClockFormatted = worldTimeController.formattedClock24(),
+                    worldTimePeriod = worldTimeController.currentPeriod()
+                )
+            )
+        }
+        return worldTimeController.snapshotSettings()
     }
 
     fun toggleCameraMode() {

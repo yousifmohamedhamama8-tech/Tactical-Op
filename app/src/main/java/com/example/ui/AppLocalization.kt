@@ -9,6 +9,7 @@ import com.example.engine.InteractionType
 import com.example.engine.LaunchSimPhase
 import com.example.engine.PlayerAnimState
 import com.example.engine.TimeOfDay
+import com.example.engine.WorldTimePeriod
 import com.example.world.NightRoutinePhase
 
 enum class AppLanguage(
@@ -41,6 +42,116 @@ object LanguagePreferences {
         prefs.edit().putString(KEY_LANGUAGE, language.code).apply()
     }
 }
+
+data class Phase06Strings(
+    // Continuous Day-Night Cycle & Time Progression Settings
+    val labelTimeProgression: String,
+    val labelAutoProgression: String,
+    val btnPauseTime: String,
+    val btnResumeTime: String,
+    val labelManualTime: String,
+    val labelQuickPresets: String,
+    val timeStatusLive: String,
+    val timeStatusPaused: String,
+    val timeStatusManual: String,
+    // Daily Lunch Routine HUD
+    val lunchBannerTitle: String,
+    val lunchDiningLabel: String,
+    val lunchQueueLabel: String,
+    // Cinematic Cover Opening & Separate Missile Emergence
+    val cinematicBannerCover: String,
+    val cinematicBannerEmerging: String,
+    val coverOpenPrefix: String,
+    // 6 Real Command Room Operational Display Screens
+    val tabRoomOverview: String,
+    val tabEquipmentStatus: String,
+    val tabPersonnelInfo: String,
+    val tabMaintenanceReports: String,
+    val tabBaseOverview: String,
+    val tabCommsAlerts: String,
+    // Screen 1: Room Overview
+    val roomNameLabel: String,
+    val roomNameValue: String,
+    val roomClockDateLabel: String,
+    val roomPersonnelInRoomLabel: String,
+    val roomConditionLabel: String,
+    val roomConditionNominal: String,
+    val roomStatusMonitoring: String,
+    val roomStatusNightWatch: String,
+    val roomStatusLunchBreak: String,
+    // Screen 2: Equipment Status
+    val equipTableHeader: String,
+    val equipColName: String,
+    val equipColCond: String,
+    val equipColMaint: String,
+    val equipColAvail: String,
+    val equipColInspect: String,
+    val equipRadarArray: String,
+    val equipTelemetryRack: String,
+    val equipHvacCooling: String,
+    val equipPadHydraulics: String,
+    val equipPowerSubstation: String,
+    val equipCommsRelay: String,
+    val equipMaintCurrent: String,
+    val equipMaintScheduled: String,
+    val equipMaintInProgress: String,
+    val equipAvailOnline: String,
+    val equipAvailStandby: String,
+    val equipWarnNone: String,
+    val equipWarnCheckDue: String,
+    // Screen 3: Personnel Information
+    val persColUnit: String,
+    val persColCount: String,
+    val persColDuty: String,
+    val persColLocation: String,
+    val persColSupervisor: String,
+    val unitKitchenMess: String,
+    val unitMilitaryHospital: String,
+    val unitTrainingBattalion: String,
+    val dutyActivePost: String,
+    val dutyLunchMess: String,
+    val dutyBarracksRest: String,
+    val dutyServingMeals: String,
+    val dutyMedicalCare: String,
+    val dutyWorkshopOps: String,
+    val patientsInCareLabel: String,
+    // Screen 4: Maintenance Reports
+    val maintEquipTasksHeader: String,
+    val maintStaffActivityLabel: String,
+    val maintStaffActiveValue: String,
+    val maintTaskCompletedTag: String,
+    val maintTaskPendingTag: String,
+    val maintTaskActiveTag: String,
+    val maintEquipTask1: String,
+    val maintEquipTask2: String,
+    val maintEquipTask3: String,
+    val maintEquipTask4: String,
+    // Screen 5: Base Overview
+    val mapLabelHq: String,
+    val mapLabelBarracks: String,
+    val mapLabelTraining: String,
+    val mapLabelGarage: String,
+    val mapLabelRadar: String,
+    val mapLabelMissile: String,
+    val mapLabelHospital: String,
+    val mapLabelCanteen: String,
+    val mapActivityHeader: String,
+    val mapActivityStandard: String,
+    val mapActivityLunch: String,
+    val mapActivityNight: String,
+    // Screen 6: Communications & Notifications
+    val commsFeedHeader: String,
+    val commsTagAdmin: String,
+    val commsTagUnit: String,
+    val commsTagMaint: String,
+    val commsTagTraining: String,
+    val commsMsgAdminDay: String,
+    val commsMsgAdminLunch: String,
+    val commsMsgAdminNight: String,
+    val commsMsgUnitHospital: String,
+    val commsMsgMaintBay: String,
+    val commsMsgTrainingDrill: String
+)
 
 data class LocalizedStrings(
     val language: AppLanguage,
@@ -279,8 +390,107 @@ data class LocalizedStrings(
     val schedSlot2: String,
     val schedSlot3: String,
     val schedSlot4: String,
-    val schedSlot5: String
+    val schedSlot5: String,
+    val p6: Phase06Strings
 ) {
+    // Delegating Phase 06 getters (keeps primary constructor compact under JVM 255-slot limit)
+    val labelTimeProgression get() = p6.labelTimeProgression
+    val labelAutoProgression get() = p6.labelAutoProgression
+    val btnPauseTime get() = p6.btnPauseTime
+    val btnResumeTime get() = p6.btnResumeTime
+    val labelManualTime get() = p6.labelManualTime
+    val labelQuickPresets get() = p6.labelQuickPresets
+    val timeStatusLive get() = p6.timeStatusLive
+    val timeStatusPaused get() = p6.timeStatusPaused
+    val timeStatusManual get() = p6.timeStatusManual
+    val lunchBannerTitle get() = p6.lunchBannerTitle
+    val lunchDiningLabel get() = p6.lunchDiningLabel
+    val lunchQueueLabel get() = p6.lunchQueueLabel
+    val cinematicBannerCover get() = p6.cinematicBannerCover
+    val cinematicBannerEmerging get() = p6.cinematicBannerEmerging
+    val coverOpenPrefix get() = p6.coverOpenPrefix
+    val tabRoomOverview get() = p6.tabRoomOverview
+    val tabEquipmentStatus get() = p6.tabEquipmentStatus
+    val tabPersonnelInfo get() = p6.tabPersonnelInfo
+    val tabMaintenanceReports get() = p6.tabMaintenanceReports
+    val tabBaseOverview get() = p6.tabBaseOverview
+    val tabCommsAlerts get() = p6.tabCommsAlerts
+    val roomNameLabel get() = p6.roomNameLabel
+    val roomNameValue get() = p6.roomNameValue
+    val roomClockDateLabel get() = p6.roomClockDateLabel
+    val roomPersonnelInRoomLabel get() = p6.roomPersonnelInRoomLabel
+    val roomConditionLabel get() = p6.roomConditionLabel
+    val roomConditionNominal get() = p6.roomConditionNominal
+    val roomStatusMonitoring get() = p6.roomStatusMonitoring
+    val roomStatusNightWatch get() = p6.roomStatusNightWatch
+    val roomStatusLunchBreak get() = p6.roomStatusLunchBreak
+    val equipTableHeader get() = p6.equipTableHeader
+    val equipColName get() = p6.equipColName
+    val equipColCond get() = p6.equipColCond
+    val equipColMaint get() = p6.equipColMaint
+    val equipColAvail get() = p6.equipColAvail
+    val equipColInspect get() = p6.equipColInspect
+    val equipRadarArray get() = p6.equipRadarArray
+    val equipTelemetryRack get() = p6.equipTelemetryRack
+    val equipHvacCooling get() = p6.equipHvacCooling
+    val equipPadHydraulics get() = p6.equipPadHydraulics
+    val equipPowerSubstation get() = p6.equipPowerSubstation
+    val equipCommsRelay get() = p6.equipCommsRelay
+    val equipMaintCurrent get() = p6.equipMaintCurrent
+    val equipMaintScheduled get() = p6.equipMaintScheduled
+    val equipMaintInProgress get() = p6.equipMaintInProgress
+    val equipAvailOnline get() = p6.equipAvailOnline
+    val equipAvailStandby get() = p6.equipAvailStandby
+    val equipWarnNone get() = p6.equipWarnNone
+    val equipWarnCheckDue get() = p6.equipWarnCheckDue
+    val persColUnit get() = p6.persColUnit
+    val persColCount get() = p6.persColCount
+    val persColDuty get() = p6.persColDuty
+    val persColLocation get() = p6.persColLocation
+    val persColSupervisor get() = p6.persColSupervisor
+    val unitKitchenMess get() = p6.unitKitchenMess
+    val unitMilitaryHospital get() = p6.unitMilitaryHospital
+    val unitTrainingBattalion get() = p6.unitTrainingBattalion
+    val dutyActivePost get() = p6.dutyActivePost
+    val dutyLunchMess get() = p6.dutyLunchMess
+    val dutyBarracksRest get() = p6.dutyBarracksRest
+    val dutyServingMeals get() = p6.dutyServingMeals
+    val dutyMedicalCare get() = p6.dutyMedicalCare
+    val dutyWorkshopOps get() = p6.dutyWorkshopOps
+    val patientsInCareLabel get() = p6.patientsInCareLabel
+    val maintEquipTasksHeader get() = p6.maintEquipTasksHeader
+    val maintStaffActivityLabel get() = p6.maintStaffActivityLabel
+    val maintStaffActiveValue get() = p6.maintStaffActiveValue
+    val maintTaskCompletedTag get() = p6.maintTaskCompletedTag
+    val maintTaskPendingTag get() = p6.maintTaskPendingTag
+    val maintTaskActiveTag get() = p6.maintTaskActiveTag
+    val maintEquipTask1 get() = p6.maintEquipTask1
+    val maintEquipTask2 get() = p6.maintEquipTask2
+    val maintEquipTask3 get() = p6.maintEquipTask3
+    val maintEquipTask4 get() = p6.maintEquipTask4
+    val mapLabelHq get() = p6.mapLabelHq
+    val mapLabelBarracks get() = p6.mapLabelBarracks
+    val mapLabelTraining get() = p6.mapLabelTraining
+    val mapLabelGarage get() = p6.mapLabelGarage
+    val mapLabelRadar get() = p6.mapLabelRadar
+    val mapLabelMissile get() = p6.mapLabelMissile
+    val mapLabelHospital get() = p6.mapLabelHospital
+    val mapLabelCanteen get() = p6.mapLabelCanteen
+    val mapActivityHeader get() = p6.mapActivityHeader
+    val mapActivityStandard get() = p6.mapActivityStandard
+    val mapActivityLunch get() = p6.mapActivityLunch
+    val mapActivityNight get() = p6.mapActivityNight
+    val commsFeedHeader get() = p6.commsFeedHeader
+    val commsTagAdmin get() = p6.commsTagAdmin
+    val commsTagUnit get() = p6.commsTagUnit
+    val commsTagMaint get() = p6.commsTagMaint
+    val commsTagTraining get() = p6.commsTagTraining
+    val commsMsgAdminDay get() = p6.commsMsgAdminDay
+    val commsMsgAdminLunch get() = p6.commsMsgAdminLunch
+    val commsMsgAdminNight get() = p6.commsMsgAdminNight
+    val commsMsgUnitHospital get() = p6.commsMsgUnitHospital
+    val commsMsgMaintBay get() = p6.commsMsgMaintBay
+    val commsMsgTrainingDrill get() = p6.commsMsgTrainingDrill
     fun sectorName(sectorId: String): String = when (language) {
         AppLanguage.ENGLISH -> when (sectorId) {
             "main_entrance" -> "Main Entrance Checkpoint"
@@ -389,6 +599,9 @@ data class LocalizedStrings(
         }
     }
 
+    fun translateWorldTimePeriod(period: WorldTimePeriod): String =
+        if (language == AppLanguage.ARABIC) period.labelAr else period.labelEn
+
     fun translateLaunchPhase(phase: LaunchSimPhase): String = when (language) {
         AppLanguage.ENGLISH -> phase.label
         AppLanguage.ARABIC -> when (phase) {
@@ -396,8 +609,10 @@ data class LocalizedStrings(
             LaunchSimPhase.ARMED -> "جاهز للعرض"
             LaunchSimPhase.COUNTDOWN -> "العد التنازلي"
             LaunchSimPhase.CAMERA_APPROACH -> "توجيه الكاميرا"
-            LaunchSimPhase.VEHICLE_PRESENT -> "تهيئة العربة"
-            LaunchSimPhase.SEPARATE_PAUSE -> "انفصال استعراضي"
+            LaunchSimPhase.VEHICLE_PRESENT -> "رفع الأسطوانة"
+            LaunchSimPhase.COVER_OPENING -> "فتح غطاء الأنبوب"
+            LaunchSimPhase.MISSILE_EMERGING -> "خروج الصاروخ"
+            LaunchSimPhase.SEPARATE_PAUSE -> "استقرار قبل الصعود"
             LaunchSimPhase.ASCENT -> "صعود مرئي"
             LaunchSimPhase.RETURN -> "عودة الكاميرا"
             LaunchSimPhase.COMPLETE -> "اكتمل العرض"
@@ -417,8 +632,8 @@ data class LocalizedStrings(
             raw.contains("MISSILE", true) -> "غرفة قيادة الصواريخ"
             raw.contains("WORKSHOP", true) || raw.contains("MAINT", true) -> "ورشة الصيانة الميدانية"
             raw.contains("TRAINING", true) -> "قاعة التدريب العسكري"
-            raw.contains("MEDICAL", true) -> "العيادة الطبية العسكرية"
-            raw.contains("CANTEEN", true) -> "مطعم القاعدة"
+            raw.contains("MEDICAL", true) || raw.contains("HOSPITAL", true) -> "المستشفى العسكري"
+            raw.contains("CANTEEN", true) || raw.contains("KITCHEN", true) -> "مطعم ومطبخ القاعدة"
             else -> raw
         }
     }
@@ -488,6 +703,13 @@ data class LocalizedStrings(
             raw.contains("Alvarez", true) -> "الفني ألفاريز"
             raw.contains("Farah", true) -> "المحلل فرح"
             raw.contains("Kareem", true) -> "المنسق كريم"
+            raw.contains("Chef", true) -> "رئيس الطهاة"
+            raw.contains("Cook", true) -> "طاهي المطبخ"
+            raw.contains("Server", true) -> "مشرف تقديم الوجبات"
+            raw.contains("Dr.", true) -> "الطبيب العسكري"
+            raw.contains("Nurse", true) -> "الممرض المناوب"
+            raw.contains("Reception", true) -> "موظف استقبال المستشفى"
+            raw.contains("Patient", true) -> "مريض في العناية"
             else -> "أحد أفراد القاعدة"
         }
     }
@@ -531,6 +753,9 @@ data class LocalizedStrings(
             raw.contains("next shift", true) -> "الجندي كيم: جاهز للمناوبة القادمة، سيدي!"
             raw.contains("Transferring field kit", true) -> "عداء الإمداد: نقل المعدات الميدانية إلى المرآب، سيدي."
             raw.contains("relay pack", true) -> "فني الاتصالات: توصيل وحدة الاتصال إلى غرفة الرادار، سيدي."
+            raw.contains("Hot meal", true) || raw.contains("kitchen", true) -> "طاقم المطبخ: الوجبات الساخنة جاهزة للتقديم، سيدي!"
+            raw.contains("lunch", true) || raw.contains("meal", true) -> "قاعة الطعام: وجبة الغداء جاهزة للأفراد، سيدي."
+            raw.contains("hospital", true) || raw.contains("vitals", true) || raw.contains("ward", true) -> "المستشفى العسكري: جميع الحالات مستقرة وتحت الرعاية، سيدي."
             else -> "تحية عسكرية: جميع الأنظمة في حالة استعداد، سيدي."
         }
     }
@@ -758,9 +983,108 @@ data class LocalizedStrings(
             scheduleHeader = "DAILY BASE TRAINING SCHEDULE",
             schedSlot1 = "06:30  Reveille & Morning Roll Call (Parade Ground)",
             schedSlot2 = "08:00  Physical Conditioning & Drill Formations",
-            schedSlot3 = "11:00  Motor Pool Inspection & Radar Sweep Drill",
+            schedSlot3 = "11:45  Noon Mess & Garrison Lunch Routine (Base Canteen)",
             schedSlot4 = "15:00  Tactical Range Safety & Sector H Briefing",
-            schedSlot5 = "20:15  Evening Assembly, Armory Handover & Barracks Rest"
+            schedSlot5 = "20:00  Evening Assembly, Armory Handover & Barracks Rest",
+            p6 = Phase06Strings(
+                labelTimeProgression = "TIME PROGRESSION",
+            labelAutoProgression = "Auto Day-Night Cycle",
+            btnPauseTime = "PAUSE",
+            btnResumeTime = "RESUME",
+            labelManualTime = "MANUAL TIME (24H)",
+            labelQuickPresets = "QUICK PRESETS",
+            timeStatusLive = "AUTO",
+            timeStatusPaused = "PAUSED",
+            timeStatusManual = "MANUAL",
+            lunchBannerTitle = "NOON LUNCH ROUTINE · BASE CANTEEN",
+            lunchDiningLabel = "DINING",
+            lunchQueueLabel = "SERVING LINE",
+            cinematicBannerCover = "OPENING LAUNCH TUBE COVER",
+            cinematicBannerEmerging = "FICTIONAL MISSILE EMERGING FROM TUBE",
+            coverOpenPrefix = "COVER",
+            tabRoomOverview = "ROOM",
+            tabEquipmentStatus = "EQUIPMENT",
+            tabPersonnelInfo = "PERSONNEL",
+            tabMaintenanceReports = "MAINT",
+            tabBaseOverview = "BASE MAP",
+            tabCommsAlerts = "COMMS",
+            roomNameLabel = "FACILITY",
+            roomNameValue = "SECTOR H COMMAND ROOM",
+            roomClockDateLabel = "BASE CLOCK & DATE",
+            roomPersonnelInRoomLabel = "PERSONNEL IN ROOM",
+            roomConditionLabel = "GENERAL SYSTEMS",
+            roomConditionNominal = "ALL NOMINAL · 98%",
+            roomStatusMonitoring = "ACTIVE BASE MONITORING",
+            roomStatusNightWatch = "NIGHT WATCH PROTOCOL",
+            roomStatusLunchBreak = "NOON SHIFT MONITORING",
+            equipTableHeader = "COMMAND & BASE EQUIPMENT STATUS",
+            equipColName = "EQUIPMENT",
+            equipColCond = "COND",
+            equipColMaint = "MAINTENANCE",
+            equipColAvail = "STATUS",
+            equipColInspect = "INSPECTED",
+            equipRadarArray = "Sector G Radar Array",
+            equipTelemetryRack = "Command Telemetry Servers",
+            equipHvacCooling = "Bunker HVAC & Cooling",
+            equipPadHydraulics = "Pad 01 Tube Hydraulics",
+            equipPowerSubstation = "Base Auxiliary Power Grid",
+            equipCommsRelay = "Encrypted Comms Relay",
+            equipMaintCurrent = "Current",
+            equipMaintScheduled = "Due 48h",
+            equipMaintInProgress = "Servicing",
+            equipAvailOnline = "ONLINE",
+            equipAvailStandby = "STANDBY",
+            equipWarnNone = "No Warnings",
+            equipWarnCheckDue = "Filter Check",
+            persColUnit = "UNIT / DEPARTMENT",
+            persColCount = "COUNT",
+            persColDuty = "DUTY STATUS",
+            persColLocation = "LOCATION",
+            persColSupervisor = "SUPERVISOR",
+            unitKitchenMess = "Canteen & Military Kitchen",
+            unitMilitaryHospital = "Military Hospital & Care",
+            unitTrainingBattalion = "Training & Drill Groups",
+            dutyActivePost = "ON POST",
+            dutyLunchMess = "LUNCH MESS",
+            dutyBarracksRest = "BARRACKS REST",
+            dutyServingMeals = "SERVING MEALS",
+            dutyMedicalCare = "WARD CARE",
+            dutyWorkshopOps = "WORKSHOP OPS",
+            patientsInCareLabel = "PATIENTS IN CARE",
+            maintEquipTasksHeader = "EQUIPMENT MAINTENANCE & WORK ORDERS",
+            maintStaffActivityLabel = "MAINTENANCE CREW",
+            maintStaffActiveValue = "5 Mechanics Active · Bays 01–02",
+            maintTaskCompletedTag = "DONE",
+            maintTaskPendingTag = "PENDING",
+            maintTaskActiveTag = "ACTIVE",
+            maintEquipTask1 = "Pad 01 Tube Cover Hinge & Hydraulic Seal Check",
+            maintEquipTask2 = "Motor Pool Bay 01: M-600 Drivetrain Service",
+            maintEquipTask3 = "Hospital Backup Generator Load Verification",
+            maintEquipTask4 = "Radar Cooling Loop Filter Replacement",
+            mapLabelHq = "HQ",
+            mapLabelBarracks = "BARRACKS",
+            mapLabelTraining = "TRAINING",
+            mapLabelGarage = "GARAGE",
+            mapLabelRadar = "RADAR",
+            mapLabelMissile = "PAD 01",
+            mapLabelHospital = "HOSPITAL",
+            mapLabelCanteen = "CANTEEN",
+            mapActivityHeader = "LIVE BASE ACTIVITY",
+            mapActivityStandard = "Standard Daytime Patrols & Drills",
+            mapActivityLunch = "Noon Mess Active · Troops Dining in Canteen",
+            mapActivityNight = "Night Watch · Perimeter Lit · Troops in Barracks",
+            commsFeedHeader = "INTERNAL MESSAGES & BASE NOTIFICATIONS",
+            commsTagAdmin = "ADMIN",
+            commsTagUnit = "UNIT",
+            commsTagMaint = "MAINT",
+            commsTagTraining = "TRAINING",
+            commsMsgAdminDay = "HQ Operations: Full daytime schedule running on time across Sectors A–H.",
+            commsMsgAdminLunch = "Base Canteen: Hot lunch service open (11:45–13:30). Off-post squads rotating to mess hall.",
+            commsMsgAdminNight = "Night Duty Officer: Floodlights active, perimeter watch manned, barracks quiet hours in effect.",
+            commsMsgUnitHospital = "Military Hospital: 2 doctors, 2 nurses, and reception on shift; 4 patients in stable care.",
+            commsMsgMaintBay = "Motor Pool: Fleet condition monitored live; Bay 01 and Bay 02 servicing operational.",
+            commsMsgTrainingDrill = "Training Command: Morning conditioning and afternoon tactical drill lanes cleared."
+            )
         )
 
         val ARABIC = LocalizedStrings(
@@ -985,9 +1309,108 @@ data class LocalizedStrings(
             scheduleHeader = "جدول التدريب والعمليات اليومي",
             schedSlot1 = "٠٦:٣٠  الاستيقاظ والاصطفاف الصباحي (ساحة العرض)",
             schedSlot2 = "٠٨:٠٠  اللياقة البدنية وتشكيلات التدريب",
-            schedSlot3 = "١١:٠٠  فحص مرآب المركبات وتدريب مسح الرادار",
-            schedSlot4 = "١٥:٠٠  سلامة ميدان الرماية وإيجاز القطاع H",
-            schedSlot5 = "٢٠:١٥  الاصطفاف المسائي، تسليم الأسلحة والراحة بالثكنات"
+            schedSlot3 = "١١:٤٥  روتين الغداء اليومي وتقديم الوجبات (مطعم القاعدة)",
+            schedSlot4 = "١٥:٠٠  سلامة ميدان التدريب وإيجاز القطاع H",
+            schedSlot5 = "٢٠:٠٠  الاصطفاف المسائي، تسليم الأسلحة والراحة بالثكنات",
+            p6 = Phase06Strings(
+                labelTimeProgression = "نظام الوقت",
+            labelAutoProgression = "التقدم التلقائي للوقت",
+            btnPauseTime = "إيقاف",
+            btnResumeTime = "استئناف",
+            labelManualTime = "ضبط الوقت يدوياً (٢٤ ساعة)",
+            labelQuickPresets = "أوقات سريعة",
+            timeStatusLive = "تلقائي",
+            timeStatusPaused = "متوقف",
+            timeStatusManual = "يدوي",
+            lunchBannerTitle = "روتين الغداء اليومي · مطعم القاعدة",
+            lunchDiningLabel = "يتناولون الطعام",
+            lunchQueueLabel = "طابور التقديم",
+            cinematicBannerCover = "فتح غطاء أنبوب الإطلاق",
+            cinematicBannerEmerging = "خروج الصاروخ الافتراضي من الأنبوب",
+            coverOpenPrefix = "الغطاء",
+            tabRoomOverview = "الغرفة",
+            tabEquipmentStatus = "المعدات",
+            tabPersonnelInfo = "الأفراد",
+            tabMaintenanceReports = "الصيانة",
+            tabBaseOverview = "القاعدة",
+            tabCommsAlerts = "الاتصالات",
+            roomNameLabel = "المنشأة",
+            roomNameValue = "غرفة قيادة القطاع H",
+            roomClockDateLabel = "ساعة وتاريخ القاعدة",
+            roomPersonnelInRoomLabel = "الأفراد داخل الغرفة",
+            roomConditionLabel = "الحالة العامة للأنظمة",
+            roomConditionNominal = "مستقرة بالكامل · ٩٨٪",
+            roomStatusMonitoring = "مراقبة نشطة للقاعدة",
+            roomStatusNightWatch = "بروتوكول المناوبة الليلية",
+            roomStatusLunchBreak = "مناوبة فترة الغداء",
+            equipTableHeader = "حالة معدات غرفة القيادة والقاعدة",
+            equipColName = "المعدة",
+            equipColCond = "الحالة",
+            equipColMaint = "الصيانة",
+            equipColAvail = "التوفر",
+            equipColInspect = "آخر فحص",
+            equipRadarArray = "مصفوفة رادار القطاع G",
+            equipTelemetryRack = "خوادم بيانات القيادة",
+            equipHvacCooling = "التبريد والتهوية",
+            equipPadHydraulics = "هيدروليك أنبوب المنصة ٠١",
+            equipPowerSubstation = "شبكة الطاقة الاحتياطية",
+            equipCommsRelay = "مرحل الاتصالات المشفر",
+            equipMaintCurrent = "محدثة",
+            equipMaintScheduled = "بعد ٤٨س",
+            equipMaintInProgress = "قيد الخدمة",
+            equipAvailOnline = "يعمل",
+            equipAvailStandby = "استعداد",
+            equipWarnNone = "لا تحذيرات",
+            equipWarnCheckDue = "فحص مرشح",
+            persColUnit = "الوحدة / القسم",
+            persColCount = "العدد",
+            persColDuty = "حالة الخدمة",
+            persColLocation = "الموقع",
+            persColSupervisor = "المشرف",
+            unitKitchenMess = "المطعم والمطبخ العسكري",
+            unitMilitaryHospital = "المستشفى العسكري والعناية",
+            unitTrainingBattalion = "مجموعات التدريب الميداني",
+            dutyActivePost = "في الموقع",
+            dutyLunchMess = "غداء بالمطعم",
+            dutyBarracksRest = "راحة بالثكنات",
+            dutyServingMeals = "تقديم الوجبات",
+            dutyMedicalCare = "رعاية طبية",
+            dutyWorkshopOps = "أعمال الورشة",
+            patientsInCareLabel = "المرضى تحت الرعاية",
+            maintEquipTasksHeader = "سجلات صيانة المعدات والمهام",
+            maintStaffActivityLabel = "طاقم الصيانة",
+            maintStaffActiveValue = "٥ فنيين نشطين · المنصتين ٠١–٠٢",
+            maintTaskCompletedTag = "مكتمل",
+            maintTaskPendingTag = "معلق",
+            maintTaskActiveTag = "قيد التنفيذ",
+            maintEquipTask1 = "فحص مفصلة غطاء أنبوب المنصة ٠١ والنظام الهيدروليكي",
+            maintEquipTask2 = "منصة الصيانة ٠١: فحص ناقل حركة الشاحنة M-600",
+            maintEquipTask3 = "اختبار المولد الاحتياطي للمستشفى العسكري",
+            maintEquipTask4 = "استبدال مرشح دائرة تبريد الرادار",
+            mapLabelHq = "القيادة",
+            mapLabelBarracks = "الثكنات",
+            mapLabelTraining = "التدريب",
+            mapLabelGarage = "المرآب",
+            mapLabelRadar = "الرادار",
+            mapLabelMissile = "المنصة ٠١",
+            mapLabelHospital = "المستشفى",
+            mapLabelCanteen = "المطعم",
+            mapActivityHeader = "النشاط الحي للقاعدة",
+            mapActivityStandard = "دوريات وتدريبات نهارية اعتيادية",
+            mapActivityLunch = "وقت الغداء نشط · الجنود يتناولون الطعام بالمطعم",
+            mapActivityNight = "المناوبة الليلية · إضاءة المحيط · راحة بالثكنات",
+            commsFeedHeader = "الرسائل الداخلية وإشعارات القاعدة",
+            commsTagAdmin = "إدارة",
+            commsTagUnit = "وحدة",
+            commsTagMaint = "صيانة",
+            commsTagTraining = "تدريب",
+            commsMsgAdminDay = "عمليات القيادة: الجدول النهاري يسير بانتظام في جميع القطاعات A–H.",
+            commsMsgAdminLunch = "مطعم القاعدة: تقديم وجبة الغداء مفتوح (١١:٤٥–١٣:٣٠) وتناوب الأفراد قيد التنفيذ.",
+            commsMsgAdminNight = "ضابط المناوبة الليلية: الكشافات تعمل والحراسة منتشرة وساعات الهدوء مفعلة بالثكنات.",
+            commsMsgUnitHospital = "المستشفى العسكري: طبيبان وممرضان وموظف استقبال في الخدمة؛ ٤ مرضى بحالة مستقرة.",
+            commsMsgMaintBay = "مرآب المركبات: مراقبة حالة الأسطول حية والمنصتان ٠١ و٠٢ قيد التشغيل.",
+            commsMsgTrainingDrill = "قيادة التدريب: مسارات اللياقة الصباحية والتدريب التكتيكي مؤمّنة وجاهزة."
+            )
         )
 
         fun forLanguage(lang: AppLanguage): LocalizedStrings =

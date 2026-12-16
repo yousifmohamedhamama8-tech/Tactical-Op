@@ -1,0 +1,425 @@
+package com.example.engine
+
+import android.content.Context
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * Natural continuous stages across the 24-hour military base day-night cycle.
+ */
+enum class WorldTimePeriod(val labelEn: String, val labelAr: String) {
+    EARLY_MORNING("Early Morning", "الصباح الباكر"),
+    MORNING("Morning", "الصباح"),
+    NOON("Noon", "الظهيرة"),
+    AFTERNOON("Afternoon", "بعد الظهر"),
+    SUNSET("Sunset", "الغروب"),
+    EVENING("Evening", "المساء"),
+    NIGHT("Night", "الليل")
+}
+
+/**
+ * Smoothly interpolated lighting, sky, shadow, and atmosphere parameters for any
+ * continuous hour in [0.0f, 24.0f).
+ */
+data class WorldLightingSample(
+    val hourOfDay: Float,
+    val period: WorldTimePeriod,
+    val sunDir: FloatArray,
+    val sunColor: FloatArray,
+    val sunIntensity: Float,
+    val skyZenith: FloatArray,
+    val skyHorizon: FloatArray,
+    val groundAmbient: FloatArray,
+    val fogColor: FloatArray,
+    val fogDensity: Float,
+    val nightFactor: Float,
+    val isNightRoutineWindow: Boolean,
+    val isLunchRoutineWindow: Boolean
+)
+
+/**
+ * Persisted time configuration stored in SharedPreferences so automatic/manual mode,
+ * pause state, and selected hour survive app restarts cleanly.
+ */
+data class TimeControlSettings(
+    val autoProgressionEnabled: Boolean = true,
+    val isPaused: Boolean = false,
+    val worldTimeHours: Float = 7.5f,
+    val worldDayNumber: Int = 1
+)
+
+object TimePreferences {
+    private const val PREFS_NAME = "base_command_prefs"
+    private const val KEY_AUTO_TIME = "time_auto_progression"
+    private const val KEY_PAUSED = "time_paused"
+    private const val KEY_WORLD_HOURS = "time_world_hours"
+    private const val KEY_WORLD_DAY = "time_world_day"
+
+    fun load(context: Context): TimeControlSettings {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val auto = prefs.getBoolean(KEY_AUTO_TIME, true)
+        val paused = prefs.getBoolean(KEY_PAUSED, false)
+        val hours = prefs.getFloat(KEY_WORLD_HOURS, 7.5f).coerceIn(0f, 23.99f)
+        val day = prefs.getInt(KEY_WORLD_DAY, 1).coerceAtLeast(1)
+        return TimeControlSettings(
+            autoProgressionEnabled = auto,
+            isPaused = paused,
+            worldTimeHours = hours,
+            worldDayNumber = day
+        )
+    }
+
+    fun save(context: Context, settings: TimeControlSettings) {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(KEY_AUTO_TIME, settings.autoProgressionEnabled)
+            .putBoolean(KEY_PAUSED, settings.isPaused)
+            .putFloat(KEY_WORLD_HOURS, normalizeHours(settings.worldTimeHours))
+            .putInt(KEY_WORLD_DAY, settings.worldDayNumber.coerceAtLeast(1))
+            .apply()
+    }
+
+    fun normalizeHours(hours: Float): Float {
+        var h = hours % 24f
+        if (h < 0f) h += 24f
+        return h
+    }
+}
+
+/**
+ * Phase 06 Continuous 24-Hour World Clock & Smooth Atmosphere Interpolator.
+ *
+ * Drives smooth transitions across Morning -> Noon -> Afternoon -> Sunset -> Evening -> Night -> Early Morning
+ * while walking, driving, or inside interiors, and triggers scheduled Noon Lunch and Nightly Barracks routines.
+ */
+class WorldTimeController(
+    initialHours: Float = 7.5f,
+    initialDay: Int = 1,
+    initialAuto: Boolean = true,
+    initialPaused: Boolean = false
+) {
+    @Volatile var worldTimeHours: Float = TimePreferences.normalizeHours(initialHours)
+        private set
+    @Volatile var worldDayNumber: Int = initialDay.coerceAtLeast(1)
+        private set
+    @Volatile var autoProgressionEnabled: Boolean = initialAuto
+    @Volatile var isPaused: Boolean = initialPaused
+
+    /**
+     * In-game minutes elapsed per real-world second during automatic progression.
+     * 3.5 game-minutes/sec gives a full 24h day-night cycle in ~6.8 minutes: slow enough to
+     * enjoy every lighting phase and NPC routine, fast enough to observe continuous progression live.
+     */
+    @Volatile var gameMinutesPerRealSecond: Float = 3.5f
+
+    fun applySettings(settings: TimeControlSettings) {
+        autoProgressionEnabled = settings.autoProgressionEnabled
+        isPaused = settings.isPaused
+        worldTimeHours = TimePreferences.normalizeHours(settings.worldTimeHours)
+        worldDayNumber = settings.worldDayNumber.coerceAtLeast(1)
+    }
+
+    fun snapshotSettings(): TimeControlSettings = TimeControlSettings(
+        autoProgressionEnabled = autoProgressionEnabled,
+        isPaused = isPaused,
+        worldTimeHours = worldTimeHours,
+        worldDayNumber = worldDayNumber
+    )
+
+    fun setManualTimeHours(hours: Float) {
+        worldTimeHours = TimePreferences.normalizeHours(hours)
+    }
+
+    fun selectPreset(preset: TimeOfDay) {
+        worldTimeHours = preset.defaultHours
+    }
+
+    fun update(dt: Float) {
+        if (!autoProgressionEnabled || isPaused) return
+        val deltaHours = (dt * gameMinutesPerRealSecond) / 60f
+        var next = worldTimeHours + deltaHours
+        if (next >= 24f) {
+            val daysWrapped = (next / 24f).toInt()
+            worldDayNumber += daysWrapped
+            next %= 24f
+        }
+        worldTimeHours = next
+    }
+
+    fun currentPeriod(): WorldTimePeriod = periodForHour(worldTimeHours)
+
+    fun formattedClock24(): String = formatClock24(worldTimeHours)
+
+    fun formattedWorldDate(): String = formatWorldDate(worldDayNumber)
+
+    fun sampleLighting(): WorldLightingSample = evaluateLighting(worldTimeHours)
+
+    fun nearestPreset(): TimeOfDay = presetForHour(worldTimeHours)
+
+    companion object {
+        // Routine windows aligned naturally to military daily schedule
+        const val LUNCH_START_HOUR = 11.75f
+        const val LUNCH_END_HOUR = 13.50f
+        const val NIGHT_ROUTINE_START_HOUR = 20.00f
+        const val NIGHT_ROUTINE_END_HOUR = 5.50f
+
+        fun isLunchWindow(hours: Float): Boolean {
+            val h = TimePreferences.normalizeHours(hours)
+            return h >= LUNCH_START_HOUR && h < LUNCH_END_HOUR
+        }
+
+        fun isNightRoutineWindow(hours: Float): Boolean {
+            val h = TimePreferences.normalizeHours(hours)
+            return h >= NIGHT_ROUTINE_START_HOUR || h < NIGHT_ROUTINE_END_HOUR
+        }
+
+        fun periodForHour(hours: Float): WorldTimePeriod {
+            val h = TimePreferences.normalizeHours(hours)
+            return when {
+                h < 5.0f -> WorldTimePeriod.NIGHT
+                h < 6.75f -> WorldTimePeriod.EARLY_MORNING
+                h < 11.5f -> WorldTimePeriod.MORNING
+                h < 13.75f -> WorldTimePeriod.NOON
+                h < 17.0f -> WorldTimePeriod.AFTERNOON
+                h < 19.0f -> WorldTimePeriod.SUNSET
+                h < 20.5f -> WorldTimePeriod.EVENING
+                else -> WorldTimePeriod.NIGHT
+            }
+        }
+
+        fun presetForHour(hours: Float): TimeOfDay {
+            val h = TimePreferences.normalizeHours(hours)
+            return when {
+                h in 5.5f..10.5f -> TimeOfDay.MORNING
+                h in 10.5f..16.25f -> TimeOfDay.MIDDAY
+                h in 16.25f..19.5f -> TimeOfDay.GOLDEN_HOUR
+                else -> TimeOfDay.DUSK_OPS
+            }
+        }
+
+        fun formatClock24(hours: Float): String {
+            val h = TimePreferences.normalizeHours(hours)
+            val totalMinutes = (h * 60f).toInt() % (24 * 60)
+            val hh = totalMinutes / 60
+            val mm = totalMinutes % 60
+            return String.format(java.util.Locale.US, "%02d:%02d", hh, mm)
+        }
+
+        fun formatWorldDate(dayNumber: Int): String {
+            val safeDay = dayNumber.coerceAtLeast(1)
+            val monthNames = arrayOf("APR", "MAY", "JUN", "JUL", "AUG", "SEP")
+            val zeroBased = safeDay - 1
+            val monthIdx = (zeroBased / 30) % monthNames.size
+            val dayOfMonth = (zeroBased % 30) + 1
+            return String.format(java.util.Locale.US, "DAY %02d · %02d %s 2026", safeDay, dayOfMonth, monthNames[monthIdx])
+        }
+
+        private data class LightingKeyframe(
+            val hour: Float,
+            val sunColor: FloatArray,
+            val sunIntensity: Float,
+            val skyZenith: FloatArray,
+            val skyHorizon: FloatArray,
+            val groundAmbient: FloatArray,
+            val fogColor: FloatArray,
+            val fogDensity: Float,
+            val nightFactor: Float
+        )
+
+        private val KEYFRAMES = listOf(
+            // 00:00 — Deep Moonlit Night
+            LightingKeyframe(
+                hour = 0.0f,
+                sunColor = floatArrayOf(0.38f, 0.48f, 0.76f),
+                sunIntensity = 0.64f,
+                skyZenith = floatArrayOf(0.02f, 0.04f, 0.10f),
+                skyHorizon = floatArrayOf(0.09f, 0.13f, 0.22f),
+                groundAmbient = floatArrayOf(0.06f, 0.08f, 0.11f),
+                fogColor = floatArrayOf(0.08f, 0.11f, 0.18f),
+                fogDensity = 0.0028f,
+                nightFactor = 1.0f
+            ),
+            // 04:45 — Pre-Dawn Night
+            LightingKeyframe(
+                hour = 4.75f,
+                sunColor = floatArrayOf(0.45f, 0.54f, 0.80f),
+                sunIntensity = 0.72f,
+                skyZenith = floatArrayOf(0.03f, 0.055f, 0.125f),
+                skyHorizon = floatArrayOf(0.12f, 0.16f, 0.26f),
+                groundAmbient = floatArrayOf(0.08f, 0.10f, 0.14f),
+                fogColor = floatArrayOf(0.10f, 0.13f, 0.21f),
+                fogDensity = 0.0027f,
+                nightFactor = 0.94f
+            ),
+            // 06:00 — Early Morning Sunrise
+            LightingKeyframe(
+                hour = 6.0f,
+                sunColor = floatArrayOf(1.0f, 0.76f, 0.50f),
+                sunIntensity = 2.35f,
+                skyZenith = floatArrayOf(0.20f, 0.36f, 0.62f),
+                skyHorizon = floatArrayOf(0.91f, 0.68f, 0.48f),
+                groundAmbient = floatArrayOf(0.27f, 0.25f, 0.22f),
+                fogColor = floatArrayOf(0.80f, 0.67f, 0.55f),
+                fogDensity = 0.0023f,
+                nightFactor = 0.25f
+            ),
+            // 07:30 — Crisp Morning
+            LightingKeyframe(
+                hour = 7.5f,
+                sunColor = floatArrayOf(1.0f, 0.93f, 0.82f),
+                sunIntensity = 3.10f,
+                skyZenith = floatArrayOf(0.22f, 0.45f, 0.76f),
+                skyHorizon = floatArrayOf(0.76f, 0.83f, 0.88f),
+                groundAmbient = floatArrayOf(0.32f, 0.30f, 0.27f),
+                fogColor = floatArrayOf(0.74f, 0.80f, 0.85f),
+                fogDensity = 0.0020f,
+                nightFactor = 0.08f
+            ),
+            // 12:00 — Bright High Noon
+            LightingKeyframe(
+                hour = 12.0f,
+                sunColor = floatArrayOf(1.0f, 0.98f, 0.93f),
+                sunIntensity = 3.60f,
+                skyZenith = floatArrayOf(0.16f, 0.42f, 0.78f),
+                skyHorizon = floatArrayOf(0.68f, 0.80f, 0.91f),
+                groundAmbient = floatArrayOf(0.36f, 0.35f, 0.32f),
+                fogColor = floatArrayOf(0.68f, 0.78f, 0.88f),
+                fogDensity = 0.0017f,
+                nightFactor = 0.0f
+            ),
+            // 15:30 — Warm Clear Afternoon
+            LightingKeyframe(
+                hour = 15.5f,
+                sunColor = floatArrayOf(1.0f, 0.91f, 0.78f),
+                sunIntensity = 3.35f,
+                skyZenith = floatArrayOf(0.18f, 0.40f, 0.72f),
+                skyHorizon = floatArrayOf(0.78f, 0.80f, 0.82f),
+                groundAmbient = floatArrayOf(0.34f, 0.31f, 0.27f),
+                fogColor = floatArrayOf(0.76f, 0.76f, 0.77f),
+                fogDensity = 0.0019f,
+                nightFactor = 0.0f
+            ),
+            // 17:45 — Golden Hour Sunset
+            LightingKeyframe(
+                hour = 17.75f,
+                sunColor = floatArrayOf(1.0f, 0.71f, 0.42f),
+                sunIntensity = 3.00f,
+                skyZenith = floatArrayOf(0.18f, 0.31f, 0.56f),
+                skyHorizon = floatArrayOf(0.89f, 0.64f, 0.44f),
+                groundAmbient = floatArrayOf(0.32f, 0.24f, 0.19f),
+                fogColor = floatArrayOf(0.82f, 0.62f, 0.46f),
+                fogDensity = 0.0024f,
+                nightFactor = 0.48f
+            ),
+            // 19:15 — Evening Twilight
+            LightingKeyframe(
+                hour = 19.25f,
+                sunColor = floatArrayOf(0.66f, 0.50f, 0.62f),
+                sunIntensity = 1.25f,
+                skyZenith = floatArrayOf(0.06f, 0.10f, 0.23f),
+                skyHorizon = floatArrayOf(0.34f, 0.25f, 0.34f),
+                groundAmbient = floatArrayOf(0.14f, 0.13f, 0.17f),
+                fogColor = floatArrayOf(0.22f, 0.20f, 0.28f),
+                fogDensity = 0.0026f,
+                nightFactor = 0.80f
+            ),
+            // 20:30 — Nightfall
+            LightingKeyframe(
+                hour = 20.5f,
+                sunColor = floatArrayOf(0.38f, 0.48f, 0.76f),
+                sunIntensity = 0.65f,
+                skyZenith = floatArrayOf(0.02f, 0.04f, 0.10f),
+                skyHorizon = floatArrayOf(0.09f, 0.13f, 0.22f),
+                groundAmbient = floatArrayOf(0.06f, 0.08f, 0.11f),
+                fogColor = floatArrayOf(0.08f, 0.11f, 0.18f),
+                fogDensity = 0.0028f,
+                nightFactor = 1.0f
+            ),
+            // 24:00 — Wrap to Midnight
+            LightingKeyframe(
+                hour = 24.0f,
+                sunColor = floatArrayOf(0.38f, 0.48f, 0.76f),
+                sunIntensity = 0.64f,
+                skyZenith = floatArrayOf(0.02f, 0.04f, 0.10f),
+                skyHorizon = floatArrayOf(0.09f, 0.13f, 0.22f),
+                groundAmbient = floatArrayOf(0.06f, 0.08f, 0.11f),
+                fogColor = floatArrayOf(0.08f, 0.11f, 0.18f),
+                fogDensity = 0.0028f,
+                nightFactor = 1.0f
+            )
+        )
+
+        fun evaluateLighting(hoursRaw: Float): WorldLightingSample {
+            val h = TimePreferences.normalizeHours(hoursRaw)
+
+            // Find surrounding keyframes
+            var k0 = KEYFRAMES.first()
+            var k1 = KEYFRAMES.last()
+            for (i in 0 until KEYFRAMES.size - 1) {
+                if (h >= KEYFRAMES[i].hour && h <= KEYFRAMES[i + 1].hour) {
+                    k0 = KEYFRAMES[i]
+                    k1 = KEYFRAMES[i + 1]
+                    break
+                }
+            }
+            val span = (k1.hour - k0.hour).coerceAtLeast(0.001f)
+            val tRaw = ((h - k0.hour) / span).coerceIn(0f, 1f)
+            val t = tRaw * tRaw * (3f - 2f * tRaw) // Smoothstep interpolation
+
+            val sunDir = computeCelestialDirection(h)
+
+            return WorldLightingSample(
+                hourOfDay = h,
+                period = periodForHour(h),
+                sunDir = sunDir,
+                sunColor = lerpVec3(k0.sunColor, k1.sunColor, t),
+                sunIntensity = k0.sunIntensity + (k1.sunIntensity - k0.sunIntensity) * t,
+                skyZenith = lerpVec3(k0.skyZenith, k1.skyZenith, t),
+                skyHorizon = lerpVec3(k0.skyHorizon, k1.skyHorizon, t),
+                groundAmbient = lerpVec3(k0.groundAmbient, k1.groundAmbient, t),
+                fogColor = lerpVec3(k0.fogColor, k1.fogColor, t),
+                fogDensity = k0.fogDensity + (k1.fogDensity - k0.fogDensity) * t,
+                nightFactor = (k0.nightFactor + (k1.nightFactor - k0.nightFactor) * t).coerceIn(0f, 1f),
+                isNightRoutineWindow = isNightRoutineWindow(h),
+                isLunchRoutineWindow = isLunchWindow(h)
+            )
+        }
+
+        /**
+         * Computes a realistic continuous celestial light vector:
+         * - Daytime (05:30..18:45): Sun rises in the East (+X), peaks high at Noon (+Y), sets in the West (-X).
+         * - Nighttime: Moonlight arches gracefully across the night sky so shadows never invert below ground.
+         */
+        private fun computeCelestialDirection(h: Float): FloatArray {
+            val dir = if (h in 5.5f..18.75f) {
+                val dayFrac = ((h - 5.5f) / (18.75f - 5.5f)).coerceIn(0f, 1f)
+                val arcRad = dayFrac * PI
+                val sx = cos(arcRad).toFloat() * 0.88f
+                val sy = (sin(arcRad).toFloat() * 0.86f + 0.16f).coerceIn(0.16f, 0.96f)
+                val sz = 0.34f - dayFrac * 0.14f
+                floatArrayOf(sx, sy, sz)
+            } else {
+                val nightHours = if (h >= 18.75f) (h - 18.75f) else (h + 24f - 18.75f)
+                val nightFrac = (nightHours / (24f - 18.75f + 5.5f)).coerceIn(0f, 1f)
+                val arcRad = nightFrac * PI
+                val mx = -cos(arcRad).toFloat() * 0.65f
+                val my = (sin(arcRad).toFloat() * 0.56f + 0.24f).coerceIn(0.24f, 0.80f)
+                val mz = -0.36f + nightFrac * 0.16f
+                floatArrayOf(mx, my, mz)
+            }
+            val len = sqrt(dir[0] * dir[0] + dir[1] * dir[1] + dir[2] * dir[2]).coerceAtLeast(1e-4f)
+            dir[0] /= len
+            dir[1] /= len
+            dir[2] /= len
+            return dir
+        }
+
+        private fun lerpVec3(a: FloatArray, b: FloatArray, t: Float): FloatArray = floatArrayOf(
+            a[0] + (b[0] - a[0]) * t,
+            a[1] + (b[1] - a[1]) * t,
+            a[2] + (b[2] - a[2]) * t
+        )
+    }
+}

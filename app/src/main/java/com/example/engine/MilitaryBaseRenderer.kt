@@ -8,11 +8,14 @@ import android.util.Log
 import com.example.world.BaseCoreZonesBuilder
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseSpecializedZonesBuilder
+import com.example.world.BuildingInteriorsBuilder
 import com.example.world.DrivableVehicleManager
 import com.example.world.EnterableFloorZone
 import com.example.world.InteractiveDoor
 import com.example.world.InteractiveStation
+import com.example.world.LunchRoutinePhase
 import com.example.world.NaturalSurroundingsBuilder
+import com.example.world.NpcRole
 import com.example.world.NpcSoldierManager
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -40,11 +43,13 @@ import kotlin.math.sin
 class MilitaryBaseRenderer(
     val controller: TpsController,
     val audioEngine: BaseAudioEngine,
-    private val onTelemetryUpdate: (SimulationSnapshot) -> Unit
+    private val onTelemetryUpdate: (SimulationSnapshot) -> Unit,
+    val worldTimeController: WorldTimeController = WorldTimeController()
 ) : GLSurfaceView.Renderer {
 
     @Volatile var graphicsQuality = GraphicsQuality.HIGH
     @Volatile var timeOfDay = TimeOfDay.MORNING
+    @Volatile private var currentNightFactor = 0f
 
     private val shaders = ShaderLibrary()
     private val textures = ProceduralTextures()
@@ -232,7 +237,13 @@ class MilitaryBaseRenderer(
         elapsedSeconds += dt
 
         val quality = graphicsQuality
-        val tod = timeOfDay
+        // Phase 06 Continuous 24h Day-Night Cycle update & smooth lighting sample
+        worldTimeController.update(dt)
+        val lighting = worldTimeController.sampleLighting()
+        timeOfDay = worldTimeController.nearestPreset()
+        currentNightFactor = lighting.nightFactor
+        val isNightRoutine = lighting.isNightRoutineWindow
+        val isLunchRoutine = lighting.isLunchRoutineWindow
 
         if (quality.shadowsEnabled && quality.shadowMapSize != currentShadowSize) {
             rebuildShadowMap(quality.shadowMapSize)
@@ -252,7 +263,7 @@ class MilitaryBaseRenderer(
             vehicleManager = vehicleManager,
             npcManager = npcManager,
             audioEngine = audioEngine,
-            isNightTime = tod.isNightRoutineActive
+            isNightTime = isNightRoutine
         )
         // Gently coast any unoccupied vehicle to a clean stop if exited while rolling
         for (veh in vehicleManager.vehicles) {
@@ -269,11 +280,12 @@ class MilitaryBaseRenderer(
             colliders = worldColliders,
             vehicles = vehicleManager.vehicles,
             doors = interactiveDoors,
-            isNightTime = tod.isNightRoutineActive,
+            isNightTime = isNightRoutine,
+            isLunchWindow = isLunchRoutine,
             onSaluteSound = { audioEngine.playSaluteSnap() }
         )
 
-        // Positional ambient audio factors: Training Area, Motor Pool Workshop, and Control Rooms
+        // Positional ambient audio factors: Training Area, Motor Pool Workshop, Control Rooms, Kitchen, Dining & Hospital
         val distToTraining = hypot(controller.playerX + 84f, controller.playerZ - 81f)
         val trainingFactor = (1f - (distToTraining / 68f)).coerceIn(0f, 1f)
         val distToWorkshop = hypot(controller.playerX - 88f, controller.playerZ + 6f)
@@ -281,17 +293,33 @@ class MilitaryBaseRenderer(
         val inControlRoom = controller.insideBuildingName?.let {
             it.contains("RADAR", ignoreCase = true) || it.contains("MISSILE", ignoreCase = true)
         } == true
+        val inCanteen = controller.insideBuildingName?.contains("CANTEEN", ignoreCase = true) == true
+        val inHospital = controller.insideBuildingName?.contains("MEDICAL", ignoreCase = true) == true
+        val distToKitchen = hypot(controller.playerX - 105f, controller.playerZ - 71.5f)
+        val kitchenAudioFactor = if (inCanteen) (1f - (distToKitchen / 18f)).coerceIn(0.28f, 1f) else (1f - (distToKitchen / 14f)).coerceIn(0f, 0.25f)
+        val diningAudioFactor = if (inCanteen) {
+            if (npcManager.lunchRoutine.diningSoldierCount > 0) 1f else 0.35f
+        } else 0f
+        val hospitalAudioFactor = if (inHospital) 1f else 0f
+        val inCockpit = (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
+
         audioEngine.setEnvironmentState(
             trainingFactor = trainingFactor,
             isIndoors = controller.insideBuildingName != null,
             workshopFactor = workshopFactor,
             controlRoomAmbience = if (inControlRoom) 1f else 0f
         )
+        audioEngine.setPhase06Atmosphere(
+            nightFactor = lighting.nightFactor,
+            kitchenFactor = kitchenAudioFactor,
+            diningFactor = diningAudioFactor,
+            hospitalFactor = hospitalAudioFactor,
+            cockpitFactor = if (inCockpit) 1f else 0f
+        )
 
         // 2. Setup Projection, View & Frustum (tighter near plane 0.10m in cockpit view so dashboard & steering wheel never clip!)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         val farPlane = max(quality.maxDrawDistance + 240f, 680f)
-        val inCockpit = (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
         val fov = when {
             inCockpit -> 64f
             controller.isAiming -> 46f
@@ -309,14 +337,14 @@ class MilitaryBaseRenderer(
         Matrix.invertM(invViewProjMatrix, 0, viewProjMatrix, 0)
         frustum.extractFromVP(viewProjMatrix)
 
-        // 3. Directional Sun Light Ortho Shadow Matrix
+        // 3. Directional Sun/Moon Light Ortho Shadow Matrix (continuous 24h solar/lunar arc)
         val shadowRadius = if (controller.cameraMode == CameraMode.AERIAL_RECON) 135f else 84f
         val snapStep = (shadowRadius * 2f) / currentShadowSize.coerceAtLeast(256)
         val focusX = floor(controller.playerX / snapStep) * snapStep
         val focusZ = floor(controller.playerZ / snapStep) * snapStep
-        val sunEyeX = focusX + tod.sunDir.x * 160f
-        val sunEyeY = tod.sunDir.y * 160f
-        val sunEyeZ = focusZ + tod.sunDir.z * 160f
+        val sunEyeX = focusX + lighting.sunDir[0] * 160f
+        val sunEyeY = lighting.sunDir[1] * 160f
+        val sunEyeZ = focusZ + lighting.sunDir[2] * 160f
 
         Matrix.setLookAtM(lightViewMatrix, 0, sunEyeX, sunEyeY, sunEyeZ, focusX, 0f, focusZ, 0f, 1f, 0f)
         Matrix.orthoM(lightProjMatrix, 0, -shadowRadius, shadowRadius, -shadowRadius, shadowRadius, 15f, 340f)
@@ -356,7 +384,7 @@ class MilitaryBaseRenderer(
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, 0)
         }
 
-        // 5. Main Screen Viewport & Sky Dome Pass
+        // 5. Main Screen Viewport & Continuous 24h Sky Dome Pass
         GLES30.glViewport(0, 0, viewportW, viewportH)
         GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
 
@@ -364,10 +392,10 @@ class MilitaryBaseRenderer(
         GLES30.glDisable(GLES30.GL_CULL_FACE)
         GLES30.glUseProgram(shaders.skyProgram)
         GLES30.glUniformMatrix4fv(shaders.uSkyInvViewProj, 1, false, invViewProjMatrix, 0)
-        GLES30.glUniform3f(shaders.uSkySunDir, tod.sunDir.x, tod.sunDir.y, tod.sunDir.z)
-        GLES30.glUniform3f(shaders.uSkySunColor, tod.sunColor.x, tod.sunColor.y, tod.sunColor.z)
-        GLES30.glUniform3f(shaders.uSkyZenith, tod.skyZenith.x, tod.skyZenith.y, tod.skyZenith.z)
-        GLES30.glUniform3f(shaders.uSkyHorizon, tod.skyHorizon.x, tod.skyHorizon.y, tod.skyHorizon.z)
+        GLES30.glUniform3f(shaders.uSkySunDir, lighting.sunDir[0], lighting.sunDir[1], lighting.sunDir[2])
+        GLES30.glUniform3f(shaders.uSkySunColor, lighting.sunColor[0], lighting.sunColor[1], lighting.sunColor[2])
+        GLES30.glUniform3f(shaders.uSkyZenith, lighting.skyZenith[0], lighting.skyZenith[1], lighting.skyZenith[2])
+        GLES30.glUniform3f(shaders.uSkyHorizon, lighting.skyHorizon[0], lighting.skyHorizon[1], lighting.skyHorizon[2])
         GLES30.glUniform1f(shaders.uSkyTime, elapsedSeconds)
         GLES30.glBindVertexArray(skyVao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
@@ -375,25 +403,25 @@ class MilitaryBaseRenderer(
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
 
-        // 6. PBR World Geometry Pass (Frustum + LOD Distance Culled)
+        // 6. PBR World Geometry Pass (Continuous 24h Atmosphere, Shadows & Night Lighting)
         GLES30.glUseProgram(shaders.pbrProgram)
         GLES30.glUniformMatrix4fv(shaders.uPbrLightVP, 1, false, lightVPMatrix, 0)
         GLES30.glUniform3f(shaders.uPbrCameraPos, controller.camPosX, controller.camPosY, controller.camPosZ)
-        GLES30.glUniform3f(shaders.uPbrSunDir, tod.sunDir.x, tod.sunDir.y, tod.sunDir.z)
-        GLES30.glUniform3f(shaders.uPbrSunColor, tod.sunColor.x, tod.sunColor.y, tod.sunColor.z)
-        GLES30.glUniform1f(shaders.uPbrSunIntensity, tod.sunIntensity)
-        GLES30.glUniform3f(shaders.uPbrSkyZenith, tod.skyZenith.x, tod.skyZenith.y, tod.skyZenith.z)
-        GLES30.glUniform3f(shaders.uPbrSkyHorizon, tod.skyHorizon.x, tod.skyHorizon.y, tod.skyHorizon.z)
-        GLES30.glUniform3f(shaders.uPbrGroundAmbient, tod.groundAmbient.x, tod.groundAmbient.y, tod.groundAmbient.z)
-        GLES30.glUniform3f(shaders.uPbrFogColor, tod.fogColor.x, tod.fogColor.y, tod.fogColor.z)
-        GLES30.glUniform1f(shaders.uPbrFogDensity, tod.fogDensity)
-        GLES30.glUniform1f(shaders.uPbrNightFactor, tod.nightFactor)
+        GLES30.glUniform3f(shaders.uPbrSunDir, lighting.sunDir[0], lighting.sunDir[1], lighting.sunDir[2])
+        GLES30.glUniform3f(shaders.uPbrSunColor, lighting.sunColor[0], lighting.sunColor[1], lighting.sunColor[2])
+        GLES30.glUniform1f(shaders.uPbrSunIntensity, lighting.sunIntensity)
+        GLES30.glUniform3f(shaders.uPbrSkyZenith, lighting.skyZenith[0], lighting.skyZenith[1], lighting.skyZenith[2])
+        GLES30.glUniform3f(shaders.uPbrSkyHorizon, lighting.skyHorizon[0], lighting.skyHorizon[1], lighting.skyHorizon[2])
+        GLES30.glUniform3f(shaders.uPbrGroundAmbient, lighting.groundAmbient[0], lighting.groundAmbient[1], lighting.groundAmbient[2])
+        GLES30.glUniform3f(shaders.uPbrFogColor, lighting.fogColor[0], lighting.fogColor[1], lighting.fogColor[2])
+        GLES30.glUniform1f(shaders.uPbrFogDensity, lighting.fogDensity)
+        GLES30.glUniform1f(shaders.uPbrNightFactor, lighting.nightFactor)
         GLES30.glUniform1i(shaders.uPbrShadowsEnabled, if (useShadows) 1 else 0)
         GLES30.glUniform1i(shaders.uPbrPcfEnabled, if (quality.pcfShadows) 1 else 0)
         GLES30.glUniform1f(shaders.uPbrShadowTexelSize, 1f / currentShadowSize.coerceAtLeast(256))
         GLES30.glUniform1f(shaders.uPbrAlpha, 1.0f)
 
-        // Phase 05 Real-Time Vehicle Headlight Spotlight Illumination (illuminates roads, walls, terrain & NPCs at night!)
+        // Phase 05 + 06 Real-Time Vehicle Headlight Spotlight Illumination (bright at dusk/night)
         val activeLitVeh = controller.activeVehicle?.takeIf { it.headlightsOn }
             ?: vehicleManager.vehicles
                 .filter { it.headlightsOn }
@@ -401,7 +429,7 @@ class MilitaryBaseRenderer(
                 ?.takeIf { hypot(it.x - controller.camPosX, it.z - controller.camPosZ) < 75f }
         if (activeLitVeh != null) {
             val hl = activeLitVeh.headlightWorldPosAndDir()
-            val hlIntensity = 0.45f + tod.nightFactor * 2.35f
+            val hlIntensity = 0.45f + lighting.nightFactor * 2.35f
             GLES30.glUniform1i(shaders.uPbrHeadlightActive, 1)
             GLES30.glUniform3f(shaders.uPbrHeadlightPosL, hl[0], hl[1], hl[2])
             GLES30.glUniform3f(shaders.uPbrHeadlightPosR, hl[3], hl[4], hl[5])
@@ -521,6 +549,7 @@ class MilitaryBaseRenderer(
                     launchCountdownSec = kotlin.math.ceil(controller.launchCountdownTimer.toDouble()).toInt().coerceAtLeast(0),
                     launchAltitudeMeters = controller.launchRocketY.roundToInt(),
                     launchCradleElevDeg = controller.launchCradleElevDeg.roundToInt(),
+                    launchCoverOpenDeg = controller.launchCoverOpenDeg.roundToInt(),
                     maintRepairActive = controller.maintRepairActive,
                     maintRepairProgress = controller.maintRepairProgress,
                     maintConditionPercent = controller.currentMaintenanceCondition(),
@@ -545,7 +574,37 @@ class MilitaryBaseRenderer(
                     nightStoredWeaponCount = npcManager.nightlyRoutine.storedWeaponCount,
                     nightSleepingCount = npcManager.nightlyRoutine.sleepingSoldierCount,
                     nightGuardCount = npcManager.nightlyRoutine.onDutyGuardCount,
-                    fleetStatusSummary = fleetTelemetry
+                    fleetStatusSummary = fleetTelemetry,
+                    worldTimeHours = worldTimeController.worldTimeHours,
+                    worldClockFormatted = worldTimeController.formattedClock24(),
+                    worldDateFormatted = worldTimeController.formattedWorldDate(),
+                    worldTimePeriod = worldTimeController.currentPeriod(),
+                    lunchRoutineActive = npcManager.lunchRoutine.phase != LunchRoutinePhase.INACTIVE,
+                    lunchDiningCount = npcManager.lunchRoutine.diningSoldierCount,
+                    lunchQueueCount = npcManager.lunchRoutine.queuingSoldierCount + npcManager.lunchRoutine.headingToCanteenCount,
+                    kitchenStaffCount = npcManager.soldiers.count {
+                        it.role == NpcRole.KITCHEN_HEAD_CHEF ||
+                            it.role == NpcRole.KITCHEN_ASSISTANT_CHEF ||
+                            it.role == NpcRole.KITCHEN_PREP_STAFF ||
+                            it.role == NpcRole.KITCHEN_SERVING_STAFF ||
+                            it.role == NpcRole.KITCHEN_CLEANING_STAFF
+                    },
+                    hospitalStaffCount = npcManager.soldiers.count {
+                        it.role == NpcRole.HOSPITAL_DOCTOR ||
+                            it.role == NpcRole.HOSPITAL_NURSE ||
+                            it.role == NpcRole.HOSPITAL_RECEPTIONIST
+                    },
+                    hospitalPatientCount = npcManager.soldiers.count {
+                        it.role == NpcRole.HOSPITAL_PATIENT_BED ||
+                            it.role == NpcRole.HOSPITAL_PATIENT_WAITING
+                    },
+                    commandRoomPersonnelCount = npcManager.soldiers.count {
+                        it.role == NpcRole.MISSILE_OPERATOR ||
+                            it.role == NpcRole.MISSILE_COMMANDER ||
+                            it.role == NpcRole.MISSILE_DISPLAY_ANALYST ||
+                            it.id == "missile_support_officer" ||
+                            it.id == "missile_desk_runner"
+                    }
                 )
             )
         }
@@ -712,15 +771,73 @@ class MilitaryBaseRenderer(
                 Matrix.rotateM(vehicleMatrix, 0, veh.suspensionRollDeg, 0f, 0f, 1f)
 
                 if (isCockpitVeh && !shadowPass) {
-                    // Render detailed 3D interior cabin (dashboard, mirrors, A-pillars, hood) + animated 3D steering wheel!
+                    // Render detailed 3D interior cabin (recessed physical dashboard, mirrors, A-pillars, hood)
                     drawDynamicChunk(meshSet.cockpitInterior, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
 
+                    // Animated 3D steering wheel responding smoothly to live steering angle
                     System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
                     Matrix.translateM(modelMatrix, 0, veh.category.seatLocalX, veh.category.seatLocalY + 0.36f, veh.category.seatLocalZ + 0.36f)
                     Matrix.rotateM(modelMatrix, 0, -22f, 1f, 0f, 0f)
-                    // Rotate steering wheel smoothly around column axis in response to live steering angle
                     Matrix.rotateM(modelMatrix, 0, -veh.steerAngleDeg * 5.2f, 0f, 0f, 1f)
                     drawDynamicChunk(meshSet.steeringWheel, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+
+                    // Phase 06: Live Physical 3D Dashboard Gauge Needles & Embedded Indicator Bulbs (ZERO floating HUD!)
+                    val dxBase = veh.category.seatLocalX
+                    val dyBase = veh.category.seatLocalY + CockpitDashboardLayout.BINNACLE_Y_OFFSET
+                    val dzFace = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET + CockpitDashboardLayout.NEEDLE_Z_FRONT
+
+                    fun drawPhysicalDialNeedle(localXOff: Float, localYOff: Float, normFrac: Float, needleScale: Float) {
+                        val f = normFrac.coerceIn(0f, 1f)
+                        val sweepDeg = 125f - f * 250f
+                        System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
+                        Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, dzFace)
+                        Matrix.rotateM(modelMatrix, 0, sweepDeg, 0f, 0f, 1f)
+                        Matrix.scaleM(modelMatrix, 0, needleScale, needleScale, 1f)
+                        drawDynamicChunk(p3.gaugeNeedle, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+
+                    fun drawPhysicalLed(localXOff: Float, localYOff: Float, ledChunk: SectorRenderChunk) {
+                        System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
+                        Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, dzFace)
+                        drawDynamicChunk(ledChunk, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+
+                    // 5 Real Rotating 3D Needles (Speedometer, RPM, Fuel, Engine Temp, Battery)
+                    val speedFrac = (veh.speedKmh().toFloat() / 90f).coerceIn(0f, 1f)
+                    val rpmFrac = veh.rpmNorm.coerceIn(0f, 1f)
+                    val fuelFrac = (veh.fuelPercent / 100f).coerceIn(0f, 1f)
+                    val tempFrac = ((veh.engineTempC - 50f) / 65f).coerceIn(0f, 1f)
+                    val battFrac = ((veh.batteryVolts - 11.0f) / 4.0f).coerceIn(0f, 1f)
+
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.SPEEDO_DX, CockpitDashboardLayout.SPEEDO_DY, speedFrac, CockpitDashboardLayout.SPEEDO_RADIUS * 0.85f)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.RPM_DX, CockpitDashboardLayout.RPM_DY, rpmFrac, CockpitDashboardLayout.RPM_RADIUS * 0.85f)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.FUEL_DX, CockpitDashboardLayout.FUEL_DY, fuelFrac, CockpitDashboardLayout.FUEL_RADIUS * 0.85f)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.TEMP_DX, CockpitDashboardLayout.TEMP_DY, tempFrac, CockpitDashboardLayout.TEMP_RADIUS * 0.85f)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.BATT_DX, CockpitDashboardLayout.BATT_DY, battFrac, CockpitDashboardLayout.BATT_RADIUS * 0.85f)
+
+                    // Top Physical Indicator Row (Turn Signals, Headlights, Brake, System Warning)
+                    if (veh.leftTurnSignalOn && blinkOn) {
+                        drawPhysicalLed(CockpitDashboardLayout.LED_LEFT_TURN_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedAmber)
+                    }
+                    if (veh.headlightsOn) {
+                        drawPhysicalLed(CockpitDashboardLayout.LED_HEADLIGHT_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedCyan)
+                    }
+                    if (veh.isBraking) {
+                        drawPhysicalLed(CockpitDashboardLayout.LED_BRAKE_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedRed)
+                    }
+                    if (veh.rightTurnSignalOn && blinkOn) {
+                        drawPhysicalLed(CockpitDashboardLayout.LED_RIGHT_TURN_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedAmber)
+                    }
+                    if (veh.fuelPercent < 20f || veh.conditionPercent < 55f) {
+                        drawPhysicalLed(CockpitDashboardLayout.LED_WARN_DX, CockpitDashboardLayout.LED_WARN_DY, p3.dashLedRed)
+                    }
+
+                    // Active Gear Illuminated Physical Slot (R = Amber, N = Cyan, D = Green)
+                    when {
+                        veh.isReversing -> drawPhysicalLed(CockpitDashboardLayout.GEAR_R_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedAmber)
+                        abs(veh.speedMps) > 0.25f -> drawPhysicalLed(CockpitDashboardLayout.GEAR_D_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedGreen)
+                        else -> drawPhysicalLed(CockpitDashboardLayout.GEAR_N_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedCyan)
+                    }
                 } else {
                     drawDynamicChunk(meshSet.chassis, vehicleMatrix, shadowPass).let { draws += it.first; tris += it.second }
                 }
@@ -806,8 +923,10 @@ class MilitaryBaseRenderer(
             }
         }
 
-        // G. Phase 05 WHITE-ARROW Main Horizontal Cylindrical Object on Pad 01 Carrier
-        // (Red-Arrow small upper cradle & rocket completely removed; large cylinder animates directly!)
+        // G. Phase 06 Cinematic Missile Visuals on Pad 01 Carrier:
+        // 1. Large Dark-Olive Cylindrical Canister ALWAYS STAYS ATTACHED TO THE VEHICLE (elevates 0°->90°, NEVER flies away!)
+        // 2. Hinged Upper Cover opens cleanly (0°->108°) once vertical
+        // 3. Separate Fictional Missile emerges smoothly out of the open tube, ignites propulsion flame & ascends skyward!
         if (p3 != null) {
             val hingeX = TpsController.LAUNCH_HINGE_X
             val hingeY = TpsController.LAUNCH_HINGE_Y
@@ -815,34 +934,40 @@ class MilitaryBaseRenderer(
             val elevDeg = controller.launchCradleElevDeg
             val pitchFromVertical = 90f - elevDeg
 
-            val showCylinder = controller.launchPhase != LaunchSimPhase.RETURN
-            if (showCylinder) {
-                Matrix.setIdentityM(modelMatrix, 0)
-                when (controller.launchPhase) {
-                    LaunchSimPhase.SEPARATE_PAUSE, LaunchSimPhase.ASCENT -> {
-                        val yWorld = hingeY + controller.launchRocketY
-                        Matrix.translateM(modelMatrix, 0, hingeX, yWorld, hingeZ)
-                        // Zero axial spin during ascent for clean, realistic vertical rise
-                    }
-                    else -> {
-                        Matrix.translateM(modelMatrix, 0, hingeX, hingeY, hingeZ)
-                        Matrix.rotateM(modelMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
-                    }
-                }
-                drawDynamicChunk(p3.simMainCylinder, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+            // 1. Stationary/Elevating Main Launch Tube Cylinder (permanently attached at rear carrier hinge!)
+            Matrix.setIdentityM(torsoMatrix, 0)
+            Matrix.translateM(torsoMatrix, 0, hingeX, hingeY, hingeZ)
+            Matrix.rotateM(torsoMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
+            drawDynamicChunk(p3.simMainCylinder, torsoMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-                // Scaled glowing propulsion plume strictly below the tail nozzle during ASCENT
-                if (!shadowPass && controller.launchPhase == LaunchSimPhase.ASCENT) {
+            // 2. Hinged Cylindrical Top Cover (mounted on cylinder's top rear hinge at (0, 12.90, -1.05))
+            System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+            Matrix.translateM(modelMatrix, 0, 0f, 12.90f, -1.05f)
+            Matrix.rotateM(modelMatrix, 0, -controller.launchCoverOpenDeg, 1f, 0f, 0f)
+            drawDynamicChunk(p3.simCylinderCap, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+            // 3. Separate Fictional Missile emerging from open tube & ascending skyward
+            if (controller.isMissileVisibleInCanister) {
+                val nozzleY = controller.currentMissileNozzleWorldY()
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, hingeX, nozzleY, hingeZ)
+                drawDynamicChunk(p3.simMissile, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+                // Glowing propulsion flame strictly below the missile's rear exhaust nozzle during launch
+                if (!shadowPass && (controller.launchPhase == LaunchSimPhase.ASCENT || controller.launchPhase == LaunchSimPhase.SEPARATE_PAUSE)) {
+                    val isFullBurn = controller.launchPhase == LaunchSimPhase.ASCENT
                     val pulse = 0.88f + 0.22f * abs(sin(elapsedSeconds * 34f))
+                    val flameScaleY = if (isFullBurn) (0.95f + pulse * 0.42f) else 0.36f
+                    val flameScaleXZ = if (isFullBurn) pulse else 0.58f
                     Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, hingeX, hingeY + controller.launchRocketY, hingeZ)
-                    Matrix.scaleM(modelMatrix, 0, pulse, 0.90f + pulse * 0.36f, pulse)
+                    Matrix.translateM(modelMatrix, 0, hingeX, nozzleY, hingeZ)
+                    Matrix.scaleM(modelMatrix, 0, flameScaleXZ, flameScaleY, flameScaleXZ)
                     drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                 }
             }
         }
 
-        // H. Phase 05 Translucent Visual Pass: Impact Sparks, Smooth Trailing Smoke Plume & Volumetric Headlight Beam Cones
+        // H. Phase 06 Translucent Visual Pass: Impact Sparks, Volumetric Headlight Cones, Trailing Smoke & Kitchen Steam
         if (!shadowPass && p3 != null) {
             // 1. Opaque weapon impact sparks first
             for (fx in controller.visualEffects) {
@@ -856,14 +981,14 @@ class MilitaryBaseRenderer(
                 drawDynamicChunk(p3.sparkEffect, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
             }
 
-            // 2. Smooth alpha-blended pass (depth write off so translucent plumes & headlight beams blend cleanly)
+            // 2. Smooth alpha-blended pass (depth write off so translucent plumes, steam & headlight beams blend cleanly)
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
             GLES30.glDepthMask(false)
 
             // 2a. Subtle volumetric vehicle headlight light cones at dusk/night
-            if (timeOfDay.nightFactor > 0.20f) {
-                val beamAlpha = (0.045f + 0.115f * timeOfDay.nightFactor).coerceIn(0.04f, 0.17f)
+            if (currentNightFactor > 0.20f) {
+                val beamAlpha = (0.045f + 0.115f * currentNightFactor).coerceIn(0.04f, 0.17f)
                 GLES30.glUniform1f(shaders.uPbrAlpha, beamAlpha)
                 for (veh in vehicleManager.vehicles) {
                     if (!veh.headlightsOn) continue
@@ -879,7 +1004,7 @@ class MilitaryBaseRenderer(
                 }
             }
 
-            // 2b. Smoothly expanding & fading trailing missile exhaust smoke puffs
+            // 2b. Smoothly expanding & fading trailing missile exhaust smoke puffs (strictly rear-trailing!)
             for (fx in controller.visualEffects) {
                 if (!fx.isAlive || !fx.isSmoke) continue
                 val lifeFrac = (fx.life / fx.maxLife).coerceIn(0f, 1f)
@@ -893,6 +1018,26 @@ class MilitaryBaseRenderer(
                 Matrix.translateM(modelMatrix, 0, fx.x, fx.y, fx.z)
                 Matrix.scaleM(modelMatrix, 0, s, s * 0.88f, s)
                 drawDynamicChunk(p3.smokePuff, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            }
+
+            // 2c. Phase 06 Subtle Rising 3D Kitchen Cooking Steam above Simmering Stove Stockpots
+            val kitCamDist = hypot(controller.camPosX - 106f, controller.camPosZ - 72f)
+            if (kitCamDist < 34f) {
+                for ((potIdx, potPos) in BuildingInteriorsBuilder.KITCHEN_STOVE_STEAM_POINTS.withIndex()) {
+                    for (wisp in 0..2) {
+                        val cycle = ((elapsedSeconds * 0.42f + potIdx * 0.27f + wisp * 0.333f) % 1f)
+                        val riseY = potPos[1] + cycle * 1.02f
+                        val driftX = potPos[0] + sin(elapsedSeconds * 1.6f + potIdx + wisp * 2.1f) * 0.08f * cycle
+                        val driftZ = potPos[2] + cos(elapsedSeconds * 1.4f + potIdx + wisp * 1.7f) * 0.06f * cycle
+                        val steamAlpha = (sin(cycle * PI.toFloat()) * 0.22f).coerceIn(0.02f, 0.24f)
+                        val steamScale = 0.12f + cycle * 0.18f
+                        GLES30.glUniform1f(shaders.uPbrAlpha, steamAlpha)
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, driftX, riseY, driftZ)
+                        Matrix.scaleM(modelMatrix, 0, steamScale, steamScale * 1.15f, steamScale)
+                        drawDynamicChunk(p3.smokePuff, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+                }
             }
 
             // Restore default opaque GL state

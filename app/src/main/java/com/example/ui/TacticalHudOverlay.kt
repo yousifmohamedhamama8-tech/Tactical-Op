@@ -41,7 +41,10 @@ import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PersonPin
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -49,7 +52,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -103,6 +110,9 @@ fun TacticalHudOverlay(
     onSelectSector: (SectorZoneInfo) -> Unit,
     onSelectQuality: (GraphicsQuality) -> Unit,
     onSelectTimeOfDay: (TimeOfDay) -> Unit,
+    onSetAutoTimeProgression: (Boolean) -> Unit,
+    onToggleTimePaused: () -> Unit,
+    onSetManualTimeHours: (Float) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleCameraMode: () -> Unit,
     onToggleSprint: () -> Unit,
@@ -178,7 +188,7 @@ fun TacticalHudOverlay(
                 modifier = Modifier.align(Alignment.TopStart)
             )
 
-            // 1B. TOP-CENTER: Military Salute / Guard Greeting Notification Banner + Phase 05 Nightly Routine Pill
+            // 1B. TOP-CENTER: Military Salute / Guard Greeting Banner + Active Daily Routine Pill (Lunch or Night)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -186,16 +196,22 @@ fun TacticalHudOverlay(
                     .align(Alignment.TopCenter)
                     .padding(top = 6.dp)
             ) {
-                if (
-                    uiState.snapshot.nightRoutinePhase != NightRoutinePhase.DAYTIME &&
+                val showNightPill = uiState.snapshot.nightRoutinePhase != NightRoutinePhase.DAYTIME &&
                     !uiState.snapshot.isDrivingVehicle &&
                     uiState.snapshot.activeStationType == null
-                ) {
+                val showLunchPill = !showNightPill &&
+                    uiState.snapshot.lunchRoutineActive &&
+                    !uiState.snapshot.isDrivingVehicle &&
+                    uiState.snapshot.activeStationType == null
+
+                if (showNightPill) {
                     NightlyRoutineStatusPill(snapshot = uiState.snapshot)
+                } else if (showLunchPill) {
+                    LunchRoutineStatusPill(snapshot = uiState.snapshot)
                 }
                 SaluteNotificationBanner(
                     message = uiState.snapshot.saluteBannerText,
-                    modifier = Modifier.padding(top = if (uiState.snapshot.nightRoutinePhase == NightRoutinePhase.DAYTIME) 46.dp else 0.dp)
+                    modifier = Modifier.padding(top = if (!showNightPill && !showLunchPill) 46.dp else 0.dp)
                 )
             }
 
@@ -427,6 +443,9 @@ fun TacticalHudOverlay(
                         uiState = uiState,
                         onSelectQuality = onSelectQuality,
                         onSelectTimeOfDay = onSelectTimeOfDay,
+                        onSetAutoTimeProgression = onSetAutoTimeProgression,
+                        onToggleTimePaused = onToggleTimePaused,
+                        onSetManualTimeHours = onSetManualTimeHours,
                         onSelectLanguage = onSelectLanguage,
                         onClose = onClosePanel
                     )
@@ -473,9 +492,15 @@ private fun TopLeftTelemetryCard(
                         color = DesertGold
                     )
                     Text(
+                        text = "| ${snapshot.worldClockFormatted} ${strings.translateWorldTimePeriod(snapshot.worldTimePeriod)}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = TacticalCyan
+                    )
+                    Text(
                         text = "| ${snapshot.fps} ${strings.fpsUnit}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TacticalCyan
+                        color = TacticalTextSecondary
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
@@ -853,6 +878,9 @@ private fun GraphicsAndLightingPanel(
     uiState: BaseHudUiState,
     onSelectQuality: (GraphicsQuality) -> Unit,
     onSelectTimeOfDay: (TimeOfDay) -> Unit,
+    onSetAutoTimeProgression: (Boolean) -> Unit,
+    onToggleTimePaused: () -> Unit,
+    onSetManualTimeHours: (Float) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onClose: () -> Unit
 ) {
@@ -988,9 +1016,149 @@ private fun GraphicsAndLightingPanel(
                 }
 
                 item {
+                    HorizontalDivider(color = TacticalBorder.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    // Phase 06 Continuous Time Progression / نظام الوقت Section
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Schedule,
+                                contentDescription = null,
+                                tint = DesertGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = strings.labelTimeProgression,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = DesertGold,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        val statusBadge = when {
+                            uiState.isTimePaused -> strings.timeStatusPaused
+                            uiState.autoTimeProgression -> strings.timeStatusLive
+                            else -> strings.timeStatusManual
+                        }
+                        Text(
+                            text = "${uiState.snapshot.worldClockFormatted} · $statusBadge",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TacticalCyan
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Auto Day-Night Cycle ON/OFF row
+                    Surface(
+                        color = Color(0x66121A17),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = strings.labelAutoProgression,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TacticalTextPrimary
+                            )
+                            Switch(
+                                checked = uiState.autoTimeProgression,
+                                onCheckedChange = onSetAutoTimeProgression,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color(0xFF121714),
+                                    checkedTrackColor = DesertGold,
+                                    uncheckedThumbColor = TacticalTextSecondary,
+                                    uncheckedTrackColor = Color(0xFF1E2623)
+                                ),
+                                modifier = Modifier.testTag("time_auto_toggle")
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    // Pause / Resume Time Button (48.dp touch target)
+                    Surface(
+                        color = if (uiState.isTimePaused) DesertGold else Color(0x66121A17),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, if (uiState.isTimePaused) DesertGold else TacticalBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onToggleTimePaused)
+                            .testTag("time_pause_resume_button")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.isTimePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                contentDescription = null,
+                                tint = if (uiState.isTimePaused) Color(0xFF121714) else TacticalCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = if (uiState.isTimePaused) strings.btnResumeTime else strings.btnPauseTime,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (uiState.isTimePaused) Color(0xFF121714) else TacticalTextPrimary
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    // Manual 24-Hour Slider
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = strings.labelManualTime,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TacticalTextSecondary
+                        )
+                        Text(
+                            text = "${uiState.snapshot.worldClockFormatted} (${strings.translateWorldTimePeriod(uiState.snapshot.worldTimePeriod)})",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = DesertGold
+                        )
+                    }
+                    Slider(
+                        value = uiState.snapshot.worldTimeHours.coerceIn(0f, 23.95f),
+                        onValueChange = onSetManualTimeHours,
+                        valueRange = 0f..23.95f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = DesertGold,
+                            activeTrackColor = TacticalCyan,
+                            inactiveTrackColor = TacticalBorder
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("manual_time_slider")
+                    )
+
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = strings.labelTimeOfDay,
-                        style = MaterialTheme.typography.labelMedium,
+                        text = strings.labelQuickPresets,
+                        style = MaterialTheme.typography.labelSmall,
                         color = TacticalTextSecondary
                     )
                     Spacer(modifier = Modifier.height(6.dp))
@@ -1108,6 +1276,44 @@ private fun NightlyRoutineStatusPill(snapshot: SimulationSnapshot) {
                 )
                 Text(
                     text = "| ${strings.nightStoredLabel}: ${snapshot.nightStoredWeaponCount}  •  ${strings.nightSleepingLabel}: ${snapshot.nightSleepingCount}  •  ${strings.nightGuardsLabel}: ${snapshot.nightGuardCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalTextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LunchRoutineStatusPill(snapshot: SimulationSnapshot) {
+    val strings = LocalAppStrings.current
+    val accent = Color(0xFFFFC14D)
+    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+        Surface(
+            color = TacticalSurfaceElevated.copy(alpha = 0.88f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
+            modifier = Modifier.testTag("lunch_routine_status_pill")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Text(
+                    text = strings.lunchBannerTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent
+                )
+                Text(
+                    text = "| ${strings.lunchDiningLabel}: ${snapshot.lunchDiningCount}  •  ${strings.lunchQueueLabel}: ${snapshot.lunchQueueCount}",
                     style = MaterialTheme.typography.labelSmall,
                     color = TacticalTextSecondary
                 )

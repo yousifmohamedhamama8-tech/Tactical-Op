@@ -1,0 +1,372 @@
+package com.example.world
+
+import com.example.engine.AABB
+import com.example.engine.HumanoidPose
+import kotlin.math.PI
+import kotlin.math.atan2
+import kotlin.math.exp
+import kotlin.math.hypot
+
+/**
+ * Phase 06 Global Wall-Safe Navigation Graph & Collision Engine for all Base NPCs.
+ *
+ * Guarantees that soldiers, patrols, lunch diners, and nightly barracks personnel ALWAYS:
+ * 1. Follow paved road corridors and courtyard walkways instead of cutting through building walls.
+ * 2. Approach actual building entrances, trigger doors open, and wait until [InteractiveDoor.openFraction] >= 0.55f.
+ * 3. Enforce static wall/building AABB colliders, closed-door colliders, and vehicle colliders on EVERY step.
+ */
+object BaseNavigationGraph {
+
+    data class NavNode(val id: String, val x: Float, val z: Float)
+
+    private val nodes: List<NavNode> = listOf(
+        // 0..7: Barracks Compound & Armory Courtyard (completely clear of Barracks 1..4 walls)
+        NavNode("barracks_armory", -86f, -15.2f),      // 0
+        NavNode("barracks_north_corr", -86f, -6.2f),   // 1
+        NavNode("barracks_door_1", -105f, -6.2f),      // 2
+        NavNode("barracks_door_2", -67f, -6.2f),       // 3
+        NavNode("barracks_courtyard", -86f, 3.0f),     // 4
+        NavNode("barracks_south_corr", -86f, 13.0f),   // 5
+        NavNode("barracks_door_3", -105f, 13.0f),      // 6
+        NavNode("barracks_door_4", -67f, 13.0f),       // 7
+        // 8..11: West Spine Road (X = -44)
+        NavNode("west_spine_north", -44f, -44f),       // 8
+        NavNode("west_spine_b_north", -44f, -6.2f),    // 9
+        NavNode("west_spine_mid", -44f, 3.0f),         // 10
+        NavNode("west_spine_south", -44f, 48f),        // 11
+        // 12..15: Training Sector Roads (South-West)
+        NavNode("training_north", -86f, 48f),          // 12
+        NavNode("training_center", -86f, 74f),         // 13
+        NavNode("training_east", -56f, 74f),           // 14
+        NavNode("training_west", -104f, 74f),          // 15
+        // 16..18: Central Boulevard (X = 0)
+        NavNode("central_north", 0f, -44f),            // 16
+        NavNode("central_mid", 0f, 3.0f),              // 17
+        NavNode("central_south", 0f, 48f),             // 18
+        // 19..21: East Spine Road (X = +44)
+        NavNode("east_spine_north", 44f, -44f),        // 19
+        NavNode("east_spine_mid", 44f, 3.0f),          // 20
+        NavNode("east_spine_south", 44f, 48f),         // 21
+        // 22..26: Motor Pool, Medical Clinic & Canteen Approaches (South-East)
+        NavNode("motor_pool_road", 62f, 24f),          // 22 (clear of parked vehicle at 75.5, 16.5)
+        NavNode("motor_pool_south", 78f, 48f),         // 23
+        NavNode("medical_approach", 64f, 56.8f),       // 24
+        NavNode("canteen_road", 102f, 48f),            // 25
+        NavNode("canteen_approach", 102f, 56.8f),      // 26
+        // 27..28: North Perimeter Strategic Roads
+        NavNode("airdef_road", -72f, -44f),            // 27
+        NavNode("missile_road", 70f, -44f)             // 28
+    )
+
+    private val adjacency: Array<IntArray> = Array(nodes.size) { IntArray(0) }.apply {
+        val adjLists = Array(nodes.size) { mutableListOf<Int>() }
+        fun link(a: Int, b: Int) {
+            if (!adjLists[a].contains(b)) adjLists[a].add(b)
+            if (!adjLists[b].contains(a)) adjLists[b].add(a)
+        }
+        // Barracks internal safe corridors
+        link(0, 1)
+        link(1, 2); link(1, 3); link(1, 4)
+        link(4, 5); link(4, 10)
+        link(5, 6); link(5, 7)
+        link(3, 9); link(7, 10)
+        // West Spine
+        link(8, 9); link(9, 10); link(10, 11)
+        // Training Roads (via South Cross Avenue Z=48 -> Training Spine X=-86)
+        link(11, 12); link(12, 13); link(13, 14); link(13, 15)
+        link(14, 11)
+        // Cross Avenues (North Z=-44, Mid Z=3, South Z=48)
+        link(27, 8); link(8, 16); link(16, 19); link(19, 28)
+        link(10, 17); link(17, 20)
+        link(11, 18); link(18, 21)
+        // Central & East Spine vertical links
+        link(16, 17); link(17, 18)
+        link(19, 20); link(20, 21)
+        // Motor Pool, Medical Clinic, and Canteen Road Network
+        link(20, 22); link(22, 23); link(21, 23)
+        link(21, 24); link(23, 24)
+        link(23, 25); link(25, 26)
+        link(24, 25)
+        for (i in nodes.indices) {
+            this[i] = adjLists[i].toIntArray()
+        }
+    }
+
+    /**
+     * Computes a clean, wall-avoiding waypoint path along the base's paved roads and courtyard corridors
+     * from `(fromX, fromZ)` to `(toX, toZ)`.
+     */
+    fun computeRoadRoute(fromX: Float, fromZ: Float, toX: Float, toZ: Float): List<Pair<Float, Float>> {
+        val directDist = hypot(toX - fromX, toZ - fromZ)
+        if (directDist < 6.5f) {
+            return listOf(toX to toZ)
+        }
+
+        val startIdx = nearestNodeIndex(fromX, fromZ)
+        val endIdx = nearestNodeIndex(toX, toZ)
+
+        if (startIdx == endIdx) {
+            val n = nodes[startIdx]
+            return if (hypot(n.x - fromX, n.z - fromZ) < 2.2f) {
+                listOf(toX to toZ)
+            } else {
+                listOf(n.x to n.z, toX to toZ)
+            }
+        }
+
+        // Dijkstra shortest path over the 29-node road graph (< 0.01ms per query)
+        val nCount = nodes.size
+        val dist = FloatArray(nCount) { Float.POSITIVE_INFINITY }
+        val prev = IntArray(nCount) { -1 }
+        val visited = BooleanArray(nCount)
+        dist[startIdx] = 0f
+
+        for (step in 0 until nCount) {
+            var u = -1
+            var bestD = Float.POSITIVE_INFINITY
+            for (i in 0 until nCount) {
+                if (!visited[i] && dist[i] < bestD) {
+                    bestD = dist[i]
+                    u = i
+                }
+            }
+            if (u == -1 || u == endIdx) break
+            visited[u] = true
+            val nu = nodes[u]
+            for (v in adjacency[u]) {
+                if (visited[v]) continue
+                val nv = nodes[v]
+                val w = hypot(nv.x - nu.x, nv.z - nu.z)
+                val nd = dist[u] + w
+                if (nd < dist[v]) {
+                    dist[v] = nd
+                    prev[v] = u
+                }
+            }
+        }
+
+        val pathIndices = ArrayList<Int>()
+        var cur = endIdx
+        while (cur != -1) {
+            pathIndices.add(cur)
+            cur = prev[cur]
+        }
+        pathIndices.reverse()
+
+        val result = ArrayList<Pair<Float, Float>>(pathIndices.size + 1)
+        for ((idxPos, nodeIdx) in pathIndices.withIndex()) {
+            val node = nodes[nodeIdx]
+            // Skip starting node if we are already very close to it
+            if (idxPos == 0 && hypot(node.x - fromX, node.z - fromZ) < 2.0f) continue
+            result.add(node.x to node.z)
+        }
+        val last = result.lastOrNull()
+        if (last == null || hypot(last.first - toX, last.second - toZ) > 0.6f) {
+            result.add(toX to toZ)
+        }
+        return result
+    }
+
+    private fun nearestNodeIndex(x: Float, z: Float): Int {
+        var bestIdx = 0
+        var bestDistSq = Float.POSITIVE_INFINITY
+        for (i in nodes.indices) {
+            val dx = nodes[i].x - x
+            val dz = nodes[i].z - z
+            val dSq = dx * dx + dz * dz
+            if (dSq < bestDistSq) {
+                bestDistSq = dSq
+                bestIdx = i
+            }
+        }
+        return bestIdx
+    }
+
+    /**
+     * Triggers the specified building's interactive door open when an NPC approaches,
+     * and returns `true` ONLY once the door has swung open enough (`openFraction >= 0.55f`)
+     * for the NPC to pass cleanly through without clipping the closed leaf.
+     */
+    fun ensureDoorOpenForPassage(
+        npc: NpcSoldier,
+        doorId: String,
+        doors: List<InteractiveDoor>,
+        triggerRadius: Float = 5.4f
+    ): Boolean {
+        val door = doors.firstOrNull { it.id == doorId } ?: return true
+        val d = door.distanceTo(npc.x, npc.z)
+        if (d < triggerRadius && !door.isOpen) {
+            door.isOpen = true
+        }
+        return !door.blocksMovement()
+    }
+
+    /**
+     * Moves an NPC toward `(tx, tz)` with FULL collision enforcement at all times:
+     * - Static walls, buildings, and interior furniture (`colliders`)
+     * - Closed interactive doors (`doors` where `blocksMovement() == true`)
+     * - Drivable vehicles (`vehicles`, when outdoors)
+     * - Soft NPC-to-NPC separation so soldiers never overlap
+     *
+     * Never disables wall collisions. Includes gentle corner-slide steering so NPCs smoothly
+     * navigate around doorframes, furniture corners, and teammates without getting stuck.
+     */
+    fun moveNpcWithFullCollision(
+        npc: NpcSoldier,
+        tx: Float,
+        tz: Float,
+        dt: Float,
+        speed: Float,
+        soldiers: List<NpcSoldier>,
+        colliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        vehicles: List<DrivableVehicle> = emptyList(),
+        arrivalRadius: Float = 0.36f,
+        npcCollisionRadius: Float = 0.34f
+    ): Boolean {
+        val dx = tx - npc.x
+        val dz = tz - npc.z
+        val dist = hypot(dx, dz)
+        if (dist < arrivalRadius) {
+            npc.speedMps = 0f
+            npc.isCurrentlyMoving = false
+            return true
+        }
+
+        var dirX = dx / dist
+        var dirZ = dz / dist
+
+        // Soft NPC-to-NPC separation (skip sleeping/seated stationary bodies so aisles remain smooth)
+        var sepX = 0f
+        var sepZ = 0f
+        for (other in soldiers) {
+            if (other === npc) continue
+            if (other.nightState == NpcNightState.SLEEPING_IN_BED) continue
+            if (other.role == NpcRole.HOSPITAL_PATIENT_BED) continue
+            if (kotlin.math.abs(other.y - npc.y) > 1.3f) continue
+            val ox = npc.x - other.x
+            val oz = npc.z - other.z
+            val dSq = ox * ox + oz * oz
+            if (dSq in 0.0001f..0.64f) {
+                val d = kotlin.math.sqrt(dSq)
+                val push = (0.80f - d) * 0.72f
+                sepX += (ox / d) * push
+                sepZ += (oz / d) * push
+            }
+        }
+        val sepLen = hypot(sepX, sepZ)
+        if (sepLen > 0.55f) {
+            val scale = 0.55f / sepLen
+            sepX *= scale
+            sepZ *= scale
+        }
+        dirX += sepX * 0.50f
+        dirZ += sepZ * 0.50f
+        val dLen = hypot(dirX, dirZ).coerceAtLeast(0.001f)
+        dirX /= dLen
+        dirZ /= dLen
+
+        val step = (speed * dt).coerceAtMost(dist)
+        var nextX = npc.x + dirX * step
+        var nextZ = npc.z + dirZ * step
+
+        val scratch = FloatArray(2)
+        val npcFeetY = npc.y
+        val npcHeadY = npc.y + 1.75f
+
+        // 1. ALWAYS enforce static wall/building/furniture colliders (two passes for clean corner resolution)
+        for (pass in 0..1) {
+            for (box in colliders) {
+                if (box.maxY < npcFeetY + 0.32f || box.minY > npcHeadY) continue
+                if (box.pushOutCircleXZ(nextX, nextZ, npcCollisionRadius, scratch)) {
+                    nextX = scratch[0]
+                    nextZ = scratch[1]
+                }
+            }
+            // 2. ALWAYS enforce closed interactive door colliders (auto-open if approaching, block until open!)
+            for (door in doors) {
+                if (door.distanceTo(nextX, nextZ) < 3.8f && !door.isOpen) {
+                    door.isOpen = true
+                }
+                if (!door.blocksMovement()) continue
+                if (door.closedCollider.pushOutCircleXZ(nextX, nextZ, npcCollisionRadius, scratch)) {
+                    nextX = scratch[0]
+                    nextZ = scratch[1]
+                }
+            }
+        }
+
+        // 3. Enforce drivable vehicle colliders when outdoors
+        if (npc.y < 0.35f) {
+            for (veh in vehicles) {
+                if (veh.worldColliderAabb().pushOutCircleXZ(nextX, nextZ, 0.52f, scratch)) {
+                    nextX = scratch[0]
+                    nextZ = scratch[1]
+                }
+            }
+        }
+
+        val movedDist = hypot(nextX - npc.x, nextZ - npc.z)
+        npc.x = nextX
+        npc.z = nextZ
+        npc.speedMps = if (dt > 0.0001f) movedDist / dt else 0f
+        npc.isCurrentlyMoving = movedDist > 0.003f
+
+        val desiredYaw = (atan2(dirX.toDouble(), dirZ.toDouble()) * (180.0 / PI)).toFloat()
+        npc.yawDeg = lerpAngleDeg(npc.yawDeg, desiredYaw, 1f - exp(-9f * dt))
+
+        if (npc.isCurrentlyMoving) {
+            npc.walkPhase += dt * (npc.speedMps.coerceAtLeast(0.8f) * 3.8f)
+            HumanoidPose.setLocomotion(
+                out = npc.pose,
+                phase = npc.walkPhase,
+                speedNorm = (npc.speedMps / 2.2f).coerceIn(0.42f, 1f),
+                isSprinting = false,
+                isCrouching = false,
+                holdingWeapon = npc.hasActiveWeapon
+            )
+        } else {
+            HumanoidPose.setIdle(npc.pose, npc.walkPhase * 0.25f, npc.phaseOffset, npc.hasActiveWeapon)
+        }
+        return false
+    }
+
+    /**
+     * Advances an NPC along its `routeQueue` using full wall & door collision enforcement.
+     */
+    fun followRouteWithFullCollision(
+        npc: NpcSoldier,
+        dt: Float,
+        speed: Float,
+        soldiers: List<NpcSoldier>,
+        colliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        vehicles: List<DrivableVehicle> = emptyList(),
+        arrivalRadius: Float = 0.42f
+    ): Boolean {
+        val next = npc.routeQueue.firstOrNull() ?: return true
+        val effectiveArrival = if (npc.routeQueue.size > 1) maxOf(arrivalRadius, 1.35f) else arrivalRadius
+        val arrived = moveNpcWithFullCollision(
+            npc = npc,
+            tx = next.first,
+            tz = next.second,
+            dt = dt,
+            speed = speed,
+            soldiers = soldiers,
+            colliders = colliders,
+            doors = doors,
+            vehicles = vehicles,
+            arrivalRadius = effectiveArrival
+        )
+        if (arrived) {
+            npc.routeQueue.removeFirstOrNull()
+        }
+        return npc.routeQueue.isEmpty()
+    }
+
+    fun lerpAngleDeg(from: Float, to: Float, alpha: Float): Float {
+        var diff = ((to - from + 540f) % 360f) - 180f
+        if (diff < -180f) diff += 360f
+        return from + diff * alpha
+    }
+}

@@ -22,11 +22,13 @@ import com.example.engine.MilitaryBaseRenderer
 import com.example.engine.SimulationSnapshot
 import com.example.engine.TimeOfDay
 import com.example.engine.TpsController
+import com.example.engine.WorldTimeController
 
 @Composable
 fun MilitaryBaseViewport(
     controller: TpsController,
     audioEngine: BaseAudioEngine,
+    worldTimeController: WorldTimeController,
     graphicsQuality: GraphicsQuality,
     timeOfDay: TimeOfDay,
     onTelemetryUpdate: (SimulationSnapshot) -> Unit,
@@ -35,11 +37,12 @@ fun MilitaryBaseViewport(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val renderer = remember(controller, audioEngine) {
+    val renderer = remember(controller, audioEngine, worldTimeController) {
         MilitaryBaseRenderer(
             controller = controller,
             audioEngine = audioEngine,
-            onTelemetryUpdate = onTelemetryUpdate
+            onTelemetryUpdate = onTelemetryUpdate,
+            worldTimeController = worldTimeController
         )
     }
 

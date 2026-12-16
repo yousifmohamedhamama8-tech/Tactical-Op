@@ -31,7 +31,18 @@ enum class NpcRole {
     OFFICER_SCHEDULE,
     CONVERSING_PAIR,
     // Phase 04 Command Room Specialist Roles
-    MISSILE_DISPLAY_ANALYST
+    MISSILE_DISPLAY_ANALYST,
+    // Phase 06 Working Military Kitchen & Hospital Living Staff Roles
+    KITCHEN_HEAD_CHEF,
+    KITCHEN_ASSISTANT_CHEF,
+    KITCHEN_PREP_STAFF,
+    KITCHEN_SERVING_STAFF,
+    KITCHEN_CLEANING_STAFF,
+    HOSPITAL_DOCTOR,
+    HOSPITAL_NURSE,
+    HOSPITAL_RECEPTIONIST,
+    HOSPITAL_PATIENT_BED,
+    HOSPITAL_PATIENT_WAITING
 }
 
 enum class NpcState {
@@ -52,7 +63,17 @@ enum class NpcState {
     CONVERSING,
     CARRYING_PROP,
     // Phase 04 Command Room Specialist State
-    VIEWING_DISPLAY
+    VIEWING_DISPLAY,
+    // Phase 06 Kitchen & Hospital Living States
+    COOKING_STOVE,
+    FOOD_PREP,
+    SERVING_COUNTER,
+    CLEANING_KITCHEN,
+    MEDICAL_EXAMINING,
+    MEDICAL_ROUNDS,
+    MEDICAL_RECEPTION,
+    PATIENT_BED_REST,
+    PATIENT_WAITING
 }
 
 class NpcSoldier(
@@ -98,6 +119,10 @@ class NpcSoldier(
     var speedMps: Float = 0f
     val routeQueue: ArrayDeque<Pair<Float, Float>> = ArrayDeque()
 
+    // Phase 06 Daily Noon Lunch Routine state
+    var lunchState: NpcLunchState = NpcLunchState.NORMAL_DUTY
+    var assignedCanteenSeat: CanteenSeatSlot? = null
+
     val pose = HumanoidPose()
     private val targetPose = HumanoidPose()
     private val pushScratch = FloatArray(2)
@@ -123,6 +148,16 @@ class NpcSoldier(
         NpcRole.OFFICER_SCHEDULE -> NpcState.PATROLLING
         NpcRole.CONVERSING_PAIR -> NpcState.CONVERSING
         NpcRole.MISSILE_DISPLAY_ANALYST -> NpcState.VIEWING_DISPLAY
+        NpcRole.KITCHEN_HEAD_CHEF -> NpcState.COOKING_STOVE
+        NpcRole.KITCHEN_ASSISTANT_CHEF -> NpcState.COOKING_STOVE
+        NpcRole.KITCHEN_PREP_STAFF -> NpcState.FOOD_PREP
+        NpcRole.KITCHEN_SERVING_STAFF -> NpcState.SERVING_COUNTER
+        NpcRole.KITCHEN_CLEANING_STAFF -> NpcState.CLEANING_KITCHEN
+        NpcRole.HOSPITAL_DOCTOR -> NpcState.MEDICAL_EXAMINING
+        NpcRole.HOSPITAL_NURSE -> NpcState.MEDICAL_ROUNDS
+        NpcRole.HOSPITAL_RECEPTIONIST -> NpcState.MEDICAL_RECEPTION
+        NpcRole.HOSPITAL_PATIENT_BED -> NpcState.PATIENT_BED_REST
+        NpcRole.HOSPITAL_PATIENT_WAITING -> NpcState.PATIENT_WAITING
     }
 
     fun isInIncompatibleActivity(): Boolean {
@@ -131,7 +166,13 @@ class NpcSoldier(
             state == NpcState.TRAINING_RANGE ||
             state == NpcState.SITTING ||
             state == NpcState.OPERATING_CONSOLE ||
-            state == NpcState.MAINTENANCE_WORK
+            state == NpcState.MAINTENANCE_WORK ||
+            state == NpcState.COOKING_STOVE ||
+            state == NpcState.FOOD_PREP ||
+            state == NpcState.SERVING_COUNTER ||
+            state == NpcState.MEDICAL_RECEPTION ||
+            state == NpcState.PATIENT_BED_REST ||
+            state == NpcState.PATIENT_WAITING
     }
 
     fun triggerManualGreeting() {
@@ -154,6 +195,7 @@ class NpcSoldier(
         playerZ: Float,
         colliders: List<AABB>,
         vehicles: List<DrivableVehicle>,
+        doors: List<InteractiveDoor> = emptyList(),
         onSaluteTriggered: (NpcSoldier) -> Unit
     ) {
         stateTimer += dt
@@ -226,7 +268,7 @@ class NpcSoldier(
                         NpcRole.OFFICER_SCHEDULE -> 1.95f
                         else -> 1.75f
                     }
-                    val reached = stepTowards(target.first, target.second, speed = moveSpeed, dt = dt, colliders = colliders, vehicles = vehicles)
+                    val reached = stepTowards(target.first, target.second, speed = moveSpeed, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
                     if (reached) {
                         waypointIndex = (waypointIndex + 1) % waypoints.size
                         stateTimer = 0f
@@ -243,7 +285,7 @@ class NpcSoldier(
             NpcState.CARRYING_PROP -> {
                 if (waypoints.size >= 2) {
                     val target = waypoints[waypointIndex]
-                    val reached = stepTowards(target.first, target.second, speed = 1.55f, dt = dt, colliders = colliders, vehicles = vehicles)
+                    val reached = stepTowards(target.first, target.second, speed = 1.55f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
                     if (reached) {
                         waypointIndex = (waypointIndex + 1) % waypoints.size
                         stateTimer = 0f
@@ -294,7 +336,7 @@ class NpcSoldier(
                 val cycle = (worldTime + phaseOffset * 3f) % 14f
                 if (waypoints.size >= 2 && cycle > 8.5f) {
                     val target = waypoints[waypointIndex]
-                    val reached = stepTowards(target.first, target.second, speed = 1.35f, dt = dt, colliders = colliders, vehicles = vehicles)
+                    val reached = stepTowards(target.first, target.second, speed = 1.35f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
                     if (reached) {
                         waypointIndex = (waypointIndex + 1) % waypoints.size
                     }
@@ -341,11 +383,119 @@ class NpcSoldier(
             }
 
             NpcState.RETURNING -> {
-                val reached = stepTowards(homeX, homeZ, speed = 1.6f, dt = dt, colliders = colliders, vehicles = vehicles)
+                val reached = stepTowards(homeX, homeZ, speed = 1.6f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
                 if (reached) {
                     state = defaultStateFor(role)
                 }
                 HumanoidPose.setLocomotion(targetPose, walkPhase, 0.52f, isSprinting = false, isCrouching = false, holdingWeapon = carriesWeaponProp)
+            }
+
+            // =========================================================================
+            // PHASE 06: WORKING MILITARY KITCHEN & MILITARY HOSPITAL LIVING STATES
+            // =========================================================================
+            NpcState.COOKING_STOVE -> {
+                val cycle = (worldTime + phaseOffset * 4.3f) % 16f
+                if (waypoints.size >= 2 && cycle > 11.2f) {
+                    val target = waypoints[waypointIndex]
+                    val reached = stepTowards(target.first, target.second, speed = 1.15f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
+                    if (reached) waypointIndex = (waypointIndex + 1) % waypoints.size
+                    HumanoidPose.setLocomotion(targetPose, walkPhase, 0.42f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+                } else {
+                    isCurrentlyMoving = false
+                    yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                    HumanoidPose.setCookingStir(targetPose, worldTime, phaseOffset)
+                }
+            }
+
+            NpcState.FOOD_PREP -> {
+                val cycle = (worldTime + phaseOffset * 3.7f) % 15f
+                if (waypoints.size >= 2 && cycle > 11.0f) {
+                    val target = waypoints[waypointIndex]
+                    val reached = stepTowards(target.first, target.second, speed = 1.15f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
+                    if (reached) waypointIndex = (waypointIndex + 1) % waypoints.size
+                    HumanoidPose.setLocomotion(targetPose, walkPhase, 0.40f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+                } else {
+                    isCurrentlyMoving = false
+                    yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                    HumanoidPose.setCookingPrep(targetPose, worldTime, phaseOffset)
+                }
+            }
+
+            NpcState.SERVING_COUNTER -> {
+                val cycle = (worldTime + phaseOffset * 3.1f) % 14f
+                if (waypoints.size >= 2 && cycle > 9.5f) {
+                    val target = waypoints[waypointIndex]
+                    val reached = stepTowards(target.first, target.second, speed = 1.10f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
+                    if (reached) waypointIndex = (waypointIndex + 1) % waypoints.size
+                    HumanoidPose.setLocomotion(targetPose, walkPhase, 0.38f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+                } else {
+                    isCurrentlyMoving = false
+                    yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-6f * dt))
+                    HumanoidPose.setServingMeal(targetPose, worldTime, phaseOffset)
+                }
+            }
+
+            NpcState.CLEANING_KITCHEN -> {
+                val cycle = (worldTime + phaseOffset * 5.2f) % 18f
+                if (waypoints.size >= 2 && cycle > 11.5f) {
+                    val target = waypoints[waypointIndex]
+                    val reached = stepTowards(target.first, target.second, speed = 1.18f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
+                    if (reached) waypointIndex = (waypointIndex + 1) % waypoints.size
+                    HumanoidPose.setLocomotion(targetPose, walkPhase, 0.42f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+                } else {
+                    isCurrentlyMoving = false
+                    yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                    HumanoidPose.setCleaningCounter(targetPose, worldTime, phaseOffset)
+                }
+            }
+
+            NpcState.MEDICAL_EXAMINING -> {
+                val cycle = (worldTime + phaseOffset * 4.5f) % 18f
+                if (waypoints.size >= 2 && cycle > 12.0f) {
+                    val target = waypoints[waypointIndex]
+                    val reached = stepTowards(target.first, target.second, speed = 1.15f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
+                    if (reached) waypointIndex = (waypointIndex + 1) % waypoints.size
+                    HumanoidPose.setLocomotion(targetPose, walkPhase, 0.42f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+                } else {
+                    isCurrentlyMoving = false
+                    yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                    if (cycle < 6.5f) {
+                        HumanoidPose.setMedicalExamine(targetPose, worldTime, phaseOffset)
+                    } else {
+                        HumanoidPose.setMedicalChartReview(targetPose, worldTime, phaseOffset)
+                    }
+                }
+            }
+
+            NpcState.MEDICAL_ROUNDS -> {
+                val cycle = (worldTime + phaseOffset * 3.9f) % 14f
+                if (waypoints.size >= 2 && cycle > 6.5f) {
+                    val target = waypoints[waypointIndex]
+                    val reached = stepTowards(target.first, target.second, speed = 1.25f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
+                    if (reached) waypointIndex = (waypointIndex + 1) % waypoints.size
+                    HumanoidPose.setLocomotion(targetPose, walkPhase, 0.45f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+                } else {
+                    isCurrentlyMoving = false
+                    HumanoidPose.setMedicalChartReview(targetPose, worldTime, phaseOffset)
+                }
+            }
+
+            NpcState.MEDICAL_RECEPTION -> {
+                isCurrentlyMoving = false
+                yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                HumanoidPose.setConsoleTyping(targetPose, worldTime, phaseOffset)
+            }
+
+            NpcState.PATIENT_BED_REST -> {
+                isCurrentlyMoving = false
+                yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                HumanoidPose.setPatientResting(targetPose, worldTime, phaseOffset)
+            }
+
+            NpcState.PATIENT_WAITING -> {
+                isCurrentlyMoving = false
+                yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                HumanoidPose.setSit(targetPose, worldTime, phaseOffset, holdingWeapon = false)
             }
         }
 
@@ -359,12 +509,13 @@ class NpcSoldier(
         speed: Float,
         dt: Float,
         colliders: List<AABB>,
-        vehicles: List<DrivableVehicle>
+        vehicles: List<DrivableVehicle>,
+        doors: List<InteractiveDoor>
     ): Boolean {
         val dx = tx - x
         val dz = tz - z
         val dist = hypot(dx, dz)
-        if (dist < 0.45f) {
+        if (dist < 0.42f) {
             isCurrentlyMoving = false
             return true
         }
@@ -373,19 +524,35 @@ class NpcSoldier(
         var nextX = x + nx * speed * dt
         var nextZ = z + nz * speed * dt
 
-        // Ground-level outdoor NPCs avoid walking through walls, buildings, and drivable vehicles
-        if (y < 0.40f) {
+        // Phase 06 Global Wall & Closed-Door Collision Fix:
+        // Enforce static wall/furniture colliders and closed doors for ALL walking NPCs (outdoor & indoor alike),
+        // skipping only elevated watchtower sentinels on catwalks (y > 5.0f).
+        if (y < 5.0f) {
+            val npcFeetY = y
+            val npcHeadY = y + 1.75f
             for (box in colliders) {
-                if (box.maxY < 0.35f) continue
-                if (box.pushOutCircleXZ(nextX, nextZ, 0.45f, pushScratch)) {
+                if (box.maxY < npcFeetY + 0.35f || box.minY > npcHeadY) continue
+                if (box.pushOutCircleXZ(nextX, nextZ, 0.38f, pushScratch)) {
                     nextX = pushScratch[0]
                     nextZ = pushScratch[1]
                 }
             }
-            for (veh in vehicles) {
-                if (veh.worldColliderAabb().pushOutCircleXZ(nextX, nextZ, 0.55f, pushScratch)) {
+            for (door in doors) {
+                if (door.distanceTo(nextX, nextZ) < 3.6f && !door.isOpen) {
+                    door.isOpen = true
+                }
+                if (!door.blocksMovement()) continue
+                if (door.closedCollider.pushOutCircleXZ(nextX, nextZ, 0.38f, pushScratch)) {
                     nextX = pushScratch[0]
                     nextZ = pushScratch[1]
+                }
+            }
+            if (y < 0.35f) {
+                for (veh in vehicles) {
+                    if (veh.worldColliderAabb().pushOutCircleXZ(nextX, nextZ, 0.55f, pushScratch)) {
+                        nextX = pushScratch[0]
+                        nextZ = pushScratch[1]
+                    }
                 }
             }
         }
@@ -1109,9 +1276,223 @@ class NpcSoldierManager {
                 greetingLine = "Pfc. Ortiz: Carrying relay pack to Radar Ops, Sir."
             )
         )
+
+        // ============================================================
+        // PHASE 06: WORKING MILITARY KITCHEN STAFF (6 Personnel inside base_canteen)
+        // base_canteen: cx=102, cz=67, yaw=180° (wx = 102 - lx, wz = 67 - lz, floorY = 0.57)
+        // ============================================================
+        soldiers.add(
+            NpcSoldier(
+                id = "kitchen_head_chef",
+                displayName = "Sgt. Farid (Head Chef)",
+                role = NpcRole.KITCHEN_HEAD_CHEF,
+                appearance = SoldierAppearance.CHEF_WHITE,
+                x = 109.2f, y = 0.57f, z = 71.35f, yawDeg = 0f,
+                homeX = 109.2f, homeZ = 71.35f, homeYawDeg = 0f,
+                waypoints = listOf(109.2f to 71.35f, 106.4f to 71.25f),
+                saluteEligible = false,
+                phaseOffset = 0.15f,
+                greetingLine = "Head Chef Farid: Hot meals simmering on schedule, Sir!"
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "kitchen_asst_chef_1",
+                displayName = "Cpl. Tariq (Assistant Chef)",
+                role = NpcRole.KITCHEN_ASSISTANT_CHEF,
+                appearance = SoldierAppearance.CHEF_WHITE,
+                x = 104.4f, y = 0.57f, z = 71.35f, yawDeg = 0f,
+                homeX = 104.4f, homeZ = 71.35f, homeYawDeg = 0f,
+                waypoints = listOf(104.4f to 71.35f, 92.2f to 71.0f),
+                saluteEligible = false,
+                phaseOffset = 0.82f,
+                greetingLine = "Cpl. Tariq: Main course ready for serving line."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "kitchen_asst_chef_2",
+                displayName = "Spc. Nadia (Assistant Chef)",
+                role = NpcRole.KITCHEN_ASSISTANT_CHEF,
+                appearance = SoldierAppearance.CHEF_WHITE,
+                x = 112.4f, y = 0.57f, z = 71.35f, yawDeg = 0f,
+                homeX = 112.4f, homeZ = 71.35f, homeYawDeg = 0f,
+                waypoints = listOf(112.4f to 71.35f, 108.2f to 70.85f),
+                saluteEligible = false,
+                phaseOffset = 1.48f,
+                greetingLine = "Spc. Nadia: Utensils washed and kitchen prep clean."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "kitchen_prep_staff",
+                displayName = "Pfc. Omar (Food Prep)",
+                role = NpcRole.KITCHEN_PREP_STAFF,
+                appearance = SoldierAppearance.CHEF_WHITE,
+                x = 99.0f, y = 0.57f, z = 71.35f, yawDeg = 0f,
+                homeX = 99.0f, homeZ = 71.35f, homeYawDeg = 0f,
+                waypoints = listOf(99.0f to 71.35f, 94.8f to 71.35f),
+                saluteEligible = false,
+                phaseOffset = 2.05f,
+                greetingLine = "Pfc. Omar: Fresh vegetables and trays prepped."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "kitchen_serving_staff",
+                displayName = "Spc. Rami (Serving Line)",
+                role = NpcRole.KITCHEN_SERVING_STAFF,
+                appearance = SoldierAppearance.CHEF_WHITE,
+                x = 104.2f, y = 0.57f, z = 69.95f, yawDeg = 180f,
+                homeX = 104.2f, homeZ = 69.95f, homeYawDeg = 180f,
+                waypoints = listOf(107.2f to 69.95f, 102.0f to 69.95f, 97.6f to 69.95f),
+                saluteEligible = false,
+                phaseOffset = 0.55f,
+                greetingLine = "Spc. Rami: Serving line stocked and ready for noon mess."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "kitchen_cleaning_staff",
+                displayName = "Pvt. Sami (Kitchen Steward)",
+                role = NpcRole.KITCHEN_CLEANING_STAFF,
+                appearance = SoldierAppearance.CHEF_WHITE,
+                x = 94.6f, y = 0.57f, z = 69.95f, yawDeg = 180f,
+                homeX = 94.6f, homeZ = 69.95f, homeYawDeg = 180f,
+                waypoints = listOf(94.6f to 69.95f, 91.2f to 69.8f, 91.2f to 66.4f),
+                saluteEligible = false,
+                phaseOffset = 1.92f,
+                greetingLine = "Pvt. Sami: Keeping counters and dining hall spotless."
+            )
+        )
+
+        // ============================================================
+        // PHASE 06: MILITARY HOSPITAL STAFF & FICTIONAL PATIENTS (9 inside medical_clinic)
+        // medical_clinic: cx=64, cz=67, yaw=180° (wx = 64 - lx, wz = 67 - lz, floorY = 0.57)
+        // ============================================================
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_doctor_1",
+                displayName = "Maj. Dr. Layla (Chief Physician)",
+                role = NpcRole.HOSPITAL_DOCTOR,
+                appearance = SoldierAppearance.MEDICAL_DOCTOR,
+                x = 71.75f, y = 0.57f, z = 69.15f, yawDeg = 32f,
+                homeX = 71.75f, homeZ = 69.15f, homeYawDeg = 32f,
+                waypoints = listOf(71.75f to 69.15f, 67.6f to 68.45f, 63.8f to 69.15f),
+                saluteEligible = true,
+                phaseOffset = 0.25f,
+                greetingLine = "Dr. Layla: All ward patients stable and vitals nominal."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_doctor_2",
+                displayName = "Capt. Dr. Karim (Attending Doctor)",
+                role = NpcRole.HOSPITAL_DOCTOR,
+                appearance = SoldierAppearance.MEDICAL_DOCTOR,
+                x = 56.65f, y = 0.57f, z = 69.25f, yawDeg = -45f,
+                homeX = 56.65f, homeZ = 69.25f, homeYawDeg = -45f,
+                waypoints = listOf(56.65f to 69.25f, 56.55f to 66.65f),
+                saluteEligible = true,
+                phaseOffset = 1.12f,
+                greetingLine = "Dr. Karim: Diagnostic wing and exam bay ready."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_nurse_1",
+                displayName = "Lt. Maya (Ward Nurse)",
+                role = NpcRole.HOSPITAL_NURSE,
+                appearance = SoldierAppearance.MEDICAL_NURSE,
+                x = 68.0f, y = 0.57f, z = 68.15f, yawDeg = 0f,
+                homeX = 68.0f, homeZ = 68.15f, homeYawDeg = 0f,
+                waypoints = listOf(71.4f to 68.15f, 67.4f to 68.15f, 63.4f to 68.15f, 59.8f to 68.15f),
+                saluteEligible = true,
+                phaseOffset = 0.64f,
+                greetingLine = "Nurse Maya: Completing hourly bedside vitals check."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_nurse_2",
+                displayName = "Spc. Huda (Clinical Nurse)",
+                role = NpcRole.HOSPITAL_NURSE,
+                appearance = SoldierAppearance.MEDICAL_NURSE,
+                x = 59.4f, y = 0.57f, z = 70.2f, yawDeg = 0f,
+                homeX = 59.4f, homeZ = 70.2f, homeYawDeg = 0f,
+                waypoints = listOf(59.4f to 70.2f, 61.5f to 67.8f, 62.6f to 65.2f),
+                saluteEligible = true,
+                phaseOffset = 1.54f,
+                greetingLine = "Nurse Huda: Pharmacy supplies organized and stocked."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_receptionist",
+                displayName = "Cpl. Salma (Medical Reception)",
+                role = NpcRole.HOSPITAL_RECEPTIONIST,
+                appearance = SoldierAppearance.MEDICAL_NURSE,
+                x = 60.4f, y = 0.57f, z = 64.57f, yawDeg = 180f,
+                homeX = 60.4f, homeZ = 64.57f, homeYawDeg = 180f,
+                saluteEligible = false,
+                phaseOffset = 0.42f,
+                greetingLine = "Medical Reception: Welcome to Base Hospital."
+            )
+        )
+        // 2 Fictional Patients resting on Clinical Ward Beds (Beds 1 and 3)
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_patient_bed_1",
+                displayName = "Pvt. Bilal (Ward Bed 01)",
+                role = NpcRole.HOSPITAL_PATIENT_BED,
+                appearance = SoldierAppearance.MEDICAL_PATIENT,
+                x = 73.0f, y = 1.37f, z = 70.40f, yawDeg = 180f,
+                homeX = 73.0f, homeZ = 70.40f, homeYawDeg = 180f,
+                saluteEligible = false,
+                phaseOffset = 0.35f
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_patient_bed_2",
+                displayName = "Spc. Youssef (Ward Bed 03)",
+                role = NpcRole.HOSPITAL_PATIENT_BED,
+                appearance = SoldierAppearance.MEDICAL_PATIENT,
+                x = 65.0f, y = 1.37f, z = 70.40f, yawDeg = 180f,
+                homeX = 65.0f, homeZ = 70.40f, homeYawDeg = 180f,
+                saluteEligible = false,
+                phaseOffset = 1.75f
+            )
+        )
+        // 2 Fictional Patients seated calmly in the Hospital Waiting Area
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_patient_wait_1",
+                displayName = "Pfc. Zaid (Waiting Area)",
+                role = NpcRole.HOSPITAL_PATIENT_WAITING,
+                appearance = SoldierAppearance.MEDICAL_PATIENT,
+                x = 72.6f, y = 0.57f, z = 62.55f, yawDeg = 0f,
+                homeX = 72.6f, homeZ = 62.55f, homeYawDeg = 0f,
+                saluteEligible = false,
+                phaseOffset = 0.90f
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "hospital_patient_wait_2",
+                displayName = "Pvt. Nabil (Waiting Area)",
+                role = NpcRole.HOSPITAL_PATIENT_WAITING,
+                appearance = SoldierAppearance.MEDICAL_PATIENT,
+                x = 69.4f, y = 0.57f, z = 62.55f, yawDeg = 0f,
+                homeX = 69.4f, homeZ = 62.55f, homeYawDeg = 0f,
+                saluteEligible = false,
+                phaseOffset = 2.25f
+            )
+        )
     }
 
     val nightlyRoutine = NightlyBaseRoutineCoordinator()
+    val lunchRoutine = DailyLunchRoutineCoordinator()
 
     fun updateAll(
         dt: Float,
@@ -1123,26 +1504,44 @@ class NpcSoldierManager {
         vehicles: List<DrivableVehicle> = emptyList(),
         doors: List<InteractiveDoor> = emptyList(),
         isNightTime: Boolean = false,
+        isLunchWindow: Boolean = false,
         onSaluteSound: () -> Unit
     ) {
         frameCounter++
 
-        // Phase 05: Drive the automatic 4-stage Nightly Military Base Routine
+        // Phase 06: Drive the automatic 4-stage Daily Noon Lunch Routine (11:45–13:30)
+        lunchRoutine.update(
+            dt = dt,
+            worldTime = worldTime,
+            isLunchWindow = isLunchWindow,
+            isNightTime = isNightTime,
+            soldiers = soldiers,
+            doors = doors,
+            colliders = colliders,
+            vehicles = vehicles
+        )
+
+        // Phase 05 + 06: Drive the automatic 4-stage Nightly Military Base Routine (wall-safe!)
         nightlyRoutine.update(
             dt = dt,
             worldTime = worldTime,
             isNightTime = isNightTime,
             soldiers = soldiers,
             doors = doors,
-            colliders = colliders
+            colliders = colliders,
+            vehicles = vehicles
         )
 
-        val routineActive = nightlyRoutine.phase != NightRoutinePhase.DAYTIME
+        val nightActive = nightlyRoutine.phase != NightRoutinePhase.DAYTIME
+        val lunchActive = lunchRoutine.phase != LunchRoutinePhase.INACTIVE
 
         for (i in soldiers.indices) {
             val npc = soldiers[i]
-            // Participating soldiers in active night routine are driven directly by nightlyRoutine
-            if (routineActive && nightlyRoutine.isRoutineParticipant(npc) && npc.nightState != NpcNightState.DAYTIME_NORMAL) {
+            // Participating soldiers in active night or lunch routine are driven directly by their coordinator
+            if (nightActive && nightlyRoutine.isRoutineParticipant(npc) && npc.nightState != NpcNightState.DAYTIME_NORMAL) {
+                continue
+            }
+            if (lunchActive && lunchRoutine.isLunchParticipant(npc) && npc.lunchState != NpcLunchState.NORMAL_DUTY) {
                 continue
             }
 
@@ -1159,7 +1558,7 @@ class NpcSoldierManager {
                     dt * 4f
                 }
             }
-            npc.update(stepDt, worldTime, playerX, playerY, playerZ, colliders, vehicles) { salutingNpc ->
+            npc.update(stepDt, worldTime, playerX, playerY, playerZ, colliders, vehicles, doors) { salutingNpc ->
                 lastSaluteEventText = salutingNpc.greetingLine
                 lastSaluteTimestamp = worldTime
                 onSaluteSound()

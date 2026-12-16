@@ -42,8 +42,15 @@ data class Phase3DynamicMeshes(
     val sparkEffect: SectorRenderChunk,
     val smokePuff: SectorRenderChunk,
     val simMainCylinder: SectorRenderChunk,
+    val simCylinderCap: SectorRenderChunk,
+    val simMissile: SectorRenderChunk,
     val simFlame: SectorRenderChunk,
-    val mechanicToolbox: SectorRenderChunk
+    val mechanicToolbox: SectorRenderChunk,
+    val gaugeNeedle: SectorRenderChunk,
+    val dashLedAmber: SectorRenderChunk,
+    val dashLedCyan: SectorRenderChunk,
+    val dashLedRed: SectorRenderChunk,
+    val dashLedGreen: SectorRenderChunk
 ) {
     fun release() {
         vehicles.values.forEach { it.release() }
@@ -51,19 +58,74 @@ data class Phase3DynamicMeshes(
         sparkEffect.release()
         smokePuff.release()
         simMainCylinder.release()
+        simCylinderCap.release()
+        simMissile.release()
         simFlame.release()
         mechanicToolbox.release()
+        gaugeNeedle.release()
+        dashLedAmber.release()
+        dashLedCyan.release()
+        dashLedRed.release()
+        dashLedGreen.release()
     }
+}
+
+/**
+ * Shared millimeter-accurate local coordinates for the physical 3D vehicle dashboard cluster
+ * embedded directly inside every drivable vehicle cabin (zero floating UI gauges).
+ * Note: Vehicle forward is +Z; looking forward (+Z), driver's LEFT is +X and RIGHT is -X.
+ */
+object CockpitDashboardLayout {
+    const val BINNACLE_Y_OFFSET = 0.545f   // Above seatLocalY (clearly visible above steering hub)
+    const val BINNACLE_Z_OFFSET = 0.515f   // Ahead of seatLocalZ (face of physical instrument dials)
+    const val NEEDLE_Z_FRONT = -0.012f     // Slightly toward driver in front of dark dial plate
+
+    // 5 Physical Dial Offsets (dx relative to seatLocalX, dy relative to baseY + BINNACLE_Y_OFFSET, radius)
+    const val SPEEDO_DX = 0.105f
+    const val SPEEDO_DY = 0.005f
+    const val SPEEDO_RADIUS = 0.068f
+
+    const val RPM_DX = -0.105f
+    const val RPM_DY = 0.005f
+    const val RPM_RADIUS = 0.068f
+
+    const val FUEL_DX = 0.228f
+    const val FUEL_DY = -0.004f
+    const val FUEL_RADIUS = 0.044f
+
+    const val TEMP_DX = -0.224f
+    const val TEMP_DY = 0.028f
+    const val TEMP_RADIUS = 0.034f
+
+    const val BATT_DX = -0.224f
+    const val BATT_DY = -0.038f
+    const val BATT_RADIUS = 0.032f
+
+    // Physical Center Indicator Lamps & Gear Display Slots (dx relative to seatLocalX)
+    const val LED_LEFT_TURN_DX = 0.032f
+    const val LED_HEADLIGHT_DX = 0.011f
+    const val LED_BRAKE_DX = -0.011f
+    const val LED_RIGHT_TURN_DX = -0.032f
+    const val LED_TOP_ROW_DY = 0.052f
+
+    const val LED_WARN_DX = 0.0f
+    const val LED_WARN_DY = 0.022f
+
+    // Gear R / N / D physical lit indicator slots
+    const val GEAR_R_DX = 0.024f
+    const val GEAR_N_DX = 0.0f
+    const val GEAR_D_DX = -0.024f
+    const val GEAR_ROW_DY = -0.030f
 }
 
 /**
  * Builds detailed 3D PBR meshes for all 6 drivable military vehicle categories:
  * - Exterior chassis, animated wheels, headlights, translucent volumetric beam cones,
  *   tail lights, bright brake lights, and left/right amber turn signal indicators.
- * - Purpose-built 3D interior cockpit cabin (dashboard, hood view, A-pillars, mirrors,
- *   door panels, seat bolsters, center console, switches) + rotating 3D steering wheel.
- * - Shared FX meshes and the Phase 05 Pad 01 animated large horizontal cylindrical canister
- *   (White-Arrow component; the Red-Arrow upper cradle & small rocket are completely removed).
+ * - Purpose-built 3D interior cockpit cabin with PHYSICAL embedded dashboard gauges
+ *   (Speedometer, RPM, Fuel, Temp, Battery, Gear slots, indicator lamps, HVAC vents,
+ *   toggle switches) + rotating 3D steering wheel & live rotating 3D gauge needles.
+ * - Phase 06 Pad 01 stationary launch cylinder + hinged top cover + separate emerging fictional missile.
  */
 object VehicleMeshesBuilder {
 
@@ -78,8 +140,15 @@ object VehicleMeshesBuilder {
             sparkEffect = buildSparkEffect(),
             smokePuff = buildSmokePuff(),
             simMainCylinder = buildSimMainCylinderProp(),
+            simCylinderCap = buildSimCylinderCapProp(),
+            simMissile = buildSimMissileProp(),
             simFlame = buildSimFlame(),
-            mechanicToolbox = buildMechanicToolbox()
+            mechanicToolbox = buildMechanicToolbox(),
+            gaugeNeedle = buildGaugeNeedleMesh(),
+            dashLedAmber = buildDashLedMesh(1.0f, 0.72f, 0.12f),
+            dashLedCyan = buildDashLedMesh(0.24f, 0.90f, 1.0f),
+            dashLedRed = buildDashLedMesh(1.0f, 0.22f, 0.16f),
+            dashLedGreen = buildDashLedMesh(0.32f, 0.95f, 0.48f)
         )
     }
 
@@ -255,28 +324,111 @@ object VehicleMeshesBuilder {
         mb.addBox(0f, baseY - 0.42f, cat.seatLocalZ + 0.15f, fullW, 0.10f, 1.55f, MaterialType.METAL_PAINTED, dashDark[0], dashDark[1], dashDark[2], 0f, 2f, skipBottom = false)
         mb.addBox(0f, baseY - 0.35f, dashZ + 0.24f, fullW, 0.78f, 0.12f, MaterialType.METAL_PAINTED, dashDark[0], dashDark[1], dashDark[2], 0f, 2f, skipBottom = false)
 
-        // 2. Sculpted Full-Width Military Dashboard Console + Driver Instrument Binnacle Hood
+        // 2. Sculpted Full-Width Military Dashboard Console + Physical 3D Instrument Binnacle
         mb.addBox(0f, baseY + 0.08f, dashZ, fullW * 0.96f, 0.36f, 0.46f, MaterialType.METAL_PAINTED, dashDark[0], dashDark[1], dashDark[2], 0f, 2f, skipBottom = false)
         // Upper dashboard glare shield
         mb.addBox(0f, baseY + 0.42f, dashZ + 0.04f, fullW * 0.96f, 0.07f, 0.50f, MaterialType.METAL_PAINTED, trimMid[0], trimMid[1], trimMid[2], 0f, 2f, skipBottom = false)
-        // Driver gauge cluster hood & backlit dial plate directly behind steering wheel
-        mb.addBox(seatX, baseY + 0.46f, dashZ - 0.04f, 0.58f, 0.18f, 0.32f, MaterialType.METAL_PAINTED, dashDark[0], dashDark[1], dashDark[2], 0f, 1.5f, skipBottom = false)
-        // Illuminated 3D instrument dial strips (Speedo, RPM, Aux gauges — softly backlit teal/amber)
-        mb.addBox(seatX - 0.14f, baseY + 0.48f, dashZ - 0.21f, 0.16f, 0.11f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.72f, 0.66f, 0f, 1f, skipBottom = false)
-        mb.addBox(seatX + 0.04f, baseY + 0.48f, dashZ - 0.21f, 0.14f, 0.11f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.85f, 0.68f, 0.26f, 0f, 1f, skipBottom = false)
-        mb.addBox(seatX + 0.19f, baseY + 0.48f, dashZ - 0.21f, 0.10f, 0.09f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.34f, 0.82f, 0.45f, 0f, 1f, skipBottom = false)
 
-        // 3. Center Tactical Console, Radio Unit, Toggle Switches & Gear Shifter
-        mb.addBox(0.05f, baseY - 0.18f, cat.seatLocalZ + 0.34f, 0.34f, 0.42f, 0.86f, MaterialType.METAL_PAINTED, trimMid[0], trimMid[1], trimMid[2], 0f, 1.5f, skipBottom = false)
+        // Sculpted driver instrument binnacle hood & recessed matte-black gauge backing panel
+        val binnacleY = baseY + CockpitDashboardLayout.BINNACLE_Y_OFFSET
+        val faceZ = cat.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET
+        // Outer metallic hood cowling around the physical gauges (open toward driver at -Z!)
+        mb.addBox(seatX, binnacleY + 0.095f, faceZ + 0.07f, 0.62f, 0.030f, 0.24f, MaterialType.METAL_PAINTED, trimMid[0], trimMid[1], trimMid[2], 0f, 1.5f, skipBottom = false)
+        mb.addBox(seatX - 0.305f, binnacleY - 0.095f, faceZ + 0.07f, 0.030f, 0.20f, 0.22f, MaterialType.METAL_PAINTED, trimMid[0], trimMid[1], trimMid[2], 0f, 1.5f, skipBottom = false)
+        mb.addBox(seatX + 0.305f, binnacleY - 0.095f, faceZ + 0.07f, 0.030f, 0.20f, 0.22f, MaterialType.METAL_PAINTED, trimMid[0], trimMid[1], trimMid[2], 0f, 1.5f, skipBottom = false)
+        // Deep matte recessed gauge backing plate
+        mb.addBox(seatX, binnacleY - 0.095f, faceZ + 0.025f, 0.59f, 0.19f, 0.036f, MaterialType.METAL_PAINTED, 0.05f, 0.06f, 0.06f, 0f, 1f, skipBottom = false)
+
+        // 5 Physical Recessed Circular 3D Dials (Speedometer, RPM, Fuel, Temp, Battery) with bezels & tick marks
+        addPhysicalGaugeDial(
+            mb = mb,
+            cx = seatX + CockpitDashboardLayout.SPEEDO_DX,
+            cy = binnacleY + CockpitDashboardLayout.SPEEDO_DY,
+            faceZ = faceZ,
+            radius = CockpitDashboardLayout.SPEEDO_RADIUS,
+            tickCount = 11,
+            rimR = 0.22f, rimG = 0.78f, rimB = 0.74f,
+            hasRedline = false
+        )
+        addPhysicalGaugeDial(
+            mb = mb,
+            cx = seatX + CockpitDashboardLayout.RPM_DX,
+            cy = binnacleY + CockpitDashboardLayout.RPM_DY,
+            faceZ = faceZ,
+            radius = CockpitDashboardLayout.RPM_RADIUS,
+            tickCount = 11,
+            rimR = 0.90f, rimG = 0.70f, rimB = 0.26f,
+            hasRedline = true
+        )
+        addPhysicalGaugeDial(
+            mb = mb,
+            cx = seatX + CockpitDashboardLayout.FUEL_DX,
+            cy = binnacleY + CockpitDashboardLayout.FUEL_DY,
+            faceZ = faceZ,
+            radius = CockpitDashboardLayout.FUEL_RADIUS,
+            tickCount = 7,
+            rimR = 0.36f, rimG = 0.84f, rimB = 0.48f,
+            hasRedline = false
+        )
+        addPhysicalGaugeDial(
+            mb = mb,
+            cx = seatX + CockpitDashboardLayout.TEMP_DX,
+            cy = binnacleY + CockpitDashboardLayout.TEMP_DY,
+            faceZ = faceZ,
+            radius = CockpitDashboardLayout.TEMP_RADIUS,
+            tickCount = 5,
+            rimR = 0.92f, rimG = 0.55f, rimB = 0.22f,
+            hasRedline = true
+        )
+        addPhysicalGaugeDial(
+            mb = mb,
+            cx = seatX + CockpitDashboardLayout.BATT_DX,
+            cy = binnacleY + CockpitDashboardLayout.BATT_DY,
+            faceZ = faceZ,
+            radius = CockpitDashboardLayout.BATT_RADIUS,
+            tickCount = 5,
+            rimR = 0.45f, rimG = 0.75f, rimB = 0.92f,
+            hasRedline = false
+        )
+
+        // Recessed physical center indicator bezel housing (Left Turn, Headlight, Brake, Right Turn, Warning & Gear R/N/D)
+        mb.addBox(seatX, binnacleY - 0.068f, faceZ + 0.008f, 0.088f, 0.145f, 0.018f, MaterialType.METAL_PAINTED, 0.08f, 0.10f, 0.09f, 0f, 1f, skipBottom = false)
+        // Subtle dark unlit bulb sockets so active 3D LEDs pop crisply when illuminated
+        for (lx in floatArrayOf(
+            CockpitDashboardLayout.LED_LEFT_TURN_DX,
+            CockpitDashboardLayout.LED_HEADLIGHT_DX,
+            CockpitDashboardLayout.LED_BRAKE_DX,
+            CockpitDashboardLayout.LED_RIGHT_TURN_DX
+        )) {
+            mb.addBox(seatX + lx, binnacleY + CockpitDashboardLayout.LED_TOP_ROW_DY - 0.006f, faceZ - 0.001f, 0.013f, 0.012f, 0.008f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.17f, 0f, 1f, skipBottom = false)
+        }
+        for (gx in floatArrayOf(CockpitDashboardLayout.GEAR_R_DX, CockpitDashboardLayout.GEAR_N_DX, CockpitDashboardLayout.GEAR_D_DX)) {
+            mb.addBox(seatX + gx, binnacleY + CockpitDashboardLayout.GEAR_ROW_DY - 0.012f, faceZ - 0.001f, 0.018f, 0.024f, 0.008f, MaterialType.METAL_PAINTED, 0.13f, 0.15f, 0.14f, 0f, 1f, skipBottom = false)
+        }
+
+        // Physical HVAC Louver Vents flanking the dashboard (driver outer side & center console)
+        val ventSides = floatArrayOf(seatX - 0.36f, seatX + 0.36f, 0.24f)
+        for (vx in ventSides) {
+            if (kotlin.math.abs(vx) < halfW - 0.14f) {
+                mb.addBox(vx, baseY + 0.30f, dashZ - 0.23f, 0.13f, 0.085f, 0.03f, MaterialType.METAL_PAINTED, 0.07f, 0.08f, 0.08f, 0f, 1f, skipBottom = false)
+                for (slat in 0..2) {
+                    mb.addBox(vx, baseY + 0.315f + slat * 0.024f, dashZ - 0.245f, 0.11f, 0.008f, 0.014f, MaterialType.METAL_PAINTED, 0.24f, 0.26f, 0.25f, 0f, 1f, skipBottom = false)
+                }
+            }
+        }
+
+        // 3. Center Tactical Console, Radio Unit, Physical Switches, Buttons & Gear Shifter
+        mb.addBox(0.06f, baseY - 0.18f, cat.seatLocalZ + 0.34f, 0.36f, 0.42f, 0.86f, MaterialType.METAL_PAINTED, trimMid[0], trimMid[1], trimMid[2], 0f, 1.5f, skipBottom = false)
         // Center dash tactical radio display & glowing switch LEDs
-        mb.addBox(0.08f, baseY + 0.28f, dashZ - 0.24f, 0.28f, 0.14f, 0.03f, MaterialType.EMISSIVE_LIGHT, 0.16f, 0.56f, 0.52f, 0f, 1f, skipBottom = false)
-        for (swIdx in 0..3) {
-            val sx = 0.0f + swIdx * 0.065f
-            mb.addBox(sx, baseY + 0.15f, dashZ - 0.24f, 0.025f, 0.045f, 0.03f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0.08f, baseY + 0.27f, dashZ - 0.24f, 0.28f, 0.14f, 0.03f, MaterialType.EMISSIVE_LIGHT, 0.14f, 0.52f, 0.48f, 0f, 1f, skipBottom = false)
+        for (swIdx in 0..4) {
+            val sx = -0.04f + swIdx * 0.056f
+            mb.addBox(sx, baseY + 0.14f, dashZ - 0.24f, 0.022f, 0.042f, 0.032f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+            mb.addBox(sx, baseY + 0.195f, dashZ - 0.245f, 0.012f, 0.010f, 0.010f, MaterialType.EMISSIVE_LIGHT, if (swIdx == 0) 0.95f else 0.25f, if (swIdx == 0) 0.65f else 0.82f, 0.35f, 0f, 1f, skipBottom = false)
         }
         // Gear shift lever stalk & knob
-        mb.addCylinderY(0.04f, baseY + 0.22f, cat.seatLocalZ + 0.42f, 0.018f, 0.018f, 0.24f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
-        mb.addDome(0.04f, baseY + 0.47f, cat.seatLocalZ + 0.42f, 0.04f, 0.04f, 0.04f, 4, 6, MaterialType.METAL_PAINTED, 0.10f, 0.10f, 0.10f, fullSphere = true)
+        mb.addCylinderY(0.06f, baseY + 0.22f, cat.seatLocalZ + 0.42f, 0.018f, 0.018f, 0.24f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+        mb.addDome(0.06f, baseY + 0.47f, cat.seatLocalZ + 0.42f, 0.04f, 0.04f, 0.04f, 4, 6, MaterialType.METAL_PAINTED, 0.10f, 0.10f, 0.10f, fullSphere = true)
         // Steering column housing connecting dash to wheel hub
         mb.addCylinderHorizontal(seatX, baseY + 0.36f, dashZ - 0.20f, 0.055f, 0.26f, 8, 0f, MaterialType.METAL_PAINTED, dashDark[0], dashDark[1], dashDark[2])
 
@@ -390,21 +542,91 @@ object VehicleMeshesBuilder {
     }
 
     /**
-     * Phase 05 WHITE-ARROW Main Horizontal Cylindrical Object for Pad 01.
-     * Matches the exact existing transporter canister proportions (radius 1.05m, length 13.4m,
-     * dark olive cylindrical body with 4 khaki-sand clamp rings) so when resting horizontally
-     * (elevDeg = 0°, pitched +90° around +X from rear hinge (82, 3.05, -76.9)) it aligns 1:1
-     * with the transporter saddles — and elevates & launches cleanly as a single unified model
-     * with zero extra upper component (Red-Arrow component completely removed).
+     * Adds a recessed 3D physical circular instrument dial (metallic bezel ring, dark gauge backing,
+     * radial illuminated scale ticks, optional high-zone redline ticks, and center needle hub cap).
+     */
+    private fun addPhysicalGaugeDial(
+        mb: MeshBuilder,
+        cx: Float,
+        cy: Float,
+        faceZ: Float,
+        radius: Float,
+        tickCount: Int,
+        rimR: Float,
+        rimG: Float,
+        rimB: Float,
+        hasRedline: Boolean
+    ) {
+        // Dark matte recessed circular dial face
+        mb.addCylinderHorizontal(cx, cy, faceZ + 0.004f, radius * 0.94f, 0.012f, 16, 0f, MaterialType.METAL_PAINTED, 0.03f, 0.04f, 0.04f)
+        // Metallic outer circular bezel ring segments around perimeter
+        val segs = 14
+        val bezelW = (2.0 * PI * radius / segs).toFloat() * 1.08f
+        val bezelThick = (radius * 0.14f).coerceIn(0.005f, 0.010f)
+        for (i in 0 until segs) {
+            val a = (i.toFloat() / segs) * (2.0 * PI)
+            val bx = cx + (cos(a) * radius).toFloat()
+            val by = cy + (sin(a) * radius).toFloat()
+            mb.addBox(bx, by - bezelThick * 0.5f, faceZ - 0.002f, bezelW * 0.65f, bezelThick, 0.014f, MaterialType.METAL_PAINTED, 0.34f, 0.37f, 0.35f, 0f, 1f, skipBottom = false)
+        }
+        // Softly backlit radial scale ticks (sweep from bottom-left +125 deg to bottom-right -125 deg in driver view)
+        val tickR = radius * 0.77f
+        val tickSize = (radius * 0.14f).coerceIn(0.0045f, 0.009f)
+        for (i in 0 until tickCount) {
+            val frac = i.toFloat() / (tickCount - 1).coerceAtLeast(1)
+            // Driver view: +X is left, -X is right. Start at bottom-left (-125 deg from +Y toward +X) -> sweep to bottom-right (+125 deg toward -X)
+            val sweepDeg = -125f + frac * 250f
+            val rad = sweepDeg * (PI / 180.0)
+            val tx = cx - (sin(rad) * tickR).toFloat()
+            val ty = cy + (cos(rad) * tickR).toFloat()
+            val isRed = hasRedline && frac >= 0.78f
+            val tr = if (isRed) 1.0f else rimR
+            val tg = if (isRed) 0.22f else rimG
+            val tb = if (isRed) 0.16f else rimB
+            mb.addBox(tx, ty - tickSize * 0.5f, faceZ - 0.005f, tickSize, tickSize, 0.005f, MaterialType.EMISSIVE_LIGHT, tr, tg, tb, 0f, 1f, skipBottom = false)
+        }
+        // Center metallic needle pivot cap
+        mb.addCylinderHorizontal(cx, cy, faceZ - 0.013f, radius * 0.15f, 0.009f, 8, 0f, MaterialType.METAL_PAINTED, 0.24f, 0.26f, 0.25f)
+    }
+
+    /**
+     * Reusable physical 3D gauge needle pivoted at (0,0,0), pointing straight UP (+Y) with unit length 1.0.
+     * Rendered scaled by dialRadius and rotated around Z in [-125°..+125°] for real-time physical motion.
+     */
+    private fun buildGaugeNeedleMesh(): SectorRenderChunk {
+        val mb = MeshBuilder("veh_gauge_needle")
+        // Tail counterweight slightly below pivot + long slim luminous orange-red pointer up to +0.86
+        mb.addBox(0f, -0.18f, 0f, 0.09f, 0.96f, 0.05f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.32f, 0.14f, 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.76f, 0f, 0.055f, 0.18f, 0.05f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.62f, 0.24f, 0f, 1f, skipBottom = false)
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Reusable glowing physical dashboard indicator bulb (Gear slot, Headlight, Turn, Brake, Warning LED).
+     */
+    private fun buildDashLedMesh(r: Float, g: Float, b: Float): SectorRenderChunk {
+        val mb = MeshBuilder("veh_dash_led")
+        mb.addBox(0f, -0.5f, 0f, 1.0f, 1.0f, 0.6f, MaterialType.EMISSIVE_LIGHT, r, g, b, 0f, 1f, skipBottom = false)
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Phase 06 STATIONARY Launch Canister Cylinder on Pad 01 Vehicle.
+     * Matches the exact existing dark olive horizontal canister (radius 1.05m, length 12.88m,
+     * 4 khaki-sand clamp rings). Smoothly elevates from horizontal (0°) to vertical (90°)
+     * and REMAINS ATTACHED TO THE VEHICLE THROUGHOUT THE ENTIRE ANIMATION — NEVER FLIES AWAY!
+     * Top mouth is open with a dark recessed bore cavity so the separate fictional missile emerges cleanly.
      */
     private fun buildSimMainCylinderProp(): SectorRenderChunk {
         val mb = MeshBuilder("fx_sim_main_cylinder")
-        // Rear exhaust skirt & end cap at y = 0.0..0.38m
+        // Rear exhaust blast shield & base hinge skirt (y = 0.0..0.38m)
         mb.addCylinderY(0f, 0.00f, 0f, 0.92f, 1.05f, 0.36f, 16, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
-        // Main dark olive cylindrical body (y = 0.36..12.85m, radius = 1.05m)
-        mb.addCylinderY(0f, 0.36f, 0f, 1.05f, 1.05f, 12.49f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
-        // Front beveled end cap (y = 12.85..13.40m)
-        mb.addCylinderY(0f, 12.85f, 0f, 1.05f, 0.78f, 0.55f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
+        // Main dark olive cylindrical canister body (y = 0.36..12.88m, radius = 1.05m)
+        mb.addCylinderY(0f, 0.36f, 0f, 1.05f, 1.05f, 12.52f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
+        // Heavy machined steel top rim collar around open launch mouth (y = 12.72..12.92m)
+        mb.addCylinderY(0f, 12.72f, 0f, 1.09f, 1.09f, 0.20f, 16, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+        // Dark interior recessed bore disk just inside mouth so open tube looks hollow and deep
+        mb.addCylinderY(0f, 12.88f, 0f, 0.88f, 0.88f, 0.05f, 14, MaterialType.METAL_PAINTED, 0.04f, 0.05f, 0.05f)
         // Exact 4 khaki-sand structural clamp rings matching the original horizontal canister placement
         for (ry in floatArrayOf(1.9f, 5.1f, 8.4f, 11.7f)) {
             mb.addCylinderY(0f, ry - 0.175f, 0f, 1.13f, 1.13f, 0.35f, 16, MaterialType.METAL_PAINTED, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2])
@@ -412,11 +634,59 @@ object VehicleMeshesBuilder {
         return mb.buildAndUpload()
     }
 
+    /**
+     * Phase 06 Hinged Upper End Cover for the Pad 01 Launch Cylinder.
+     * Pivoted cleanly at its rear hinge edge (0, 0, 0) — mounted at cylinder-local (0, 12.90, -1.05).
+     * When closed (0°), seals the top of simMainCylinder flush; rotates smoothly open (0° -> 108°)
+     * before the separate fictional missile emerges!
+     */
+    private fun buildSimCylinderCapProp(): SectorRenderChunk {
+        val mb = MeshBuilder("fx_sim_cylinder_cap")
+        // Hinge bracket knuckles at pivot (0, 0, 0)
+        mb.addBox(-0.32f, -0.06f, 0.04f, 0.18f, 0.14f, 0.20f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0.32f, -0.06f, 0.04f, 0.18f, 0.14f, 0.20f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        // Beveled circular protective end cover centered at z = +1.05m from hinge
+        mb.addCylinderY(0f, 0.00f, 1.05f, 1.06f, 0.82f, 0.50f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
+        // Subtle hazard yellow latch bar on front rim of cover
+        mb.addBox(0f, 0.06f, 2.07f, 0.42f, 0.10f, 0.08f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, skipBottom = false)
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Phase 06 Separate Fictional Missile Model.
+     * Proportionally scaled (radius 0.56m, fin span 0.84m, length 10.9m) so it nests cleanly inside
+     * the 1.05m-radius vertical cylinder and smoothly emerges upward after the upper cover opens!
+     * Purely fictional visual game asset.
+     */
+    private fun buildSimMissileProp(): SectorRenderChunk {
+        val mb = MeshBuilder("fx_sim_fictional_missile")
+        // 1. Rear exhaust nozzle bell (y = 0.0..0.46m)
+        mb.addCylinderY(0f, 0.00f, 0f, 0.46f, 0.36f, 0.46f, 14, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+        // 2. Lower booster section (y = 0.46..5.20m, matte light tactical gray-green)
+        mb.addCylinderY(0f, 0.46f, 0f, 0.56f, 0.56f, 4.74f, 16, MaterialType.METAL_PAINTED, 0.72f, 0.74f, 0.70f)
+        // 3. Interstage olive-dark structural ring & tactical accent band (y = 5.20..5.85m)
+        mb.addCylinderY(0f, 5.20f, 0f, 0.58f, 0.58f, 0.42f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
+        mb.addCylinderY(0f, 5.62f, 0f, 0.575f, 0.575f, 0.22f, 16, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2])
+        // 4. Upper fuselage body (y = 5.84..8.45m)
+        mb.addCylinderY(0f, 5.84f, 0f, 0.56f, 0.54f, 2.61f, 16, MaterialType.METAL_PAINTED, 0.76f, 0.77f, 0.74f)
+        // 5. Tapered nose fairing & aerodynamic nose cone (y = 8.45..10.95m)
+        mb.addCylinderY(0f, 8.45f, 0f, 0.54f, 0.34f, 1.25f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2])
+        mb.addCylinderY(0f, 9.70f, 0f, 0.34f, 0.04f, 1.25f, 16, MaterialType.METAL_PAINTED, 0.76f, 0.26f, 0.18f)
+        // 6. 4 Cruciform Tail Stabilizer Fins (fit strictly inside 0.92m clearance of the 1.05m launch canister!)
+        val finColor = Palette.STEEL_DARK
+        mb.addBox(0f, 0.55f, 0f, 1.66f, 1.32f, 0.08f, MaterialType.METAL_PAINTED, finColor[0], finColor[1], finColor[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.55f, 0f, 0.08f, 1.32f, 1.66f, MaterialType.METAL_PAINTED, finColor[0], finColor[1], finColor[2], 0f, 1f, skipBottom = false)
+        // 7. 4 Compact Upper Guide Strakes
+        mb.addBox(0f, 7.60f, 0f, 1.26f, 0.65f, 0.05f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 7.60f, 0f, 0.05f, 0.65f, 1.26f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+        return mb.buildAndUpload()
+    }
+
     private fun buildSimFlame(): SectorRenderChunk {
         val mb = MeshBuilder("fx_sim_flame_main")
-        // Proportionally scaled glowing propulsion plume strictly below the 1.05m-radius cylinder's tail (y < 0)
-        mb.addCylinderY(0f, -5.2f, 0f, 0.22f, 0.88f, 5.2f, 12, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.56f, 0.14f)
-        mb.addCylinderY(0f, -3.0f, 0f, 0.12f, 0.56f, 3.0f, 10, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.94f, 0.66f)
+        // Proportionally scaled glowing propulsion plume strictly below the separate missile's 0.46m exhaust nozzle (y < 0)
+        mb.addCylinderY(0f, -4.4f, 0f, 0.16f, 0.56f, 4.4f, 12, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.54f, 0.12f)
+        mb.addCylinderY(0f, -2.6f, 0f, 0.09f, 0.34f, 2.6f, 10, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.95f, 0.70f)
         return mb.buildAndUpload()
     }
 

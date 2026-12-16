@@ -15,6 +15,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.engine.TimePreferences
 import com.example.ui.AppLanguage
 import com.example.ui.BaseSimulationViewModel
 import com.example.ui.LanguagePreferences
@@ -36,8 +37,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         configureImmersiveMode()
 
-        // Restore persisted user language (English or Arabic) without resetting game state
+        // Restore persisted user language (English or Arabic) and time progression settings
         viewModel.initLanguage(LanguagePreferences.load(this))
+        viewModel.initTimeSettings(TimePreferences.load(this))
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -52,6 +54,7 @@ class MainActivity : ComponentActivity() {
                         MilitaryBaseViewport(
                             controller = viewModel.tpsController,
                             audioEngine = viewModel.audioEngine,
+                            worldTimeController = viewModel.worldTimeController,
                             graphicsQuality = uiState.graphicsQuality,
                             timeOfDay = uiState.timeOfDay,
                             onTelemetryUpdate = viewModel::onTelemetryUpdate
@@ -64,7 +67,18 @@ class MainActivity : ComponentActivity() {
                             onClosePanel = viewModel::closePanel,
                             onSelectSector = viewModel::teleportToSector,
                             onSelectQuality = viewModel::setGraphicsQuality,
-                            onSelectTimeOfDay = viewModel::setTimeOfDay,
+                            onSelectTimeOfDay = { tod ->
+                                TimePreferences.save(this@MainActivity, viewModel.setTimeOfDay(tod))
+                            },
+                            onSetAutoTimeProgression = { enabled ->
+                                TimePreferences.save(this@MainActivity, viewModel.setAutoTimeProgression(enabled))
+                            },
+                            onToggleTimePaused = {
+                                TimePreferences.save(this@MainActivity, viewModel.toggleTimePaused())
+                            },
+                            onSetManualTimeHours = { hours ->
+                                TimePreferences.save(this@MainActivity, viewModel.setManualTimeHours(hours))
+                            },
                             onSelectLanguage = { lang ->
                                 LanguagePreferences.save(this@MainActivity, lang)
                                 viewModel.setLanguage(lang)
@@ -102,6 +116,11 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        TimePreferences.save(this, viewModel.worldTimeController.snapshotSettings())
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
