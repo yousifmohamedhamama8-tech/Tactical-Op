@@ -16,10 +16,27 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
 
+import com.example.world.NightRoutinePhase
+
 enum class CameraMode {
     TPS_FOLLOW,
     AERIAL_RECON
 }
+
+enum class VehicleCameraMode {
+    TPS_CHASE,
+    COCKPIT_INTERIOR
+}
+
+data class VehicleFleetTelemetry(
+    val shortCode: String,
+    val displayName: String,
+    val fuelPercent: Int,
+    val conditionPercent: Int,
+    val headlightsOn: Boolean,
+    val isOccupied: Boolean,
+    val speedKmh: Int
+)
 
 enum class PlayerPosture(val label: String) {
     STANDING("STAND"),
@@ -124,7 +141,23 @@ data class SimulationSnapshot(
     val fps: Int,
     val drawCalls: Int,
     val visibleTriangles: Int,
-    val culledChunks: Int
+    val culledChunks: Int,
+    // Phase 05 Cockpit, Vehicle Lighting, Fleet Telemetry & Nightly Routine State
+    val vehicleCameraMode: VehicleCameraMode = VehicleCameraMode.TPS_CHASE,
+    val activeVehicleRpmNorm: Float = 0f,
+    val activeVehicleFuelPercent: Int = 100,
+    val activeVehicleTempC: Int = 80,
+    val activeVehicleBatteryVolts: Float = 13.8f,
+    val activeVehicleConditionPercent: Int = 100,
+    val activeVehicleBraking: Boolean = false,
+    val activeVehicleLeftTurnOn: Boolean = false,
+    val activeVehicleRightTurnOn: Boolean = false,
+    val turnSignalBlinkOn: Boolean = false,
+    val nightRoutinePhase: NightRoutinePhase = NightRoutinePhase.DAYTIME,
+    val nightStoredWeaponCount: Int = 0,
+    val nightSleepingCount: Int = 0,
+    val nightGuardCount: Int = 0,
+    val fleetStatusSummary: List<VehicleFleetTelemetry> = emptyList()
 )
 
 /**
@@ -171,18 +204,25 @@ class TpsController {
     @Volatile private var pendingReload = false
     @Volatile private var pendingToggleAim = false
 
-    // Pooled visual FX particles (weapon impact sparks & fictional launch smoke plume)
-    val visualEffects = Array(36) { VisualEffectParticle() }
+    // Pooled visual FX particles (weapon impact sparks & smooth trailing launch smoke plume)
+    val visualEffects = Array(72) { VisualEffectParticle() }
     private var fxCursor = 0
+    private var smokeSeedCounter = 0
 
-    // Phase 03 Active Vehicle State & Touch Inputs
+    // Phase 03 + Phase 05 Active Vehicle State, Cockpit View & Touch Inputs
     @Volatile var activeVehicle: DrivableVehicle? = null; private set
+    @Volatile var vehicleCameraMode: VehicleCameraMode = VehicleCameraMode.TPS_CHASE; private set
+    @Volatile private var cockpitLookYawOffset = 0f
+    @Volatile private var cockpitLookPitchOffset = 0f
     @Volatile private var vehThrottle = 0f
     @Volatile private var vehBrake = 0f
     @Volatile private var vehReverse = 0f
     @Volatile private var vehSteer = 0f
     @Volatile private var pendingExitVehicle = false
     @Volatile private var pendingToggleHeadlights = false
+    @Volatile private var pendingToggleLeftTurn = false
+    @Volatile private var pendingToggleRightTurn = false
+    @Volatile private var pendingToggleVehicleCamera = false
 
     // Phase 03 Interactive Control Room & Maintenance Station State
     @Volatile var activeStation: InteractiveStation? = null; private set
@@ -290,13 +330,16 @@ class TpsController {
     fun toggleAim() { pendingToggleAim = true }
     fun triggerReload() { pendingReload = true }
 
-    // --- Phase 03 Vehicle Controls ---
+    // --- Phase 03 + Phase 05 Vehicle Controls ---
     fun setVehicleThrottle(v: Float) { vehThrottle = v.coerceIn(0f, 1f) }
     fun setVehicleBrake(v: Float) { vehBrake = v.coerceIn(0f, 1f) }
     fun setVehicleReverse(v: Float) { vehReverse = v.coerceIn(0f, 1f) }
     fun setVehicleSteer(v: Float) { vehSteer = v.coerceIn(-1f, 1f) }
     fun triggerExitVehicle() { pendingExitVehicle = true }
     fun triggerToggleHeadlights() { pendingToggleHeadlights = true }
+    fun triggerToggleLeftTurnSignal() { pendingToggleLeftTurn = true }
+    fun triggerToggleRightTurnSignal() { pendingToggleRightTurn = true }
+    fun triggerToggleVehicleCameraMode() { pendingToggleVehicleCamera = true }
 
     // --- Phase 03 Control Room & Maintenance Actions ---
     fun triggerExitStation() { pendingExitStation = true }
@@ -319,9 +362,10 @@ class TpsController {
         stations: List<InteractiveStation>,
         vehicleManager: DrivableVehicleManager,
         npcManager: NpcSoldierManager,
-        audioEngine: BaseAudioEngine?
+        audioEngine: BaseAudioEngine?,
+        isNightTime: Boolean = false
     ) {
-        // 0. Update lightweight visual FX particles (weapon sparks & launch smoke plume)
+        // 0. Update lightweight visual FX particles (weapon sparks & smooth trailing launch smoke plume)
         updateVisualEffects(dt)
 
         // 1. Apply pending teleport (cleanly exits any vehicle or station first)
@@ -329,6 +373,7 @@ class TpsController {
             if (activeVehicle != null) {
                 activeVehicle?.isOccupied = false
                 activeVehicle = null
+                vehicleCameraMode = VehicleCameraMode.TPS_CHASE
             }
             if (activeStation != null) {
                 activeStation = null
@@ -355,6 +400,8 @@ class TpsController {
         if (pendingResetCamera) {
             cameraYawDeg = activeVehicle?.yawDeg ?: playerYawDeg
             cameraPitchDeg = if (cameraMode == CameraMode.TPS_FOLLOW) 13.5f else 36f
+            cockpitLookYawOffset = 0f
+            cockpitLookPitchOffset = 0f
             pendingResetCamera = false
         }
 
@@ -367,10 +414,16 @@ class TpsController {
             pendingYawDelta = 0f
             pendingPitchDelta = 0f
         }
-        cameraYawDeg = (cameraYawDeg + dYaw) % 360f
-        val minPitch = if (cameraMode == CameraMode.TPS_FOLLOW) -10f else 18f
-        val maxPitch = if (cameraMode == CameraMode.TPS_FOLLOW) 58f else 74f
-        cameraPitchDeg = (cameraPitchDeg + dPitch).coerceIn(minPitch, maxPitch)
+        if (activeVehicle != null && vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR) {
+            // Clamped inside-cabin head glance while keeping view aligned inside windshield/side windows
+            cockpitLookYawOffset = (cockpitLookYawOffset + dYaw * 0.72f).coerceIn(-52f, 52f)
+            cockpitLookPitchOffset = (cockpitLookPitchOffset - dPitch * 0.55f).coerceIn(-12f, 16f)
+        } else {
+            cameraYawDeg = (cameraYawDeg + dYaw) % 360f
+            val minPitch = if (cameraMode == CameraMode.TPS_FOLLOW) -10f else 18f
+            val maxPitch = if (cameraMode == CameraMode.TPS_FOLLOW) 58f else 74f
+            cameraPitchDeg = (cameraPitchDeg + dPitch).coerceIn(minPitch, maxPitch)
+        }
 
         // 3. Always update the Fictional Ballistic Launch Simulation timer (even during cinematic camera)
         updateLaunchSimulation(dt, audioEngine)
@@ -393,23 +446,31 @@ class TpsController {
                 stations = stations,
                 vehicleManager = vehicleManager,
                 npcManager = npcManager,
-                audioEngine = audioEngine
+                audioEngine = audioEngine,
+                isNightTime = isNightTime
             )
         }
 
-        // 5. Smooth Camera Update (supports Multi-Stage Cinematic View, Vehicle Chase, Interior TPS, Exterior TPS, Aerial)
+        // 5. Smooth Camera Update (supports Multi-Stage Cinematic, Vehicle Cockpit, Vehicle Chase, TPS, Aerial)
         val desired = computeDesiredCamera(staticColliders, doors)
         val inCinematic = launchPhase.isCinematicActive
-        val camLerpPos = if (inCinematic) 3.4f else 11.5f
-        val camLerpTgt = if (inCinematic) 5.2f else 14.0f
-        val smoothPos = 1f - exp(-camLerpPos * dt)
-        val smoothTgt = 1f - exp(-camLerpTgt * dt)
-        camPosX += (desired[0] - camPosX) * smoothPos
-        camPosY += (desired[1] - camPosY) * smoothPos
-        camPosZ += (desired[2] - camPosZ) * smoothPos
-        camTargetX += (desired[3] - camTargetX) * smoothTgt
-        camTargetY += (desired[4] - camTargetY) * smoothTgt
-        camTargetZ += (desired[5] - camTargetZ) * smoothTgt
+        val inCockpit = (activeVehicle != null && vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
+        if (inCockpit) {
+            // Rigid cabin lock eliminates any interior camera lag or clipping when accelerating/turning
+            camPosX = desired[0]; camPosY = desired[1]; camPosZ = desired[2]
+            camTargetX = desired[3]; camTargetY = desired[4]; camTargetZ = desired[5]
+        } else {
+            val camLerpPos = if (inCinematic) 3.4f else 11.5f
+            val camLerpTgt = if (inCinematic) 5.2f else 14.0f
+            val smoothPos = 1f - exp(-camLerpPos * dt)
+            val smoothTgt = 1f - exp(-camLerpTgt * dt)
+            camPosX += (desired[0] - camPosX) * smoothPos
+            camPosY += (desired[1] - camPosY) * smoothPos
+            camPosZ += (desired[2] - camPosZ) * smoothPos
+            camTargetX += (desired[3] - camTargetX) * smoothTgt
+            camTargetY += (desired[4] - camTargetY) * smoothTgt
+            camTargetZ += (desired[5] - camTargetZ) * smoothTgt
+        }
     }
 
     private fun updateStationMode(
@@ -550,23 +611,18 @@ class TpsController {
             LaunchSimPhase.VEHICLE_PRESENT -> {
                 launchStageTimer += dt
                 val t = (launchStageTimer / 2.65f).coerceIn(0f, 1f)
-                // Smoothstep ease-in-out curve for stylized visual carrier cradle elevation (0° -> 90°)
+                // Smoothstep ease-in-out curve for Pad 01 main large cylindrical object elevation (0° -> 90°)
                 val ease = t * t * (3f - 2f * t)
                 launchCradleElevDeg = ease * 90f
                 launchSmokeAccum += dt
-                if (launchSmokeAccum >= 0.28f) {
+                if (launchSmokeAccum >= 0.24f) {
                     launchSmokeAccum = 0f
-                    val ang = launchStageTimer * 4.2f
-                    spawnVisualEffect(
-                        x = LAUNCH_HINGE_X + cos(ang) * 0.9f,
-                        y = LAUNCH_HINGE_Y - 0.1f,
-                        z = LAUNCH_HINGE_Z + sin(ang) * 0.9f,
-                        vx = cos(ang) * 0.8f,
-                        vy = 0.7f,
-                        vz = sin(ang) * 0.8f,
-                        scale = 0.55f,
-                        maxLife = 1.1f,
-                        isSmoke = true
+                    spawnTrailingExhaustPuff(
+                        tailY = LAUNCH_HINGE_Y - 0.55f,
+                        downwardSpeed = -0.55f,
+                        baseScale = 0.58f,
+                        maxLife = 1.15f,
+                        isPadWash = true
                     )
                 }
                 if (t >= 1f) {
@@ -578,25 +634,21 @@ class TpsController {
             }
             LaunchSimPhase.SEPARATE_PAUSE -> {
                 launchStageTimer += dt
-                // Stylized initial smooth hover separation (+2.4m over 0.75s) followed by brief dramatic pause (0.70s)
+                // Smooth hover separation (+2.6m over 0.75s) followed by brief dramatic pause
                 val riseT = (launchStageTimer / 0.75f).coerceIn(0f, 1f)
                 val easeOut = 1f - (1f - riseT) * (1f - riseT)
-                launchRocketY = easeOut * 2.4f
-                if (riseT < 0.95f) {
+                launchRocketY = easeOut * 2.6f
+                if (riseT < 0.96f) {
                     launchSmokeAccum += dt
-                    if (launchSmokeAccum >= 0.14f) {
+                    if (launchSmokeAccum >= 0.09f) {
                         launchSmokeAccum = 0f
-                        val ang = launchStageTimer * 9.5f
-                        spawnVisualEffect(
-                            x = LAUNCH_HINGE_X + cos(ang) * 0.7f,
-                            y = LAUNCH_HINGE_Y + 0.2f,
-                            z = LAUNCH_HINGE_Z + sin(ang) * 0.7f,
-                            vx = cos(ang) * 1.4f,
-                            vy = 0.8f,
-                            vz = sin(ang) * 1.4f,
-                            scale = 0.65f,
-                            maxLife = 1.0f,
-                            isSmoke = true
+                        val tailY = (LAUNCH_HINGE_Y + launchRocketY - 1.25f).coerceAtLeast(1.1f)
+                        spawnTrailingExhaustPuff(
+                            tailY = tailY,
+                            downwardSpeed = -2.4f,
+                            baseScale = 0.78f,
+                            maxLife = 1.25f,
+                            isPadWash = true
                         )
                     }
                 }
@@ -612,22 +664,18 @@ class TpsController {
                 launchStageTimer += dt
                 launchFlightTime += dt
                 // Smooth eased fictional visual ascent curve into high sky
-                launchRocketY = 2.4f + 2.8f * launchFlightTime + 4.3f * launchFlightTime * launchFlightTime
+                launchRocketY = 2.6f + 3.0f * launchFlightTime + 4.4f * launchFlightTime * launchFlightTime
                 launchSmokeAccum += dt
-                if (launchSmokeAccum >= 0.08f && launchFlightTime < 5.0f) {
+                if (launchSmokeAccum >= 0.045f && launchFlightTime < 5.2f) {
                     launchSmokeAccum = 0f
-                    val spread = 0.85f
-                    val ang = launchFlightTime * 8.1f
-                    spawnVisualEffect(
-                        x = LAUNCH_HINGE_X + cos(ang) * spread,
-                        y = (LAUNCH_HINGE_Y + launchRocketY - 0.5f).coerceAtLeast(LAUNCH_HINGE_Y - 0.2f),
-                        z = LAUNCH_HINGE_Z + sin(ang) * spread,
-                        vx = cos(ang) * 1.9f,
-                        vy = 1.8f,
-                        vz = sin(ang) * 1.9f,
-                        scale = 1.05f,
-                        maxLife = 1.45f,
-                        isSmoke = true
+                    // Strictly behind (below) the tail nozzle — NEVER orbiting or wrapping around the missile body
+                    val tailY = (LAUNCH_HINGE_Y + launchRocketY - 1.75f).coerceAtLeast(1.0f)
+                    spawnTrailingExhaustPuff(
+                        tailY = tailY,
+                        downwardSpeed = -5.4f,
+                        baseScale = 0.96f,
+                        maxLife = 1.75f,
+                        isPadWash = false
                     )
                 }
                 if (launchFlightTime >= 6.0f) {
@@ -648,6 +696,42 @@ class TpsController {
         }
     }
 
+    /**
+     * Phase 05 Corrected Missile Smoke Plume Emitter:
+     * Spawns natural expanding exhaust puffs strictly BEHIND (below) the tail nozzle,
+     * traveling opposite the ascent vector with subtle wind drift and zero circular orbiting.
+     */
+    internal fun spawnTrailingExhaustPuff(
+        tailY: Float,
+        downwardSpeed: Float,
+        baseScale: Float,
+        maxLife: Float,
+        isPadWash: Boolean
+    ) {
+        smokeSeedCounter++
+        // Deterministic pseudo-random jitter in [-1..+1] (no periodic circular orbit!)
+        val h1 = sin(smokeSeedCounter * 12.9898f) * 43758.5453f
+        val h2 = sin(smokeSeedCounter * 78.233f + 1.3f) * 43758.5453f
+        val jx = ((h1 - kotlin.math.floor(h1)) * 2f - 1f)
+        val jz = ((h2 - kotlin.math.floor(h2)) * 2f - 1f)
+
+        val jitterRadius = if (isPadWash) 0.42f else 0.28f
+        val windX = 0.58f + jx * 0.45f
+        val windZ = if (isPadWash) (-0.85f + jz * 0.45f) else (0.22f + jz * 0.42f)
+
+        spawnVisualEffect(
+            x = LAUNCH_HINGE_X + jx * jitterRadius,
+            y = tailY,
+            z = LAUNCH_HINGE_Z + jz * jitterRadius,
+            vx = windX,
+            vy = downwardSpeed * (0.88f + abs(jx) * 0.24f),
+            vz = windZ,
+            scale = baseScale * (0.86f + abs(jz) * 0.28f),
+            maxLife = maxLife,
+            isSmoke = true
+        )
+    }
+
     private fun updateVehicleDrivingMode(
         dt: Float,
         vehicle: DrivableVehicle,
@@ -664,6 +748,35 @@ class TpsController {
             vehicle.headlightsOn = !vehicle.headlightsOn
             audioEngine?.playConsoleBeep()
             pendingToggleHeadlights = false
+        }
+        if (pendingToggleLeftTurn) {
+            vehicle.toggleLeftTurnSignal()
+            audioEngine?.playConsoleBeep()
+            pendingToggleLeftTurn = false
+        }
+        if (pendingToggleRightTurn) {
+            vehicle.toggleRightTurnSignal()
+            audioEngine?.playConsoleBeep()
+            pendingToggleRightTurn = false
+        }
+        if (pendingToggleVehicleCamera) {
+            vehicleCameraMode = if (vehicleCameraMode == VehicleCameraMode.TPS_CHASE) {
+                VehicleCameraMode.COCKPIT_INTERIOR
+            } else {
+                VehicleCameraMode.TPS_CHASE
+            }
+            cockpitLookYawOffset = 0f
+            cockpitLookPitchOffset = 0f
+            cameraYawDeg = vehicle.yawDeg
+            cameraPitchDeg = 15.5f
+            audioEngine?.playConsoleBeep()
+            pendingToggleVehicleCamera = false
+        }
+
+        // Gently recenter cockpit head-look when driving forward
+        if (vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR && abs(vehicle.speedMps) > 2.5f) {
+            cockpitLookYawOffset *= exp(-1.6f * dt)
+            cockpitLookPitchOffset *= exp(-1.6f * dt)
         }
 
         // Update vehicle physics & wheel animation
@@ -687,7 +800,7 @@ class TpsController {
         currentSpeedNorm = (abs(vehicle.speedMps) / vehicle.category.maxForwardSpeed).coerceIn(0f, 1f)
 
         // Gently auto-align follow camera behind vehicle when moving (user can still drag-orbit freely)
-        if (abs(vehicle.speedMps) > 1.2f) {
+        if (vehicleCameraMode == VehicleCameraMode.TPS_CHASE && abs(vehicle.speedMps) > 1.2f) {
             val followTargetYaw = if (vehicle.speedMps >= 0f) vehicle.yawDeg else (vehicle.yawDeg + 180f) % 360f
             cameraYawDeg = lerpAngleDeg(cameraYawDeg, followTargetYaw, 1f - exp(-2.2f * dt))
         }
@@ -710,11 +823,14 @@ class TpsController {
             throttle = (vehThrottle + vehReverse * 0.7f).coerceIn(0f, 1f)
         )
 
-        // Exit vehicle cleanly
+        // Exit vehicle cleanly (always resets driving view default to TPS_CHASE)
         if (pendingExitVehicle) {
             val (exitX, exitZ) = vehicle.computeSafeExitPosition(staticColliders, doors)
             vehicle.isOccupied = false
             activeVehicle = null
+            vehicleCameraMode = VehicleCameraMode.TPS_CHASE
+            cockpitLookYawOffset = 0f
+            cockpitLookPitchOffset = 0f
             vehThrottle = 0f; vehBrake = 0f; vehReverse = 0f; vehSteer = 0f
             playerX = exitX
             playerY = 0f
@@ -738,7 +854,8 @@ class TpsController {
         stations: List<InteractiveStation>,
         vehicleManager: DrivableVehicleManager,
         npcManager: NpcSoldierManager,
-        audioEngine: BaseAudioEngine?
+        audioEngine: BaseAudioEngine?,
+        isNightTime: Boolean = false
     ) {
         audioEngine?.setVehicleEngineState(active = false, speedNorm = 0f, throttle = 0f)
 
@@ -1075,6 +1192,12 @@ class TpsController {
                 nearestVehicle != null -> {
                     activeVehicle = nearestVehicle
                     nearestVehicle.isOccupied = true
+                    // Default camera when entering any vehicle is ALWAYS third-person chase
+                    vehicleCameraMode = VehicleCameraMode.TPS_CHASE
+                    cockpitLookYawOffset = 0f
+                    cockpitLookPitchOffset = 0f
+                    // Automatically switch headlights ON when entering a vehicle at night (still toggleable!)
+                    if (isNightTime) nearestVehicle.headlightsOn = true
                     isAiming = false
                     isReloading = false
                     isFireHeld = false
@@ -1247,9 +1370,17 @@ class TpsController {
             p.y += p.vy * dt
             p.z += p.vz * dt
             if (p.isSmoke) {
-                p.scale += dt * 1.35f
-                p.vx *= exp(-1.5f * dt)
-                p.vz *= exp(-1.5f * dt)
+                // Smooth natural expansion & aerodynamic deceleration so trailing plume billows & fades cleanly
+                p.scale += dt * 1.45f
+                val airDrag = exp(-1.85f * dt)
+                p.vx *= airDrag
+                p.vy *= exp(-1.65f * dt)
+                p.vz *= airDrag
+                // Prevent ground-level pad exhaust from sinking below concrete apron
+                if (p.y < 0.45f) {
+                    p.y = 0.45f
+                    p.vy = 0.25f
+                }
             } else {
                 p.vy -= 9.5f * dt
             }
@@ -1315,9 +1446,25 @@ class TpsController {
         val rightX = -fwdZ
         val rightZ = fwdX
 
-        // 2. Smooth Third-Person Vehicle Chase Camera (when driving any of the 6 military vehicles)
+        // 2. Vehicle Cameras: Default Third-Person Chase OR Switchable Interior 3D Cockpit View
         val veh = activeVehicle
         if (veh != null && cameraMode == CameraMode.TPS_FOLLOW) {
+            if (vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR) {
+                val (eyeX, eyeY, eyeZ) = veh.cockpitEyeWorldPos()
+                val lookYawRad = (veh.yawDeg + cockpitLookYawOffset) * (PI / 180.0)
+                val lookPitchRad = (cockpitLookPitchOffset - 4.5f) * (PI / 180.0)
+                val cosLp = cos(lookPitchRad).toFloat()
+                val lDirX = sin(lookYawRad).toFloat() * cosLp
+                val lDirY = sin(lookPitchRad).toFloat()
+                val lDirZ = cos(lookYawRad).toFloat() * cosLp
+                return floatArrayOf(
+                    eyeX, eyeY, eyeZ,
+                    eyeX + lDirX * 16f,
+                    eyeY + lDirY * 16f,
+                    eyeZ + lDirZ * 16f
+                )
+            }
+
             val focusX = veh.x
             val focusY = veh.category.seatLocalY + 1.25f
             val focusZ = veh.z
@@ -1427,9 +1574,10 @@ class TpsController {
     companion object {
         const val LAUNCH_PAD_X = 82f
         const val LAUNCH_PAD_Z = -69f
-        // Rear presentation hinge mounted cleanly atop the existing Area H carrier vehicle deck
+        // Phase 05 Exact Rear Hinge of the Pad 01 White-Arrow Large Horizontal Cylindrical Object
+        // (13.4m cylinder centered at (82, 3.05, -70.2) -> rear hinge at Z = -70.2 - 6.7 = -76.9)
         const val LAUNCH_HINGE_X = 82f
-        const val LAUNCH_HINGE_Y = 4.35f
-        const val LAUNCH_HINGE_Z = -72.8f
+        const val LAUNCH_HINGE_Y = 3.05f
+        const val LAUNCH_HINGE_Z = -76.9f
     }
 }

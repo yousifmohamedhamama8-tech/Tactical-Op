@@ -175,7 +175,8 @@ object VehicleAndPropModules {
         colliders: MutableList<AABB>,
         cx: Float,
         cz: Float,
-        yawDeg: Float
+        yawDeg: Float,
+        includeStaticCanister: Boolean = true
     ) {
         fun pt(lx: Float, lz: Float) = localToWorld(cx, cz, lx, lz, yawDeg)
 
@@ -200,17 +201,19 @@ object VehicleAndPropModules {
             mb.addBox(wX, 2.38f, wZ, 0.92f, 0.65f, 0.14f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], yawDeg, 1.5f, LodTier.DETAIL)
         }
 
-        // Rear Structural Transport Cradle & Enclosed Cylindrical Transit Canister (Static horizontal display)
+        // Rear Structural Transport Cradle Saddles
         for (czOff in floatArrayOf(2.5f, -1.5f, -5.5f)) {
             val (sX, sZ) = pt(0f, czOff)
             mb.addBox(sX, 1.60f, sZ, 2.85f, 0.85f, 0.55f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
         }
-        val (canX, canZ) = pt(0f, -1.2f)
-        mb.addCylinderHorizontal(canX, 3.05f, canZ, 1.05f, 13.4f, 14, yawDeg, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], LodTier.BASE)
-        // Structural steel clamp rings around transit canister
-        for (czOff in floatArrayOf(3.8f, 0.5f, -2.8f, -6.0f)) {
-            val (rX, rZ) = pt(0f, czOff)
-            mb.addCylinderHorizontal(rX, 3.05f, rZ, 1.13f, 0.35f, 14, yawDeg, MaterialType.METAL_PAINTED, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2], LodTier.DETAIL)
+        if (includeStaticCanister) {
+            val (canX, canZ) = pt(0f, -1.2f)
+            mb.addCylinderHorizontal(canX, 3.05f, canZ, 1.05f, 13.4f, 14, yawDeg, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], LodTier.BASE)
+            // Structural steel clamp rings around transit canister
+            for (czOff in floatArrayOf(3.8f, 0.5f, -2.8f, -6.0f)) {
+                val (rX, rZ) = pt(0f, czOff)
+                mb.addCylinderHorizontal(rX, 3.05f, rZ, 1.13f, 0.35f, 14, yawDeg, MaterialType.METAL_PAINTED, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2], LodTier.DETAIL)
+            }
         }
         // Rear bumper hazard warning bar
         val (rbX, rbZ) = pt(0f, -8.25f)

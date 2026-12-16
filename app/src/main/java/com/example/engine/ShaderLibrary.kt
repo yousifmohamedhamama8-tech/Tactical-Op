@@ -39,6 +39,12 @@ class ShaderLibrary {
     var uPbrShadowTexelSize = -1
     var uPbrAlbedoTex = -1
     var uPbrShadowMap = -1
+    var uPbrAlpha = -1
+    var uPbrHeadlightActive = -1
+    var uPbrHeadlightPosL = -1
+    var uPbrHeadlightPosR = -1
+    var uPbrHeadlightDir = -1
+    var uPbrHeadlightIntensity = -1
 
     // Shadow Uniforms
     var uShadowLightMvp = -1
@@ -80,6 +86,12 @@ class ShaderLibrary {
         uPbrShadowTexelSize = GLES30.glGetUniformLocation(pbrProgram, "uShadowTexelSize")
         uPbrAlbedoTex = GLES30.glGetUniformLocation(pbrProgram, "uAlbedoTex")
         uPbrShadowMap = GLES30.glGetUniformLocation(pbrProgram, "uShadowMap")
+        uPbrAlpha = GLES30.glGetUniformLocation(pbrProgram, "uAlpha")
+        uPbrHeadlightActive = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightActive")
+        uPbrHeadlightPosL = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightPosL")
+        uPbrHeadlightPosR = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightPosR")
+        uPbrHeadlightDir = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightDir")
+        uPbrHeadlightIntensity = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightIntensity")
 
         uShadowLightMvp = GLES30.glGetUniformLocation(shadowProgram, "uLightMVP")
 
@@ -308,8 +320,39 @@ class ShaderLibrary {
             uniform int uShadowsEnabled;
             uniform int uPcfEnabled;
             uniform float uShadowTexelSize;
+            uniform float uAlpha;
+            uniform int uHeadlightActive;
+            uniform vec3 uHeadlightPosL;
+            uniform vec3 uHeadlightPosR;
+            uniform vec3 uHeadlightDir;
+            uniform float uHeadlightIntensity;
 
             const float PI = 3.14159265359;
+
+            vec3 evalHeadlightBeam(vec3 lightPos, vec3 spotDir, vec3 fragPos, vec3 N, vec3 V, vec3 albedo, vec3 kD, float rough, vec3 F0) {
+                vec3 toFrag = fragPos - lightPos;
+                float dist = length(toFrag);
+                if (dist > 48.0 || dist < 0.25) return vec3(0.0);
+                vec3 dirToFrag = toFrag / dist;
+                float cosAngle = dot(dirToFrag, spotDir);
+                float cone = smoothstep(0.70, 0.94, cosAngle);
+                if (cone <= 0.001) return vec3(0.0);
+
+                // Smooth physical range attenuation out to ~46m
+                float rangeFade = clamp(1.0 - dist / 48.0, 0.0, 1.0);
+                float atten = (rangeFade * rangeFade) / (1.0 + 0.018 * dist + 0.0028 * dist * dist);
+
+                vec3 L = -dirToFrag;
+                // Gentle grazing floor fill so flat roads ahead illuminate brightly even at shallow angles
+                float rawNdotL = dot(N, L);
+                float roadGrazing = max(N.y, 0.0) * 0.42;
+                float NdotL = clamp(max(rawNdotL, roadGrazing), 0.0, 1.0);
+                vec3 H = normalize(V + L);
+                float specPow = mix(64.0, 8.0, rough);
+                float specTerm = pow(max(dot(N, H), 0.0), specPow) * (1.0 - rough * 0.7) * 0.35;
+                vec3 beamColor = vec3(1.0, 0.94, 0.78) * uHeadlightIntensity;
+                return (kD * albedo / PI + F0 * specTerm) * beamColor * NdotL * cone * atten * 3.8;
+            }
 
             float DistributionGGX(vec3 N, vec3 H, float roughness) {
                 float a = roughness * roughness;
@@ -438,7 +481,14 @@ class ShaderLibrary {
                     emissive += warmOffice * (uNightWindowGlow * uNightFactor * 0.75 * paneMask);
                 }
 
-                vec3 color = directLight + ambientDiffuse + ambientSpec + emissive;
+                vec3 vehicleLight = vec3(0.0);
+                if (uHeadlightActive == 1 && uHeadlightIntensity > 0.01) {
+                    vec3 sDir = normalize(uHeadlightDir);
+                    vehicleLight += evalHeadlightBeam(uHeadlightPosL, sDir, vWorldPos, N, V, albedo, kD, rough, F0);
+                    vehicleLight += evalHeadlightBeam(uHeadlightPosR, sDir, vWorldPos, N, V, albedo, kD, rough, F0);
+                }
+
+                vec3 color = directLight + vehicleLight + ambientDiffuse + ambientSpec + emissive;
 
                 // Atmospheric distance perspective fog
                 float dist = length(uCameraPos - vWorldPos);
@@ -450,7 +500,7 @@ class ShaderLibrary {
                 color = (color * (2.51 * color + 0.03)) / (color * (2.43 * color + 0.59) + 0.14);
                 color = pow(clamp(color, 0.0, 1.0), vec3(1.0 / 2.2));
 
-                fragColor = vec4(color, 1.0);
+                fragColor = vec4(color, clamp(uAlpha, 0.0, 1.0));
             }
         """.trimIndent()
     }

@@ -153,6 +153,9 @@ class BaseSimulationViewModel : ViewModel() {
     fun setVehicleBrake(v: Float) = tpsController.setVehicleBrake(v)
     fun setVehicleReverse(v: Float) = tpsController.setVehicleReverse(v)
     fun toggleVehicleHeadlights() = tpsController.triggerToggleHeadlights()
+    fun toggleVehicleCameraMode() = tpsController.triggerToggleVehicleCameraMode()
+    fun toggleVehicleLeftTurn() = tpsController.triggerToggleLeftTurnSignal()
+    fun toggleVehicleRightTurn() = tpsController.triggerToggleRightTurnSignal()
     fun exitVehicle() = tpsController.triggerExitVehicle()
 
     // Phase 03 Control Room & Maintenance Station Actions

@@ -251,7 +251,8 @@ class MilitaryBaseRenderer(
             stations = interactiveStations,
             vehicleManager = vehicleManager,
             npcManager = npcManager,
-            audioEngine = audioEngine
+            audioEngine = audioEngine,
+            isNightTime = tod.isNightRoutineActive
         )
         // Gently coast any unoccupied vehicle to a clean stop if exited while rolling
         for (veh in vehicleManager.vehicles) {
@@ -267,6 +268,8 @@ class MilitaryBaseRenderer(
             playerZ = controller.playerZ,
             colliders = worldColliders,
             vehicles = vehicleManager.vehicles,
+            doors = interactiveDoors,
+            isNightTime = tod.isNightRoutineActive,
             onSaluteSound = { audioEngine.playSaluteSnap() }
         )
 
@@ -285,10 +288,17 @@ class MilitaryBaseRenderer(
             controlRoomAmbience = if (inControlRoom) 1f else 0f
         )
 
-        // 2. Setup Projection, View & Frustum
+        // 2. Setup Projection, View & Frustum (tighter near plane 0.10m in cockpit view so dashboard & steering wheel never clip!)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
         val farPlane = max(quality.maxDrawDistance + 240f, 680f)
-        Matrix.perspectiveM(projMatrix, 0, if (controller.isAiming) 46f else 56f, aspect, 0.30f, farPlane)
+        val inCockpit = (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
+        val fov = when {
+            inCockpit -> 64f
+            controller.isAiming -> 46f
+            else -> 56f
+        }
+        val nearPlane = if (inCockpit) 0.10f else 0.30f
+        Matrix.perspectiveM(projMatrix, 0, fov, aspect, nearPlane, farPlane)
         Matrix.setLookAtM(
             viewMatrix, 0,
             controller.camPosX, controller.camPosY, controller.camPosZ,
@@ -381,6 +391,26 @@ class MilitaryBaseRenderer(
         GLES30.glUniform1i(shaders.uPbrShadowsEnabled, if (useShadows) 1 else 0)
         GLES30.glUniform1i(shaders.uPbrPcfEnabled, if (quality.pcfShadows) 1 else 0)
         GLES30.glUniform1f(shaders.uPbrShadowTexelSize, 1f / currentShadowSize.coerceAtLeast(256))
+        GLES30.glUniform1f(shaders.uPbrAlpha, 1.0f)
+
+        // Phase 05 Real-Time Vehicle Headlight Spotlight Illumination (illuminates roads, walls, terrain & NPCs at night!)
+        val activeLitVeh = controller.activeVehicle?.takeIf { it.headlightsOn }
+            ?: vehicleManager.vehicles
+                .filter { it.headlightsOn }
+                .minByOrNull { (it.x - controller.camPosX) * (it.x - controller.camPosX) + (it.z - controller.camPosZ) * (it.z - controller.camPosZ) }
+                ?.takeIf { hypot(it.x - controller.camPosX, it.z - controller.camPosZ) < 75f }
+        if (activeLitVeh != null) {
+            val hl = activeLitVeh.headlightWorldPosAndDir()
+            val hlIntensity = 0.45f + tod.nightFactor * 2.35f
+            GLES30.glUniform1i(shaders.uPbrHeadlightActive, 1)
+            GLES30.glUniform3f(shaders.uPbrHeadlightPosL, hl[0], hl[1], hl[2])
+            GLES30.glUniform3f(shaders.uPbrHeadlightPosR, hl[3], hl[4], hl[5])
+            GLES30.glUniform3f(shaders.uPbrHeadlightDir, hl[6], hl[7], hl[8])
+            GLES30.glUniform1f(shaders.uPbrHeadlightIntensity, hlIntensity)
+        } else {
+            GLES30.glUniform1i(shaders.uPbrHeadlightActive, 0)
+            GLES30.glUniform1f(shaders.uPbrHeadlightIntensity, 0f)
+        }
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
         GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
@@ -443,6 +473,18 @@ class MilitaryBaseRenderer(
             }
             val actVeh = controller.activeVehicle
             val actSt = controller.activeStation
+            val blinkOn = ((elapsedSeconds * 2.1f).toInt() % 2 == 0)
+            val fleetTelemetry = vehicleManager.vehicles.map { v ->
+                VehicleFleetTelemetry(
+                    shortCode = v.category.shortCode,
+                    displayName = v.category.displayName,
+                    fuelPercent = v.fuelPercent.roundToInt(),
+                    conditionPercent = v.conditionPercent.roundToInt(),
+                    headlightsOn = v.headlightsOn,
+                    isOccupied = v.isOccupied,
+                    speedKmh = v.speedKmh()
+                )
+            }
             onTelemetryUpdate(
                 SimulationSnapshot(
                     playerX = controller.playerX,
@@ -488,7 +530,22 @@ class MilitaryBaseRenderer(
                     fps = currentFps,
                     drawCalls = drawCalls,
                     visibleTriangles = visibleTris,
-                    culledChunks = culledChunks
+                    culledChunks = culledChunks,
+                    vehicleCameraMode = controller.vehicleCameraMode,
+                    activeVehicleRpmNorm = actVeh?.rpmNorm ?: 0f,
+                    activeVehicleFuelPercent = actVeh?.fuelPercent?.roundToInt() ?: 100,
+                    activeVehicleTempC = actVeh?.engineTempC?.roundToInt() ?: 80,
+                    activeVehicleBatteryVolts = actVeh?.batteryVolts ?: 13.8f,
+                    activeVehicleConditionPercent = actVeh?.conditionPercent?.roundToInt() ?: 100,
+                    activeVehicleBraking = actVeh?.isBraking ?: false,
+                    activeVehicleLeftTurnOn = actVeh?.leftTurnSignalOn ?: false,
+                    activeVehicleRightTurnOn = actVeh?.rightTurnSignalOn ?: false,
+                    turnSignalBlinkOn = blinkOn,
+                    nightRoutinePhase = npcManager.nightlyRoutine.phase,
+                    nightStoredWeaponCount = npcManager.nightlyRoutine.storedWeaponCount,
+                    nightSleepingCount = npcManager.nightlyRoutine.sleepingSoldierCount,
+                    nightGuardCount = npcManager.nightlyRoutine.onDutyGuardCount,
+                    fleetStatusSummary = fleetTelemetry
                 )
             )
         }
@@ -537,27 +594,30 @@ class MilitaryBaseRenderer(
         var tris = 0
         var visibleNpcs = 0
 
-        // A. Articulated Third-Person Player (full detail, with optional muzzle flash on shot)
-        val playerHoldingWeapon = controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
-        val playerStowedWeapon = !controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
-        drawHumanoid(
-            rig = props.playerRig,
-            rifleProp = props.fictionalRifleProp,
-            toolboxProp = p3?.mechanicToolbox,
-            muzzleFlashProp = if (controller.muzzleFlashTimer > 0f && playerHoldingWeapon) p3?.muzzleFlash else null,
-            x = controller.playerX,
-            y = controller.playerY,
-            z = controller.playerZ,
-            yawDeg = controller.playerYawDeg,
-            pose = controller.playerPose,
-            holdingWeapon = playerHoldingWeapon,
-            stowedOnBack = playerStowedWeapon,
-            carryingToolbox = false,
-            shadowPass = shadowPass,
-            useLod = false
-        ).let { draws += it.first; tris += it.second }
+        // A. Articulated Third-Person Player (hidden in first-person cockpit view so cabin sightline stays 100% unobstructed)
+        val inCockpit = (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
+        if (!inCockpit || shadowPass) {
+            val playerHoldingWeapon = controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
+            val playerStowedWeapon = !controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
+            drawHumanoid(
+                rig = props.playerRig,
+                rifleProp = props.fictionalRifleProp,
+                toolboxProp = p3?.mechanicToolbox,
+                muzzleFlashProp = if (controller.muzzleFlashTimer > 0f && playerHoldingWeapon) p3?.muzzleFlash else null,
+                x = controller.playerX,
+                y = controller.playerY,
+                z = controller.playerZ,
+                yawDeg = controller.playerYawDeg,
+                pose = controller.playerPose,
+                holdingWeapon = playerHoldingWeapon,
+                stowedOnBack = playerStowedWeapon,
+                carryingToolbox = false,
+                shadowPass = shadowPass,
+                useLod = false
+            ).let { draws += it.first; tris += it.second }
+        }
 
-        // B. 64 Animated Living Base Personnel with Frustum Culling + Distance LOD Optimization
+        // B. 66 Animated Living Base Personnel with Frustum Culling + Distance LOD + Nightly Routine Weapon Handover
         val npcMaxDist = when (quality) {
             GraphicsQuality.LOW -> 135f
             GraphicsQuality.MEDIUM -> 185f
@@ -583,13 +643,15 @@ class MilitaryBaseRenderer(
                 if (pdx * pdx + pdz * pdz > npcShadowMaxDistSq) continue
             } else {
                 if (distSq > npcMaxDistSq) continue
-                val npcBounds = AABB(npc.x - 0.8f, npc.y, npc.z - 0.8f, npc.x + 0.8f, npc.y + 2.1f, npc.z + 0.8f)
+                val npcBounds = AABB(npc.x - 1.1f, npc.y - 0.2f, npc.z - 1.1f, npc.x + 1.1f, npc.y + 2.1f, npc.z + 1.1f)
                 if (!frustum.intersectsAABB(npcBounds)) continue
                 visibleNpcs++
             }
 
             val rig = props.soldierRigs[npc.appearance] ?: props.playerRig
-            val useLod = !shadowPass && distSq > npcLodDistSq
+            val isLying = abs(npc.pose.bodyLayPitchDeg) > 5f
+            val useLod = !shadowPass && !isLying && distSq > npcLodDistSq
+            val activeWeapon = npc.hasActiveWeapon
             drawHumanoid(
                 rig = rig,
                 rifleProp = props.fictionalRifleProp,
@@ -600,57 +662,101 @@ class MilitaryBaseRenderer(
                 z = npc.z,
                 yawDeg = npc.yawDeg,
                 pose = npc.pose,
-                holdingWeapon = npc.carriesWeaponProp && npc.state != com.example.world.NpcState.SALUTING,
-                stowedOnBack = npc.carriesWeaponProp && npc.state == com.example.world.NpcState.SALUTING,
-                carryingToolbox = npc.carriesToolbox && npc.state != com.example.world.NpcState.SALUTING,
+                holdingWeapon = activeWeapon && npc.state != com.example.world.NpcState.SALUTING,
+                stowedOnBack = activeWeapon && npc.state == com.example.world.NpcState.SALUTING,
+                carryingToolbox = npc.carriesToolbox && npc.state != com.example.world.NpcState.SALUTING && !isLying,
                 shadowPass = shadowPass,
                 useLod = useLod
             ).let { draws += it.first; tris += it.second }
         }
 
-        // C. 6 Drivable Military Vehicles (Animated Steering/Spinning Wheels, Suspension Pitch/Roll, Headlights & Brake Lights)
+        // B2. Phase 05 Armory Stored Weapons visually racked inside the Barracks Armory Storage Racks during Night Routine
+        val storedCount = npcManager.nightlyRoutine.storedWeaponCount.coerceAtMost(18)
+        if (!shadowPass && storedCount > 0) {
+            val armX = com.example.world.NightlyBaseRoutineCoordinator.ARMORY_CENTER_X
+            val armZ = com.example.world.NightlyBaseRoutineCoordinator.ARMORY_CENTER_Z - 1.32f
+            for (k in 0 until storedCount) {
+                val rackIdx = k / 6 // 3 racks: -2.2, 0.0, +2.2
+                val slotInRack = k % 6
+                val rx = armX + (rackIdx - 1) * 2.2f + (-0.62f + slotInRack * 0.248f)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, rx, 0.92f, armZ)
+                Matrix.rotateM(modelMatrix, 0, -90f, 1f, 0f, 0f)
+                drawDynamicChunk(props.fictionalRifleProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            }
+        }
+
+        // C. 6 Drivable Military Vehicles (TPS Exterior OR 3D Cockpit Interior + Rotating Steering Wheel + Full Night Lights & Signals)
+        val blinkOn = ((elapsedSeconds * 2.1f).toInt() % 2 == 0)
         if (p3 != null) {
             val vehMaxDistSq = (quality.maxDrawDistance + 40f) * (quality.maxDrawDistance + 40f)
             for (veh in vehicleManager.vehicles) {
                 val meshSet = p3.vehicles[veh.category] ?: continue
+                val isCockpitVeh = (veh === controller.activeVehicle && inCockpit)
                 val dx = veh.x - controller.camPosX
                 val dz = veh.z - controller.camPosZ
                 if (!shadowPass) {
-                    if (dx * dx + dz * dz > vehMaxDistSq) continue
-                    if (!frustum.intersectsAABB(veh.worldColliderAabb())) continue
+                    if (!isCockpitVeh && dx * dx + dz * dz > vehMaxDistSq) continue
+                    if (!isCockpitVeh && !frustum.intersectsAABB(veh.worldColliderAabb())) continue
                 } else {
                     val pdx = veh.x - controller.playerX
                     val pdz = veh.z - controller.playerZ
                     if (pdx * pdx + pdz * pdz > 88f * 88f) continue
                 }
 
-                // Chassis transform with smooth suspension pitch (accel/brake) and body roll (turning)
+                // Vehicle transform with smooth suspension pitch (accel/brake) and body roll (turning)
                 Matrix.setIdentityM(vehicleMatrix, 0)
                 Matrix.translateM(vehicleMatrix, 0, veh.x, 0f, veh.z)
                 Matrix.rotateM(vehicleMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
                 Matrix.rotateM(vehicleMatrix, 0, veh.suspensionPitchDeg, 1f, 0f, 0f)
                 Matrix.rotateM(vehicleMatrix, 0, veh.suspensionRollDeg, 0f, 0f, 1f)
 
-                drawDynamicChunk(meshSet.chassis, vehicleMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                if (isCockpitVeh && !shadowPass) {
+                    // Render detailed 3D interior cabin (dashboard, mirrors, A-pillars, hood) + animated 3D steering wheel!
+                    drawDynamicChunk(meshSet.cockpitInterior, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+
+                    System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
+                    Matrix.translateM(modelMatrix, 0, veh.category.seatLocalX, veh.category.seatLocalY + 0.36f, veh.category.seatLocalZ + 0.36f)
+                    Matrix.rotateM(modelMatrix, 0, -22f, 1f, 0f, 0f)
+                    // Rotate steering wheel smoothly around column axis in response to live steering angle
+                    Matrix.rotateM(modelMatrix, 0, -veh.steerAngleDeg * 5.2f, 0f, 0f, 1f)
+                    drawDynamicChunk(meshSet.steeringWheel, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                } else {
+                    drawDynamicChunk(meshSet.chassis, vehicleMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                }
 
                 if (!shadowPass) {
-                    val hlMesh = if (veh.headlightsOn || timeOfDay.nightFactor > 0.45f) meshSet.headlightsOn else meshSet.headlightsOff
-                    val blMesh = if (veh.isBraking) meshSet.brakeLightsOn else meshSet.brakeLightsOff
+                    val hlMesh = if (veh.headlightsOn) meshSet.headlightsOn else meshSet.headlightsOff
+                    val rearMesh = when {
+                        veh.isBraking -> meshSet.brakeLightsOn
+                        veh.headlightsOn -> meshSet.tailLightsOn
+                        else -> meshSet.brakeLightsOff
+                    }
                     drawDynamicChunk(hlMesh, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
-                    drawDynamicChunk(blMesh, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    if (!isCockpitVeh) {
+                        drawDynamicChunk(rearMesh, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+                    if (veh.leftTurnSignalOn && blinkOn) {
+                        drawDynamicChunk(meshSet.turnLeftOn, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+                    if (veh.rightTurnSignalOn && blinkOn) {
+                        drawDynamicChunk(meshSet.turnRightOn, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
                 }
 
                 // Render each individually mounted wheel with steering (front axles) and forward spin
-                for (wm in veh.wheelMounts) {
-                    Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, veh.x, 0f, veh.z)
-                    Matrix.rotateM(modelMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
-                    Matrix.translateM(modelMatrix, 0, wm.localX, wm.localY, wm.localZ)
-                    if (wm.isSteerable) {
-                        Matrix.rotateM(modelMatrix, 0, veh.steerAngleDeg, 0f, 1f, 0f)
+                if (!isCockpitVeh || shadowPass) {
+                    for (wm in veh.wheelMounts) {
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, veh.x, 0f, veh.z)
+                        Matrix.rotateM(modelMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
+                        Matrix.translateM(modelMatrix, 0, wm.localX, wm.localY, wm.localZ)
+                        if (wm.isSteerable) {
+                            Matrix.rotateM(modelMatrix, 0, veh.steerAngleDeg, 0f, 1f, 0f)
+                        }
+                        Matrix.rotateM(modelMatrix, 0, veh.wheelSpinDeg, 1f, 0f, 0f)
+                        drawDynamicChunk(meshSet.wheel, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
                     }
-                    Matrix.rotateM(modelMatrix, 0, veh.wheelSpinDeg, 1f, 0f, 0f)
-                    drawDynamicChunk(meshSet.wheel, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
                 }
             }
         }
@@ -700,7 +806,8 @@ class MilitaryBaseRenderer(
             }
         }
 
-        // G. Phase 04 Stylized Elevating Presentation Cradle + Compact Fictional Missile Showcase (atop Pad 01 Carrier)
+        // G. Phase 05 WHITE-ARROW Main Horizontal Cylindrical Object on Pad 01 Carrier
+        // (Red-Arrow small upper cradle & rocket completely removed; large cylinder animates directly!)
         if (p3 != null) {
             val hingeX = TpsController.LAUNCH_HINGE_X
             val hingeY = TpsController.LAUNCH_HINGE_Y
@@ -708,55 +815,90 @@ class MilitaryBaseRenderer(
             val elevDeg = controller.launchCradleElevDeg
             val pitchFromVertical = 90f - elevDeg
 
-            // 1. Stylized elevating cradle mounted cleanly atop the existing carrier vehicle
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, hingeX, hingeY, hingeZ)
-            Matrix.rotateM(modelMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
-            drawDynamicChunk(p3.simCradle, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
-
-            // 2. Compact 6.2m fictional missile (rests in cradle, elevates to 90°, separates, pauses, then ascends)
-            val showMissile = controller.launchPhase != LaunchSimPhase.RETURN
-            if (showMissile) {
+            val showCylinder = controller.launchPhase != LaunchSimPhase.RETURN
+            if (showCylinder) {
                 Matrix.setIdentityM(modelMatrix, 0)
                 when (controller.launchPhase) {
                     LaunchSimPhase.SEPARATE_PAUSE, LaunchSimPhase.ASCENT -> {
                         val yWorld = hingeY + controller.launchRocketY
                         Matrix.translateM(modelMatrix, 0, hingeX, yWorld, hingeZ)
-                        if (controller.launchPhase == LaunchSimPhase.ASCENT) {
-                            Matrix.rotateM(modelMatrix, 0, (controller.launchFlightTime * 24f) % 360f, 0f, 1f, 0f)
-                        }
+                        // Zero axial spin during ascent for clean, realistic vertical rise
                     }
                     else -> {
                         Matrix.translateM(modelMatrix, 0, hingeX, hingeY, hingeZ)
                         Matrix.rotateM(modelMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
                     }
                 }
-                drawDynamicChunk(p3.simRocket, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                drawDynamicChunk(p3.simMainCylinder, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-                // 3. Scaled glowing visual propulsion plume during ASCENT stage
+                // Scaled glowing propulsion plume strictly below the tail nozzle during ASCENT
                 if (!shadowPass && controller.launchPhase == LaunchSimPhase.ASCENT) {
-                    val pulse = 0.86f + 0.24f * abs(sin(elapsedSeconds * 36f))
+                    val pulse = 0.88f + 0.22f * abs(sin(elapsedSeconds * 34f))
                     Matrix.setIdentityM(modelMatrix, 0)
                     Matrix.translateM(modelMatrix, 0, hingeX, hingeY + controller.launchRocketY, hingeZ)
-                    Matrix.scaleM(modelMatrix, 0, pulse, 0.88f + pulse * 0.42f, pulse)
+                    Matrix.scaleM(modelMatrix, 0, pulse, 0.90f + pulse * 0.36f, pulse)
                     drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                 }
             }
         }
 
-        // H. Phase 03 Lightweight Pooled Visual FX (Weapon Impact Sparks & Launch Smoke Plume)
+        // H. Phase 05 Translucent Visual Pass: Impact Sparks, Smooth Trailing Smoke Plume & Volumetric Headlight Beam Cones
         if (!shadowPass && p3 != null) {
+            // 1. Opaque weapon impact sparks first
             for (fx in controller.visualEffects) {
-                if (!fx.isAlive) continue
+                if (!fx.isAlive || fx.isSmoke) continue
                 val lifeFrac = (fx.life / fx.maxLife).coerceIn(0f, 1f)
-                val s = fx.scale * (if (fx.isSmoke) (0.75f + (1f - lifeFrac) * 0.9f) else lifeFrac)
+                val s = fx.scale * lifeFrac
                 if (s < 0.03f) continue
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, fx.x, fx.y, fx.z)
                 Matrix.scaleM(modelMatrix, 0, s, s, s)
-                val fxMesh = if (fx.isSmoke) p3.smokePuff else p3.sparkEffect
-                drawDynamicChunk(fxMesh, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                drawDynamicChunk(p3.sparkEffect, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
             }
+
+            // 2. Smooth alpha-blended pass (depth write off so translucent plumes & headlight beams blend cleanly)
+            GLES30.glEnable(GLES30.GL_BLEND)
+            GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+            GLES30.glDepthMask(false)
+
+            // 2a. Subtle volumetric vehicle headlight light cones at dusk/night
+            if (timeOfDay.nightFactor > 0.20f) {
+                val beamAlpha = (0.045f + 0.115f * timeOfDay.nightFactor).coerceIn(0.04f, 0.17f)
+                GLES30.glUniform1f(shaders.uPbrAlpha, beamAlpha)
+                for (veh in vehicleManager.vehicles) {
+                    if (!veh.headlightsOn) continue
+                    val meshSet = p3.vehicles[veh.category] ?: continue
+                    val dx = veh.x - controller.camPosX
+                    val dz = veh.z - controller.camPosZ
+                    if (dx * dx + dz * dz > 110f * 110f) continue
+                    Matrix.setIdentityM(vehicleMatrix, 0)
+                    Matrix.translateM(vehicleMatrix, 0, veh.x, 0f, veh.z)
+                    Matrix.rotateM(vehicleMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
+                    Matrix.rotateM(vehicleMatrix, 0, veh.suspensionPitchDeg, 1f, 0f, 0f)
+                    drawDynamicChunk(meshSet.headlightBeams, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                }
+            }
+
+            // 2b. Smoothly expanding & fading trailing missile exhaust smoke puffs
+            for (fx in controller.visualEffects) {
+                if (!fx.isAlive || !fx.isSmoke) continue
+                val lifeFrac = (fx.life / fx.maxLife).coerceIn(0f, 1f)
+                val ageFrac = 1f - lifeFrac
+                val fadeIn = (ageFrac * 5.5f).coerceIn(0f, 1f)
+                val alpha = (fadeIn * lifeFrac * lifeFrac * 0.68f).coerceIn(0.02f, 0.70f)
+                val s = fx.scale * (0.72f + ageFrac * 1.15f)
+                if (s < 0.05f) continue
+                GLES30.glUniform1f(shaders.uPbrAlpha, alpha)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, fx.x, fx.y, fx.z)
+                Matrix.scaleM(modelMatrix, 0, s, s * 0.88f, s)
+                drawDynamicChunk(p3.smokePuff, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            }
+
+            // Restore default opaque GL state
+            GLES30.glUniform1f(shaders.uPbrAlpha, 1.0f)
+            GLES30.glDepthMask(true)
+            GLES30.glDisable(GLES30.GL_BLEND)
         }
 
         return DynamicStats(draws, tris, visibleNpcs)
@@ -792,12 +934,24 @@ class MilitaryBaseRenderer(
             return drawDynamicChunk(rig.lowDetailStandin, modelMatrix, shadowPass)
         }
 
-        val pelvisY = y + 0.90f + pose.pelvisOffsetY
+        // Phase 05: Support natural supine lying/sleeping pose on barracks mattresses
+        val isLying = abs(pose.bodyLayPitchDeg) > 0.5f
+        val hipLocalY = 0.88f
+        val pelvisLocalY = 0.90f
 
         // 1. Torso root transform
         Matrix.setIdentityM(torsoMatrix, 0)
-        Matrix.translateM(torsoMatrix, 0, x, pelvisY, z)
-        Matrix.rotateM(torsoMatrix, 0, yawDeg, 0f, 1f, 0f)
+        if (isLying) {
+            // Pivot entire body horizontally right on top of the mattress (head toward pillow -Z, feet toward +Z)
+            Matrix.translateM(torsoMatrix, 0, x, y + 0.14f + pose.pelvisOffsetY, z)
+            Matrix.rotateM(torsoMatrix, 0, yawDeg, 0f, 1f, 0f)
+            Matrix.rotateM(torsoMatrix, 0, pose.bodyLayPitchDeg, 1f, 0f, 0f)
+            Matrix.translateM(torsoMatrix, 0, 0f, 0.02f, 0f)
+        } else {
+            val pelvisY = y + pelvisLocalY + pose.pelvisOffsetY
+            Matrix.translateM(torsoMatrix, 0, x, pelvisY, z)
+            Matrix.rotateM(torsoMatrix, 0, yawDeg, 0f, 1f, 0f)
+        }
         Matrix.rotateM(torsoMatrix, 0, pose.torsoPitchDeg, 1f, 0f, 0f)
         drawDynamicChunk(rig.torso, torsoMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
@@ -852,17 +1006,30 @@ class MilitaryBaseRenderer(
             }
         }
 
-        // 6. Left & Right Legs (pivoting at hip Y = 0.88m)
-        val hipY = y + 0.88f + pose.pelvisOffsetY
+        // 6. Left & Right Legs (pivoting at hip; follows bodyLayPitchDeg when sleeping horizontally)
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, x, hipY, z)
-        Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+        if (isLying) {
+            Matrix.translateM(modelMatrix, 0, x, y + 0.14f + pose.pelvisOffsetY, z)
+            Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, pose.bodyLayPitchDeg, 1f, 0f, 0f)
+        } else {
+            val hipY = y + hipLocalY + pose.pelvisOffsetY
+            Matrix.translateM(modelMatrix, 0, x, hipY, z)
+            Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+        }
         Matrix.rotateM(modelMatrix, 0, pose.leftLegPitchDeg, 1f, 0f, 0f)
         drawDynamicChunk(rig.leftLeg, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
         Matrix.setIdentityM(modelMatrix, 0)
-        Matrix.translateM(modelMatrix, 0, x, hipY, z)
-        Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+        if (isLying) {
+            Matrix.translateM(modelMatrix, 0, x, y + 0.14f + pose.pelvisOffsetY, z)
+            Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+            Matrix.rotateM(modelMatrix, 0, pose.bodyLayPitchDeg, 1f, 0f, 0f)
+        } else {
+            val hipY = y + hipLocalY + pose.pelvisOffsetY
+            Matrix.translateM(modelMatrix, 0, x, hipY, z)
+            Matrix.rotateM(modelMatrix, 0, yawDeg, 0f, 1f, 0f)
+        }
         Matrix.rotateM(modelMatrix, 0, pose.rightLegPitchDeg, 1f, 0f, 0f)
         drawDynamicChunk(rig.rightLeg, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 

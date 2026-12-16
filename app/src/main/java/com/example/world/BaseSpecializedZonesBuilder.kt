@@ -47,7 +47,6 @@ object BaseSpecializedZonesBuilder {
         )
         for ((idx, pos) in barracksPositions.withIndex()) {
             val (bx, bz, yaw) = pos
-            val makeEnterable = (idx == 1 || idx == 3) // East-facing courtyard barracks ready to walk inside
             ArchitecturalModules.addDetailedBuilding(
                 mb = mb,
                 colliders = colliders,
@@ -61,13 +60,43 @@ object BaseSpecializedZonesBuilder {
                 accentColor = Palette.OLIVE_DRAB,
                 hasBalconyWalkway = true,
                 hasEntrancePortico = true,
-                interiorType = if (makeEnterable) BuildingInteriorType.BARRACKS else BuildingInteriorType.NONE,
+                interiorType = BuildingInteriorType.BARRACKS,
                 buildingId = "barracks_${idx + 1}",
                 buildingLabel = "BARRACKS 0${idx + 1}",
                 doors = doors,
                 floorZones = floorZones
             )
         }
+
+        // Phase 05: Covered Barracks Armory / Weapon Storage Counter & Rack Bay (North Walkway X=-86, Z=-19.5)
+        // Accessible open-front handover counter + organized steel storage racks for Nightly Base Routine Stage B
+        val armX = -86f
+        val armZ = -19.5f
+        // Raised concrete plinth + rear steel wall + side windbreaks + cantilevered roof shelter
+        mb.addBox(armX, 0.04f, armZ, 7.6f, 0.14f, 4.0f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 3f)
+        mb.addBox(armX, 0.18f, armZ - 1.85f, 7.4f, 3.0f, 0.24f, MaterialType.CMU_BLOCK, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+        for (sx in floatArrayOf(-3.6f, 3.6f)) {
+            mb.addBox(armX + sx, 0.18f, armZ - 0.1f, 0.24f, 3.0f, 3.5f, MaterialType.CMU_BLOCK, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 2f)
+        }
+        mb.addBox(armX, 3.18f, armZ + 0.15f, 8.0f, 0.26f, 4.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        // Yellow tactical armory header stripe & illuminated overhead strip
+        mb.addBox(armX, 3.02f, armZ + 2.38f, 6.2f, 0.22f, 0.12f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(armX, 3.06f, armZ + 0.55f, 4.8f, 0.08f, 0.20f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+        // Handover Counter Desk along front edge (open standing walkway at Z = -16.8..-17.5)
+        mb.addBox(armX, 0.18f, armZ + 1.05f, 6.2f, 0.96f, 0.68f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
+        mb.addBox(armX, 1.14f, armZ + 1.05f, 6.4f, 0.08f, 0.82f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 2f, LodTier.DETAIL)
+        // Three Organized Multi-Slot Steel Weapon Storage Racks mounted against the rear armory wall
+        for (rx in floatArrayOf(-2.2f, 0f, 2.2f)) {
+            val wx = armX + rx
+            val wz = armZ - 1.38f
+            mb.addBox(wx, 0.18f, wz, 1.85f, 0.12f, 0.56f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f, LodTier.DETAIL)
+            mb.addBox(wx - 0.85f, 0.30f, wz, 0.10f, 1.65f, 0.44f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(wx + 0.85f, 0.30f, wz, 0.10f, 1.65f, 0.44f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(wx, 1.15f, wz - 0.08f, 1.72f, 0.10f, 0.18f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1.5f, LodTier.DETAIL)
+            mb.addBox(wx, 1.86f, wz - 0.08f, 1.72f, 0.10f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1.5f, LodTier.DETAIL)
+        }
+        // Solid collider covering the armory structure & counter (leaves Z >= -17.6 clear for handover line)
+        colliders.add(AABB(armX - 3.9f, 0f, armZ - 2.1f, armX + 3.9f, 3.5f, armZ + 1.55f))
 
         // Courtyard benches under shade pergola (for resting soldiers & player seating)
         mb.addBox(-86f, 0.45f, -8.8f, 2.6f, 0.12f, 0.52f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
@@ -401,11 +430,19 @@ object BaseSpecializedZonesBuilder {
         mb.addBox(106.9f, 0.2f, -66f, 0.35f, 3.6f, 4.6f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
         colliders.add(AABB(106.8f, 0f, -75.2f, 121.2f, 7.2f, -56.8f))
 
-        // Large Safety-Striped Display Pads + 2 Static Fictional 12x12 Heavy Transporter Displays
+        // Large Safety-Striped Display Pads + 2 Fictional 12x12 Heavy Transporters
+        // Pad 01 (X=82) animates its main large cylindrical object directly; Pad 02 (X=94) remains static display.
         for (tx in floatArrayOf(82f, 94f)) {
             mb.addGroundQuad(tx, 0.08f, -69f, 7.6f, 20.5f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 3f, LodTier.DETAIL)
             mb.addGroundQuad(tx, 0.083f, -69f, 6.8f, 19.6f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 3f, LodTier.DETAIL)
-            VehicleAndPropModules.addFictionalMissileTransporter(mb, colliders, tx, -69f, 0f)
+            VehicleAndPropModules.addFictionalMissileTransporter(
+                mb = mb,
+                colliders = colliders,
+                cx = tx,
+                cz = -69f,
+                yawDeg = 0f,
+                includeStaticCanister = (tx != 82f)
+            )
         }
 
         // High-Mast Apron Security Lighting

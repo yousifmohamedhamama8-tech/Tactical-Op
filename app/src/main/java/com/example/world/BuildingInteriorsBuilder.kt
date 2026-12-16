@@ -505,13 +505,32 @@ object BuildingInteriorsBuilder {
         mb.addBox(wx(0f, wallZ), floorY + 0.72f, wz(0f, wallZ), 12.2f, 2.38f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.BASE)
         // Architectural lower console dado / cable baseboard beneath wall displays
         mb.addBox(wx(0f, wallZ + 0.12f), floorY, wz(0f, wallZ + 0.12f), 12.4f, 0.72f, 0.34f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], yawDeg, 2f, LodTier.DETAIL)
-        // Center Strategic Base Map & Telemetry Display (larger framed panoramic screen)
-        mb.addBox(wx(0f, wallZ + 0.14f), floorY + 0.94f, wz(0f, wallZ + 0.14f), 4.9f, 1.84f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.94f, 0.56f, 0.18f, yawDeg, 1.5f, LodTier.BASE)
+        // Center Strategic Base Map & Telemetry Display (dark framed panoramic screen with crisp chart/sector accents)
+        mb.addBox(wx(0f, wallZ + 0.14f), floorY + 0.94f, wz(0f, wallZ + 0.14f), 4.9f, 1.84f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.10f, 0.24f, 0.26f, yawDeg, 1.5f, LodTier.BASE)
+        // Distinct map grid lines & amber/cyan KPI telemetry bars overlaid cleanly on center panoramic display
+        mb.addBox(wx(-1.55f, wallZ + 0.18f), floorY + 1.08f, wz(-1.55f, wallZ + 0.18f), 1.45f, 0.20f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.95f, 0.68f, 0.20f, yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(0.15f, wallZ + 0.18f), floorY + 1.12f, wz(0.15f, wallZ + 0.18f), 1.40f, 1.38f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.16f, 0.62f, 0.58f, yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(1.68f, wallZ + 0.18f), floorY + 1.98f, wz(1.68f, wallZ + 0.18f), 1.15f, 0.56f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.24f, 0.88f, 0.54f, yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(1.68f, wallZ + 0.18f), floorY + 1.24f, wz(1.68f, wallZ + 0.18f), 1.15f, 0.56f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.92f, 0.54f, 0.18f, yawDeg, 1f, LodTier.DETAIL)
         // Header ticker bar above center screen
         mb.addBox(wx(0f, wallZ + 0.15f), floorY + 2.82f, wz(0f, wallZ + 0.15f), 4.9f, 0.16f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.82f, 0.84f, yawDeg, 1f, LodTier.DETAIL)
-        // Left & Right Multi-Zone Informational Wall Displays
-        mb.addBox(wx(-4.15f, wallZ + 0.14f), floorY + 1.00f, wz(-4.15f, wallZ + 0.14f), 2.75f, 1.62f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.88f, 0.28f, 0.18f, yawDeg, 1.5f, LodTier.DETAIL)
-        mb.addBox(wx(4.15f, wallZ + 0.14f), floorY + 1.00f, wz(4.15f, wallZ + 0.14f), 2.75f, 1.62f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.80f, 0.62f, yawDeg, 1.5f, LodTier.DETAIL)
+        // Left Display: Unit Readiness & Fleet Telemetry Screen (distinct dark-slate backing + segmented status bars)
+        mb.addBox(wx(-4.15f, wallZ + 0.14f), floorY + 1.00f, wz(-4.15f, wallZ + 0.14f), 2.75f, 1.62f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.18f, 0.16f, 0.22f, yawDeg, 1.5f, LodTier.DETAIL)
+        for (rowIdx in 0..3) {
+            val ry = floorY + 1.18f + rowIdx * 0.34f
+            val barW = 1.65f + (rowIdx % 2) * 0.45f
+            val rC = if (rowIdx == 3) 0.96f else 0.92f
+            val gC = if (rowIdx == 3) 0.36f else 0.72f
+            val bC = if (rowIdx == 3) 0.22f else 0.22f
+            mb.addBox(wx(-4.15f, wallZ + 0.18f), ry, wz(-4.15f, wallZ + 0.18f), barW, 0.16f, 0.02f, MaterialType.EMISSIVE_LIGHT, rC, gC, bC, yawDeg, 1f, LodTier.DETAIL)
+        }
+        // Right Display: Comms Waveform & Environmental Diagnostics Screen
+        mb.addBox(wx(4.15f, wallZ + 0.14f), floorY + 1.00f, wz(4.15f, wallZ + 0.14f), 2.75f, 1.62f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.09f, 0.24f, 0.22f, yawDeg, 1.5f, LodTier.DETAIL)
+        for (barIdx in 0..4) {
+            val bxOff = 4.15f - 0.88f + barIdx * 0.44f
+            val bh = 0.45f + ((barIdx * 37 + 19) % 5) * 0.18f
+            mb.addBox(wx(bxOff, wallZ + 0.18f), floorY + 1.14f, wz(bxOff, wallZ + 0.18f), 0.26f, bh, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.20f, 0.88f, 0.72f, yawDeg, 1f, LodTier.DETAIL)
+        }
         // Equipment Label Plaques & Multi-Color Status Indicator LED Banks along Display Frame
         for (px in floatArrayOf(-4.15f, 0f, 4.15f)) {
             mb.addBox(wx(px, wallZ + 0.20f), floorY + 0.78f, wz(px, wallZ + 0.20f), 1.45f, 0.10f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
@@ -777,6 +796,12 @@ object BuildingInteriorsBuilder {
         ArchitecturalModules.addRotatedCollider(colliders, x, floorY, z, 1.35f, 2.1f, 0.75f, yawDeg, blocksCamera = false)
     }
 
+    /**
+     * Phase 05 Upgraded Realistic Military Double-Bunk Bed:
+     * - 4 corner tubular dark-steel posts with headboards, footboards, upper guard rails & side ladder
+     * - Thick realistic mattresses with crisp fitted sheets, sculpted head pillows, and folded olive blankets
+     * - Accurate lower (floorY + 0.66m) and upper (floorY + 1.80m) mattress top heights for sleeping NPCs.
+     */
     private fun addMilitaryBunkBed(
         mb: MeshBuilder,
         colliders: MutableList<AABB>,
@@ -785,12 +810,66 @@ object BuildingInteriorsBuilder {
         floorY: Float,
         yawDeg: Float
     ) {
-        // Steel corner frame posts
-        mb.addBox(x, floorY, z, 1.12f, 0.52f, 2.15f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
-        mb.addBox(x, floorY + 0.52f, z, 1.02f, 0.20f, 2.04f, MaterialType.CMU_BLOCK, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], yawDeg, 2f, LodTier.DETAIL)
-        // Upper bunk
-        mb.addBox(x, floorY + 1.55f, z, 1.12f, 0.16f, 2.15f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
-        mb.addBox(x, floorY + 1.71f, z, 1.02f, 0.20f, 2.04f, MaterialType.CMU_BLOCK, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], yawDeg, 2f, LodTier.DETAIL)
-        ArchitecturalModules.addRotatedCollider(colliders, x, floorY, z, 1.25f, 2.1f, 2.25f, yawDeg, blocksCamera = false)
+        val rad = yawDeg * (PI / 180.0)
+        val sinA = sin(rad).toFloat()
+        val cosA = cos(rad).toFloat()
+        fun pt(lx: Float, lz: Float): Pair<Float, Float> =
+            (x + lx * cosA + lz * sinA) to (z - lx * sinA + lz * cosA)
+
+        val frameCol = Palette.STEEL_DARK
+        val railCol = Palette.HANGAR_STEEL
+        val sheetCol = floatArrayOf(0.84f, 0.83f, 0.78f)
+        val pillowCol = floatArrayOf(0.92f, 0.91f, 0.88f)
+        val blanketCol = Palette.OLIVE_DRAB
+        val mattressSideCol = floatArrayOf(0.74f, 0.72f, 0.66f)
+
+        // 1. Four Sturdy Corner Tubular Steel Frame Posts (full bunk height 2.18m)
+        for (px in floatArrayOf(-0.54f, 0.54f)) {
+            for (pz in floatArrayOf(-1.06f, 1.06f)) {
+                val (wx, wz) = pt(px, pz)
+                mb.addBox(wx, floorY, wz, 0.075f, 2.18f, 0.075f, MaterialType.METAL_PAINTED, frameCol[0], frameCol[1], frameCol[2], yawDeg, 1f, LodTier.DETAIL)
+            }
+        }
+
+        // 2. Headboard & Footboard Horizontal Crossbars + Upper Bunk Safety Guard Rails
+        for (endZ in floatArrayOf(-1.06f, 1.06f)) {
+            val (ex, ez) = pt(0f, endZ)
+            for (ry in floatArrayOf(0.42f, 0.88f, 1.56f, 2.04f)) {
+                mb.addBox(ex, floorY + ry, ez, 1.08f, 0.065f, 0.065f, MaterialType.METAL_PAINTED, frameCol[0], frameCol[1], frameCol[2], yawDeg, 1f, LodTier.DETAIL)
+            }
+        }
+        // Upper bunk side safety rails (left & right)
+        for (sideX in floatArrayOf(-0.54f, 0.54f)) {
+            val (rx, rz) = pt(sideX, -0.18f)
+            mb.addBox(rx, floorY + 1.98f, rz, 0.05f, 0.055f, 1.52f, MaterialType.METAL_PAINTED, railCol[0], railCol[1], railCol[2], yawDeg, 1f, LodTier.DETAIL)
+        }
+
+        // 3. Integrated Steel Climbing Ladder on the Front-Right Foot Side (+0.56m X, +0.62m Z)
+        for (lz in floatArrayOf(0.44f, 0.86f)) {
+            val (lx, lzz) = pt(0.56f, lz)
+            mb.addBox(lx, floorY + 0.10f, lzz, 0.045f, 1.82f, 0.045f, MaterialType.METAL_PAINTED, railCol[0], railCol[1], railCol[2], yawDeg, 1f, LodTier.DETAIL)
+        }
+        for (rungY in floatArrayOf(0.46f, 0.84f, 1.22f, 1.60f)) {
+            val (rx, rz) = pt(0.56f, 0.65f)
+            mb.addBox(rx, floorY + rungY, rz, 0.045f, 0.04f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+        }
+
+        // 4. Lower & Upper Bed Decks, Thick Mattresses, Crisp Fitted Sheets, Pillows & Folded Blankets
+        for (deckY in floatArrayOf(0.40f, 1.54f)) {
+            // Slatted steel mattress support frame
+            mb.addBox(x, floorY + deckY, z, 1.08f, 0.08f, 2.12f, MaterialType.METAL_PAINTED, frameCol[0], frameCol[1], frameCol[2], yawDeg, 2f, LodTier.DETAIL)
+            // Thick military foam mattress base (0.16m)
+            mb.addBox(x, floorY + deckY + 0.08f, z, 0.98f, 0.16f, 2.00f, MaterialType.CMU_BLOCK, mattressSideCol[0], mattressSideCol[1], mattressSideCol[2], yawDeg, 2f, LodTier.DETAIL)
+            // Fitted clean bedsheet top layer (top surface = floorY + deckY + 0.26f -> 0.66m lower / 1.80m upper)
+            mb.addBox(x, floorY + deckY + 0.22f, z, 1.00f, 0.045f, 2.02f, MaterialType.CMU_BLOCK, sheetCol[0], sheetCol[1], sheetCol[2], yawDeg, 2f, LodTier.DETAIL)
+            // Sculpted Head Pillow at headboard end (-0.74m local Z)
+            val (px, pz) = pt(0f, -0.74f)
+            mb.addBox(px, floorY + deckY + 0.26f, pz, 0.72f, 0.11f, 0.38f, MaterialType.CMU_BLOCK, pillowCol[0], pillowCol[1], pillowCol[2], yawDeg, 1.5f, LodTier.DETAIL)
+            // Neatly Folded Olive-Drab Blanket draped over foot end (+0.52m local Z)
+            val (fx, fz) = pt(0f, 0.52f)
+            mb.addBox(fx, floorY + deckY + 0.25f, fz, 1.02f, 0.06f, 0.86f, MaterialType.CMU_BLOCK, blanketCol[0], blanketCol[1], blanketCol[2], yawDeg, 2f, LodTier.DETAIL)
+        }
+
+        ArchitecturalModules.addRotatedCollider(colliders, x, floorY, z, 1.24f, 2.15f, 2.24f, yawDeg, blocksCamera = false)
     }
 }

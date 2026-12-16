@@ -35,8 +35,10 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Highlight
 import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,6 +68,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.SimulationSnapshot
+import com.example.engine.VehicleCameraMode
 import com.example.ui.theme.DesertGold
 import com.example.ui.theme.TacticalBorder
 import com.example.ui.theme.TacticalCyan
@@ -81,6 +84,8 @@ import kotlin.math.sin
 /**
  * Dedicated LANDSCAPE Military Vehicle Control Overlay.
  * Displayed ONLY while the player is inside one of the 6 drivable military vehicles.
+ * Phase 05: Adds TPS <-> 3D Cockpit camera switching, blinking left/right turn signals,
+ * and a clean non-overlapping reactive Cockpit Instrument Cluster when in COCKPIT_INTERIOR view.
  */
 @Composable
 fun VehicleDrivingHudOverlay(
@@ -90,21 +95,29 @@ fun VehicleDrivingHudOverlay(
     onBrake: (Float) -> Unit,
     onReverse: (Float) -> Unit,
     onToggleHeadlights: () -> Unit,
+    onToggleCameraMode: () -> Unit,
+    onToggleLeftTurn: () -> Unit,
+    onToggleRightTurn: () -> Unit,
     onExitVehicle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val isCockpit = snapshot.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR
+    val leftBlinkLit = snapshot.activeVehicleLeftTurnOn && snapshot.turnSignalBlinkOn
+    val rightBlinkLit = snapshot.activeVehicleRightTurnOn && snapshot.turnSignalBlinkOn
+    val amberSignal = Color(0xFFFFB224)
+
     BackHandler(onBack = onExitVehicle)
 
     // Keep steering on the LEFT and pedals on the RIGHT for ergonomic landscape driving
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         Box(modifier = modifier.fillMaxSize()) {
-            // TOP-CENTER: Compact Vehicle Speedometer, Gear & Name Dashboard
+            // TOP-CENTER: Compact Vehicle Header (full speed/gear in TPS; slim windshield-clear banner in Cockpit)
             CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
                 Surface(
-                    color = TacticalSurfaceElevated.copy(alpha = 0.90f),
+                    color = TacticalSurfaceElevated.copy(alpha = if (isCockpit) 0.76f else 0.90f),
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.2.dp, DesertGold.copy(alpha = 0.7f)),
+                    border = BorderStroke(1.2.dp, (if (isCockpit) TacticalCyan else DesertGold).copy(alpha = 0.72f)),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 6.dp)
@@ -112,8 +125,8 @@ fun VehicleDrivingHudOverlay(
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 7.dp)
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
                     ) {
                         Column {
                             val vehicleName = strings.translateVehicleName(snapshot.activeVehicleName)
@@ -121,43 +134,45 @@ fun VehicleDrivingHudOverlay(
                                 text = if (strings.language == AppLanguage.ENGLISH) vehicleName.uppercase() else vehicleName,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontWeight = FontWeight.Bold,
-                                color = DesertGold
+                                color = if (isCockpit) TacticalCyan else DesertGold
                             )
                             Text(
-                                text = strings.drivingModeHint,
+                                text = if (isCockpit) strings.cockpitModeHint else strings.drivingModeHint,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = TacticalTextSecondary
                             )
                         }
-                        Row(
-                            verticalAlignment = Alignment.Bottom,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Surface(
-                                color = TacticalCyan.copy(alpha = 0.2f),
-                                shape = RoundedCornerShape(6.dp),
-                                border = BorderStroke(1.dp, TacticalCyan)
+                        if (!isCockpit) {
+                            Row(
+                                verticalAlignment = Alignment.Bottom,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
+                                Surface(
+                                    color = TacticalCyan.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(6.dp),
+                                    border = BorderStroke(1.dp, TacticalCyan)
+                                ) {
+                                    Text(
+                                        text = snapshot.activeVehicleGear,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = TacticalCyan,
+                                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                                    )
+                                }
                                 Text(
-                                    text = snapshot.activeVehicleGear,
-                                    style = MaterialTheme.typography.titleMedium,
+                                    text = "${snapshot.activeVehicleSpeedKmh}",
+                                    style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = TacticalCyan,
-                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 2.dp)
+                                    color = TacticalTextPrimary
+                                )
+                                Text(
+                                    text = strings.speedUnitKmh,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TacticalTextSecondary,
+                                    modifier = Modifier.padding(bottom = 3.dp)
                                 )
                             }
-                            Text(
-                                text = "${snapshot.activeVehicleSpeedKmh}",
-                                style = MaterialTheme.typography.headlineSmall,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = TacticalTextPrimary
-                            )
-                            Text(
-                                text = strings.speedUnitKmh,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = TacticalTextSecondary,
-                                modifier = Modifier.padding(bottom = 3.dp)
-                            )
                         }
                     }
                 }
@@ -165,7 +180,7 @@ fun VehicleDrivingHudOverlay(
 
             // BOTTOM-LEFT: Left / Right Press-and-Hold Steering Pads
             Row(
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -175,99 +190,195 @@ fun VehicleDrivingHudOverlay(
                     label = strings.steerLeft,
                     testTag = "vehicle_steer_left",
                     accentColor = DesertGold,
-                    widthDp = 72,
-                    heightDp = 64,
+                    widthDp = 68,
+                    heightDp = 62,
                     onPressChanged = { pressed -> onSteer(if (pressed) -1f else 0f) }
                 ) { active ->
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
                         contentDescription = strings.cdSteerLeft,
                         tint = if (active) Color(0xFF121714) else DesertGold,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
                 HoldableControlPad(
                     label = strings.steerRight,
                     testTag = "vehicle_steer_right",
                     accentColor = DesertGold,
-                    widthDp = 72,
-                    heightDp = 64,
+                    widthDp = 68,
+                    heightDp = 62,
                     onPressChanged = { pressed -> onSteer(if (pressed) 1f else 0f) }
                 ) { active ->
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                         contentDescription = strings.cdSteerRight,
                         tint = if (active) Color(0xFF121714) else DesertGold,
-                        modifier = Modifier.size(30.dp)
+                        modifier = Modifier.size(28.dp)
                     )
                 }
             }
 
-            // BOTTOM-CENTER: Headlights & Exit Vehicle Quick Actions
-            CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+            // BOTTOM-CENTER: Reactive Cockpit Instrument Cluster (in Cockpit view) + Vehicle Utility Action Row
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 10.dp)
+            ) {
+                if (isCockpit) {
+                    CockpitInstrumentCluster(
+                        snapshot = snapshot,
+                        leftBlinkLit = leftBlinkLit,
+                        rightBlinkLit = rightBlinkLit
+                    )
+                }
+
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Left Turn Signal (>= 48.dp touch target)
                     Surface(
-                        color = if (snapshot.activeVehicleHeadlightsOn) DesertGold else TacticalSurface,
+                        color = when {
+                            leftBlinkLit -> amberSignal
+                            snapshot.activeVehicleLeftTurnOn -> amberSignal.copy(alpha = 0.28f)
+                            else -> TacticalSurface
+                        },
                         shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.2.dp, if (snapshot.activeVehicleHeadlightsOn) DesertGold else TacticalBorder),
+                        border = BorderStroke(1.2.dp, if (snapshot.activeVehicleLeftTurnOn) amberSignal else TacticalBorder),
                         modifier = Modifier
-                            .height(48.dp)
+                            .size(width = 48.dp, height = 48.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onToggleHeadlights)
-                            .testTag("vehicle_headlights_button")
+                            .clickable(onClick = onToggleLeftTurn)
+                            .testTag("vehicle_turn_left_button")
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 14.dp)
-                        ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.Filled.Highlight,
-                                contentDescription = strings.cdVehicleLights,
-                                tint = if (snapshot.activeVehicleHeadlightsOn) Color(0xFF121714) else DesertGold,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = if (snapshot.activeVehicleHeadlightsOn) strings.lightsOn else strings.lightsOff,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (snapshot.activeVehicleHeadlightsOn) Color(0xFF121714) else TacticalTextPrimary
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                                contentDescription = strings.cdLeftTurnSignal,
+                                tint = if (leftBlinkLit) Color(0xFF121714) else amberSignal,
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                     }
 
-                    Surface(
-                        color = Color(0xFFD64B3A),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.2.dp, Color(0xFFFFA59A)),
-                        modifier = Modifier
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .clickable(onClick = onExitVehicle)
-                            .testTag("vehicle_exit_button")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            modifier = Modifier.padding(horizontal = 16.dp)
+                    // Camera Switch: 3RD PERSON <-> COCKPIT (>= 48.dp height)
+                    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+                        Surface(
+                            color = if (isCockpit) TacticalCyan else TacticalSurface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, if (isCockpit) TacticalCyan else TacticalBorder),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onToggleCameraMode)
+                                .testTag("vehicle_camera_toggle_button")
                         ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isCockpit) Icons.Filled.DirectionsCar else Icons.Filled.Videocam,
+                                    contentDescription = strings.cdSwitchVehicleCam,
+                                    tint = if (isCockpit) Color(0xFF0A1412) else TacticalCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (isCockpit) strings.camVehicleTps else strings.camCockpit,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isCockpit) Color(0xFF0A1412) else TacticalTextPrimary
+                                )
+                            }
+                        }
+
+                        // Headlights Toggle (>= 48.dp height)
+                        Surface(
+                            color = if (snapshot.activeVehicleHeadlightsOn) DesertGold else TacticalSurface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, if (snapshot.activeVehicleHeadlightsOn) DesertGold else TacticalBorder),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onToggleHeadlights)
+                                .testTag("vehicle_headlights_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Highlight,
+                                    contentDescription = strings.cdVehicleLights,
+                                    tint = if (snapshot.activeVehicleHeadlightsOn) Color(0xFF121714) else DesertGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = if (snapshot.activeVehicleHeadlightsOn) strings.lightsOn else strings.lightsOff,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (snapshot.activeVehicleHeadlightsOn) Color(0xFF121714) else TacticalTextPrimary
+                                )
+                            }
+                        }
+
+                        // Exit Vehicle (>= 48.dp height)
+                        Surface(
+                            color = Color(0xFFD64B3A),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.2.dp, Color(0xFFFFA59A)),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onExitVehicle)
+                                .testTag("vehicle_exit_button")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                                    contentDescription = strings.cdExitVehicle,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = strings.exitVehicle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = Color.White
+                                )
+                            }
+                        }
+                    }
+
+                    // Right Turn Signal (>= 48.dp touch target)
+                    Surface(
+                        color = when {
+                            rightBlinkLit -> amberSignal
+                            snapshot.activeVehicleRightTurnOn -> amberSignal.copy(alpha = 0.28f)
+                            else -> TacticalSurface
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.2.dp, if (snapshot.activeVehicleRightTurnOn) amberSignal else TacticalBorder),
+                        modifier = Modifier
+                            .size(width = 48.dp, height = 48.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onToggleRightTurn)
+                            .testTag("vehicle_turn_right_button")
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
                             Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ExitToApp,
-                                contentDescription = strings.cdExitVehicle,
-                                tint = Color.White,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Text(
-                                text = strings.exitVehicle,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = Color.White
+                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = strings.cdRightTurnSignal,
+                                tint = if (rightBlinkLit) Color(0xFF121714) else amberSignal,
+                                modifier = Modifier.size(26.dp)
                             )
                         }
                     }
@@ -329,6 +440,262 @@ fun VehicleDrivingHudOverlay(
                 }
             }
         }
+    }
+}
+
+/**
+ * Phase 05 Reactive Cockpit Instrument Cluster HUD.
+ * Compact landscape gauge cluster centered above the action strip in COCKPIT_INTERIOR view
+ * so it never obscures the windshield or overlaps steering pads / pedals.
+ */
+@Composable
+private fun CockpitInstrumentCluster(
+    snapshot: SimulationSnapshot,
+    leftBlinkLit: Boolean,
+    rightBlinkLit: Boolean
+) {
+    val strings = LocalAppStrings.current
+    val speedFrac = (snapshot.activeVehicleSpeedKmh / 70f).coerceIn(0f, 1f)
+    val rpmFrac = snapshot.activeVehicleRpmNorm.coerceIn(0f, 1f)
+    val fuelFrac = (snapshot.activeVehicleFuelPercent / 100f).coerceIn(0f, 1f)
+    val condFrac = (snapshot.activeVehicleConditionPercent / 100f).coerceIn(0f, 1f)
+    val lowFuel = snapshot.activeVehicleFuelPercent <= 20
+    val needsService = snapshot.activeVehicleConditionPercent <= 65
+    val amberCol = Color(0xFFFFB224)
+    val brakeRed = Color(0xFFFF4B3A)
+
+    Surface(
+        color = Color(0xD80A110F),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.2.dp, TacticalCyan.copy(alpha = 0.65f)),
+        modifier = Modifier.testTag("cockpit_instrument_cluster")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+        ) {
+            // Left Dial: Speedometer Arc Gauge
+            CockpitDialGauge(
+                valueText = "${snapshot.activeVehicleSpeedKmh}",
+                unitText = strings.speedUnitKmh,
+                fraction = speedFrac,
+                accent = TacticalCyan,
+                warningZone = false
+            )
+
+            // Center Telemetry Readout & Indicator LEDs
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.width(156.dp)
+            ) {
+                // Top LED Indicator Strip: L-TURN | HEADLIGHTS | GEAR | BRAKE | R-TURN
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    DashboardLedPill(
+                        label = "◀",
+                        lit = leftBlinkLit,
+                        activeColor = amberCol
+                    )
+                    DashboardLedPill(
+                        label = "☀",
+                        lit = snapshot.activeVehicleHeadlightsOn,
+                        activeColor = Color(0xFF66E6FF)
+                    )
+                    Surface(
+                        color = TacticalCyan.copy(alpha = 0.20f),
+                        shape = RoundedCornerShape(5.dp),
+                        border = BorderStroke(1.dp, TacticalCyan)
+                    ) {
+                        Text(
+                            text = snapshot.activeVehicleGear,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TacticalCyan,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 1.dp)
+                        )
+                    }
+                    DashboardLedPill(
+                        label = strings.dashBrakeTag,
+                        lit = snapshot.activeVehicleBraking,
+                        activeColor = brakeRed
+                    )
+                    DashboardLedPill(
+                        label = "▶",
+                        lit = rightBlinkLit,
+                        activeColor = amberCol
+                    )
+                }
+
+                // Fuel & Condition Micro-Bars
+                CockpitMicroBar(
+                    label = strings.dashFuel,
+                    valueLabel = "${snapshot.activeVehicleFuelPercent}%",
+                    fraction = fuelFrac,
+                    color = if (lowFuel) brakeRed else TacticalOlive
+                )
+                CockpitMicroBar(
+                    label = strings.dashCond,
+                    valueLabel = "${snapshot.activeVehicleConditionPercent}%",
+                    fraction = condFrac,
+                    color = if (needsService) amberCol else TacticalCyan
+                )
+
+                // Temp, Battery & Warning Flags
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${strings.dashTemp} ${snapshot.activeVehicleTempC}°C",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = if (snapshot.activeVehicleTempC >= 102) brakeRed else TacticalTextSecondary
+                    )
+                    Text(
+                        text = "${strings.dashBatt} ${String.format(java.util.Locale.US, "%.1fV", snapshot.activeVehicleBatteryVolts)}",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        color = TacticalTextSecondary
+                    )
+                    if (lowFuel || needsService) {
+                        Text(
+                            text = if (lowFuel) strings.dashLowFuelTag else strings.dashServiceTag,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (lowFuel) brakeRed else amberCol
+                        )
+                    }
+                }
+            }
+
+            // Right Dial: RPM Tachometer Arc Gauge
+            CockpitDialGauge(
+                valueText = String.format(java.util.Locale.US, "%.1f", 0.8f + rpmFrac * 4.2f),
+                unitText = "${strings.dashRpm} x1k",
+                fraction = rpmFrac,
+                accent = if (rpmFrac > 0.82f) brakeRed else DesertGold,
+                warningZone = true
+            )
+        }
+    }
+}
+
+@Composable
+private fun CockpitDialGauge(
+    valueText: String,
+    unitText: String,
+    fraction: Float,
+    accent: Color,
+    warningZone: Boolean
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier.size(62.dp)
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 5.dp.toPx()
+            val pad = stroke * 0.6f
+            val arcSize = androidx.compose.ui.geometry.Size(size.width - pad * 2f, size.height - pad * 2f)
+            val topLeft = Offset(pad, pad)
+            // Track arc (225 deg sweep from 135 deg)
+            drawArc(
+                color = Color(0xFF1B2723),
+                startAngle = 135f,
+                sweepAngle = 270f,
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke)
+            )
+            if (warningZone) {
+                drawArc(
+                    color = Color(0x66FF4B3A),
+                    startAngle = 355f,
+                    sweepAngle = 50f,
+                    useCenter = false,
+                    topLeft = topLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke)
+                )
+            }
+            drawArc(
+                color = accent,
+                startAngle = 135f,
+                sweepAngle = 270f * fraction.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = topLeft,
+                size = arcSize,
+                style = Stroke(width = stroke)
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(
+                text = valueText,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.ExtraBold,
+                color = TacticalTextPrimary
+            )
+            Text(
+                text = unitText,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp),
+                color = TacticalTextSecondary
+            )
+        }
+    }
+}
+
+@Composable
+private fun DashboardLedPill(label: String, lit: Boolean, activeColor: Color) {
+    Surface(
+        color = if (lit) activeColor else Color(0x4419231F),
+        shape = RoundedCornerShape(4.dp),
+        border = BorderStroke(1.dp, if (lit) activeColor else TacticalBorder.copy(alpha = 0.45f))
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            fontWeight = FontWeight.ExtraBold,
+            color = if (lit) Color(0xFF0E1412) else TacticalTextSecondary.copy(alpha = 0.55f),
+            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+        )
+    }
+}
+
+@Composable
+private fun CockpitMicroBar(label: String, valueLabel: String, fraction: Float, color: Color) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            color = TacticalTextSecondary,
+            modifier = Modifier.width(34.dp),
+            maxLines = 1
+        )
+        LinearProgressIndicator(
+            progress = { fraction.coerceIn(0f, 1f) },
+            color = color,
+            trackColor = Color(0xFF1A2521),
+            modifier = Modifier
+                .weight(1f)
+                .height(5.dp)
+                .clip(RoundedCornerShape(3.dp))
+        )
+        Text(
+            text = valueLabel,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+            fontWeight = FontWeight.Bold,
+            color = color,
+            modifier = Modifier.width(30.dp),
+            maxLines = 1
+        )
     }
 }
 

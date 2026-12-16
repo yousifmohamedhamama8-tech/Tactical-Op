@@ -193,15 +193,18 @@ enum class TimeOfDay(
         nightFactor = 0.55f
     ),
     DUSK_OPS(
-        label = "20:15 Dusk Ops",
-        sunDir = Vec3(-0.68f, 0.22f, -0.70f).normalized(),
-        sunColor = Vec3(0.45f, 0.56f, 0.82f),
-        sunIntensity = 1.15f,
-        skyZenith = Vec3(0.04f, 0.07f, 0.15f),
-        skyHorizon = Vec3(0.16f, 0.21f, 0.31f),
-        groundAmbient = Vec3(0.09f, 0.11f, 0.14f),
-        fogColor = Vec3(0.14f, 0.18f, 0.26f),
-        fogDensity = 0.0030f,
+        label = "20:15 Night Ops",
+        sunDir = Vec3(-0.68f, 0.24f, -0.70f).normalized(),
+        sunColor = Vec3(0.38f, 0.48f, 0.76f),
+        sunIntensity = 0.65f,
+        skyZenith = Vec3(0.02f, 0.04f, 0.10f),
+        skyHorizon = Vec3(0.09f, 0.13f, 0.22f),
+        groundAmbient = Vec3(0.06f, 0.08f, 0.11f),
+        fogColor = Vec3(0.08f, 0.11f, 0.18f),
+        fogDensity = 0.0028f,
         nightFactor = 1.0f
-    )
+    );
+
+    val isNightRoutineActive: Boolean
+        get() = nightFactor >= 0.85f
 }

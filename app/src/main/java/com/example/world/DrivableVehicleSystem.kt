@@ -139,6 +139,13 @@ class DrivableVehicle(
     @Volatile var isBraking: Boolean = false
     @Volatile var isReversing: Boolean = false
     @Volatile var headlightsOn: Boolean = false
+    @Volatile var leftTurnSignalOn: Boolean = false
+    @Volatile var rightTurnSignalOn: Boolean = false
+    @Volatile var rpmNorm: Float = 0.18f
+    @Volatile var fuelPercent: Float = 88f
+    @Volatile var engineTempC: Float = 82f
+    @Volatile var batteryVolts: Float = 13.8f
+    @Volatile var conditionPercent: Float = 96f
 
     private val pushScratch = FloatArray(2)
 
@@ -146,13 +153,54 @@ class DrivableVehicle(
 
     fun speedKmh(): Int = (abs(speedMps) * 3.6f).toInt()
 
-    fun driverSeatWorldPos(): Triple<Float, Float, Float> {
+    fun toggleLeftTurnSignal() {
+        leftTurnSignalOn = !leftTurnSignalOn
+        if (leftTurnSignalOn) rightTurnSignalOn = false
+    }
+
+    fun toggleRightTurnSignal() {
+        rightTurnSignalOn = !rightTurnSignalOn
+        if (rightTurnSignalOn) leftTurnSignalOn = false
+    }
+
+    fun localToWorld(lx: Float, ly: Float, lz: Float): Triple<Float, Float, Float> {
         val rad = yawDeg * (PI / 180.0)
         val cosA = cos(rad).toFloat()
         val sinA = sin(rad).toFloat()
-        val wx = x + category.seatLocalX * cosA + category.seatLocalZ * sinA
-        val wz = z - category.seatLocalX * sinA + category.seatLocalZ * cosA
-        return Triple(wx, category.seatLocalY, wz)
+        val wx = x + lx * cosA + lz * sinA
+        val wz = z - lx * sinA + lz * cosA
+        return Triple(wx, ly, wz)
+    }
+
+    fun driverSeatWorldPos(): Triple<Float, Float, Float> =
+        localToWorld(category.seatLocalX, category.seatLocalY, category.seatLocalZ)
+
+    /**
+     * Phase 05 Interior Cockpit Driver Eye Position (world coordinates).
+     */
+    fun cockpitEyeWorldPos(): Triple<Float, Float, Float> =
+        localToWorld(category.seatLocalX, category.seatLocalY + 0.68f, category.seatLocalZ + 0.04f)
+
+    /**
+     * Returns left headlight world pos, right headlight world pos, and downward-angled forward beam direction.
+     */
+    fun headlightWorldPosAndDir(): FloatArray {
+        val hlY = category.wheelRadius * 1.45f + 0.34f
+        val hlX = category.halfWidth * 0.68f
+        val hlZ = category.halfLength + 0.22f
+        val left = localToWorld(hlX, hlY, hlZ)
+        val right = localToWorld(-hlX, hlY, hlZ)
+        val rad = yawDeg * (PI / 180.0)
+        val fx = sin(rad).toFloat()
+        val fz = cos(rad).toFloat()
+        // Aim gently downward (-0.11 Y) so beams illuminate roads, barriers, walls, and terrain ahead
+        val fy = -0.11f
+        val invLen = 1f / kotlin.math.sqrt(fx * fx + fy * fy + fz * fz)
+        return floatArrayOf(
+            left.first, left.second, left.third,
+            right.first, right.second, right.third,
+            fx * invLen, fy * invLen, fz * invLen
+        )
     }
 
     /**
@@ -276,6 +324,10 @@ class DrivableVehicle(
         }
 
         if (collided) {
+            // Minor condition wear on heavy impact (never disables vehicle)
+            if (abs(prevSpeed) > 3.5f) {
+                conditionPercent = (conditionPercent - (abs(prevSpeed) * 0.28f).coerceAtMost(3.5f)).coerceAtLeast(35f)
+            }
             // Dampen impact velocity smoothly so collisions feel heavy and realistic
             speedMps *= 0.35f
         }
@@ -283,9 +335,22 @@ class DrivableVehicle(
         x = nextX
         z = nextZ
 
-        // 4. Wheel Rotation & Dynamic Suspension Pitch/Roll Feedback
+        // 4. Wheel Rotation, Dashboard Telemetry (RPM, Fuel, Temp, Battery) & Suspension Feedback
         val wheelCircumference = (2.0 * PI * category.wheelRadius).toFloat().coerceAtLeast(1f)
         wheelSpinDeg = (wheelSpinDeg + (speedMps * dt / wheelCircumference) * 360f) % 360f
+
+        val speedRatio = (abs(speedMps) / category.maxForwardSpeed).coerceIn(0f, 1f)
+        val targetRpm = (0.16f + speedRatio * 0.62f + (throttleInput + reverseInput * 0.7f) * 0.24f).coerceIn(0.14f, 0.98f)
+        rpmNorm += (targetRpm - rpmNorm) * (1f - exp(-7.5f * dt))
+
+        // Gentle realistic fuel burn & thermal load while operating
+        if (abs(speedMps) > 0.2f || throttleInput > 0.05f) {
+            fuelPercent = (fuelPercent - dt * (0.015f + throttleInput * 0.035f)).coerceAtLeast(12f)
+        }
+        val targetTemp = 78f + speedRatio * 12f + throttleInput * 5f + (if (conditionPercent < 65f) 7f else 0f)
+        engineTempC += (targetTemp - engineTempC) * (1f - exp(-0.35f * dt))
+        val targetVolts = if (headlightsOn) 13.5f else 14.0f
+        batteryVolts += (targetVolts - batteryVolts) * (1f - exp(-2.0f * dt))
 
         val longAccel = ((speedMps - prevSpeed) / dt.coerceAtLeast(0.005f)).coerceIn(-14f, 14f)
         val targetPitch = (-longAccel * 0.22f).coerceIn(-2.8f, 2.8f)

@@ -44,7 +44,8 @@ data class HumanoidPose(
     var leftArmPitchDeg: Float = 0f,
     var leftArmRollDeg: Float = 0f,
     var rightArmPitchDeg: Float = 0f,
-    var rightArmRollDeg: Float = 0f
+    var rightArmRollDeg: Float = 0f,
+    var bodyLayPitchDeg: Float = 0f
 ) {
     fun blendTowards(target: HumanoidPose, alpha: Float) {
         val a = alpha.coerceIn(0f, 1f)
@@ -58,12 +59,14 @@ data class HumanoidPose(
         leftArmRollDeg += (target.leftArmRollDeg - leftArmRollDeg) * a
         rightArmPitchDeg += (target.rightArmPitchDeg - rightArmPitchDeg) * a
         rightArmRollDeg += (target.rightArmRollDeg - rightArmRollDeg) * a
+        bodyLayPitchDeg += (target.bodyLayPitchDeg - bodyLayPitchDeg) * a
     }
 
     companion object {
         fun setIdle(out: HumanoidPose, time: Float, seed: Float, holdingWeapon: Boolean) {
             val breath = sin(time * 2.1f + seed) * 0.015f
             val look = sin(time * 0.65f + seed * 3.1f) * 22f
+            out.bodyLayPitchDeg = 0f
             out.pelvisOffsetY = breath
             out.torsoPitchDeg = 0f
             out.headYawDeg = look
@@ -132,6 +135,7 @@ data class HumanoidPose(
             }
             val bob = abs(sin(phase)) * bobAmp * speedNorm
 
+            out.bodyLayPitchDeg = 0f
             out.pelvisOffsetY = (if (isCrouching) -0.34f else 0f) + bob
             out.torsoPitchDeg = when {
                 isCrouching -> 18f
@@ -205,6 +209,7 @@ data class HumanoidPose(
         }
 
         fun setSit(out: HumanoidPose, time: Float, seed: Float, holdingWeapon: Boolean) {
+            out.bodyLayPitchDeg = 0f
             out.pelvisOffsetY = -0.44f
             out.torsoPitchDeg = -4f
             out.headYawDeg = sin(time * 0.55f + seed) * 16f
@@ -569,6 +574,7 @@ data class HumanoidPose(
          */
         fun setSupervising(out: HumanoidPose, time: Float, seed: Float) {
             val gesture = (sin(time * 0.9f + seed) > 0.55f)
+            out.bodyLayPitchDeg = 0f
             out.pelvisOffsetY = 0f
             out.torsoPitchDeg = -1f
             out.headYawDeg = sin(time * 0.85f + seed) * 32f
@@ -579,6 +585,60 @@ data class HumanoidPose(
             out.leftArmRollDeg = 10f
             out.rightArmPitchDeg = if (gesture) -72f else -14f
             out.rightArmRollDeg = if (gesture) -16f else -6f
+        }
+
+        /**
+         * Phase 05: Organized two-handed weapon handover animation at the Armory storage counter.
+         */
+        fun setWeaponHandover(out: HumanoidPose, frac: Float) {
+            val f = frac.coerceIn(0f, 1f)
+            val reach = sin(f * PI.toFloat())
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.04f * reach
+            out.torsoPitchDeg = 12f * reach
+            out.headYawDeg = 0f
+            out.headPitchDeg = 10f * reach
+            out.leftLegPitchDeg = -6f * reach
+            out.rightLegPitchDeg = 6f * reach
+            out.leftArmPitchDeg = -46f - 44f * reach
+            out.leftArmRollDeg = 14f - 8f * reach
+            out.rightArmPitchDeg = -50f - 42f * reach
+            out.rightArmRollDeg = -12f + 6f * reach
+        }
+
+        /**
+         * Phase 05: Soldier sitting briefly on the edge of their barracks bed before resting.
+         */
+        fun setSittingOnBed(out: HumanoidPose, time: Float, seed: Float) {
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.34f
+            out.torsoPitchDeg = 6f + sin(time * 1.1f + seed) * 2f
+            out.headYawDeg = sin(time * 0.6f + seed) * 14f
+            out.headPitchDeg = 6f
+            out.leftLegPitchDeg = -82f
+            out.rightLegPitchDeg = -78f
+            out.leftArmPitchDeg = -28f
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = -28f
+            out.rightArmRollDeg = -12f
+        }
+
+        /**
+         * Phase 05: Natural horizontal sleeping/resting pose aligned accurately on top of the mattress.
+         */
+        fun setSleepingOnBed(out: HumanoidPose, time: Float, seed: Float) {
+            val slowBreath = sin(time * 1.15f + seed) * 0.012f
+            out.bodyLayPitchDeg = -90f
+            out.pelvisOffsetY = slowBreath
+            out.torsoPitchDeg = 0f
+            out.headYawDeg = sin(seed * 4.3f) * 16f
+            out.headPitchDeg = -6f
+            out.leftLegPitchDeg = 4f
+            out.rightLegPitchDeg = -3f
+            out.leftArmPitchDeg = -12f
+            out.leftArmRollDeg = 10f
+            out.rightArmPitchDeg = -16f
+            out.rightArmRollDeg = -10f
         }
     }
 }

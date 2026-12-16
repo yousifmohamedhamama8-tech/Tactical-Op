@@ -84,6 +84,20 @@ class NpcSoldier(
     var saluteHoldTimer: Float = 0f
     var isCurrentlyMoving: Boolean = false
 
+    // Phase 05 Nightly Military Base Routine state
+    var nightState: NpcNightState = NpcNightState.DAYTIME_NORMAL
+    var hasActiveWeapon: Boolean = carriesWeaponProp
+    var hasHandedOverWeapon: Boolean = false
+    var assignedBed: BarracksBedSlot? = null
+    var routineTargetX: Float = homeX
+    var routineTargetZ: Float = homeZ
+    var routineTargetYaw: Float = homeYawDeg
+    var routineActionTimer: Float = 0f
+    var sitBeforeSleepSec: Float = 0f
+    var isRoutineLeader: Boolean = false
+    var speedMps: Float = 0f
+    val routeQueue: ArrayDeque<Pair<Float, Float>> = ArrayDeque()
+
     val pose = HumanoidPose()
     private val targetPose = HumanoidPose()
     private val pushScratch = FloatArray(2)
@@ -1097,6 +1111,8 @@ class NpcSoldierManager {
         )
     }
 
+    val nightlyRoutine = NightlyBaseRoutineCoordinator()
+
     fun updateAll(
         dt: Float,
         worldTime: Float,
@@ -1105,11 +1121,31 @@ class NpcSoldierManager {
         playerZ: Float,
         colliders: List<AABB>,
         vehicles: List<DrivableVehicle> = emptyList(),
+        doors: List<InteractiveDoor> = emptyList(),
+        isNightTime: Boolean = false,
         onSaluteSound: () -> Unit
     ) {
         frameCounter++
+
+        // Phase 05: Drive the automatic 4-stage Nightly Military Base Routine
+        nightlyRoutine.update(
+            dt = dt,
+            worldTime = worldTime,
+            isNightTime = isNightTime,
+            soldiers = soldiers,
+            doors = doors,
+            colliders = colliders
+        )
+
+        val routineActive = nightlyRoutine.phase != NightRoutinePhase.DAYTIME
+
         for (i in soldiers.indices) {
             val npc = soldiers[i]
+            // Participating soldiers in active night routine are driven directly by nightlyRoutine
+            if (routineActive && nightlyRoutine.isRoutineParticipant(npc) && npc.nightState != NpcNightState.DAYTIME_NORMAL) {
+                continue
+            }
+
             val distSq = (npc.x - playerX) * (npc.x - playerX) + (npc.z - playerZ) * (npc.z - playerZ)
             // Distance-based AI tick throttling for mobile CPU optimization
             val stepDt = when {

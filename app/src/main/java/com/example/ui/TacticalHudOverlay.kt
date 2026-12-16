@@ -85,6 +85,7 @@ import com.example.ui.theme.TacticalSurfaceElevated
 import com.example.ui.theme.TacticalTextPrimary
 import com.example.ui.theme.TacticalTextSecondary
 import com.example.world.BaseSectorsMetadata
+import com.example.world.NightRoutinePhase
 import com.example.world.SectorZoneInfo
 import com.example.world.StationType
 import kotlin.math.PI
@@ -118,6 +119,9 @@ fun TacticalHudOverlay(
     onVehicleBrake: (Float) -> Unit,
     onVehicleReverse: (Float) -> Unit,
     onToggleVehicleHeadlights: () -> Unit,
+    onToggleVehicleCameraMode: () -> Unit,
+    onToggleVehicleLeftTurn: () -> Unit,
+    onToggleVehicleRightTurn: () -> Unit,
     onExitVehicle: () -> Unit,
     onExitStation: () -> Unit,
     onArmLaunch: () -> Unit,
@@ -174,13 +178,26 @@ fun TacticalHudOverlay(
                 modifier = Modifier.align(Alignment.TopStart)
             )
 
-            // 1B. TOP-CENTER: Military Salute / Guard Greeting Notification Banner
-            SaluteNotificationBanner(
-                message = uiState.snapshot.saluteBannerText,
+            // 1B. TOP-CENTER: Military Salute / Guard Greeting Notification Banner + Phase 05 Nightly Routine Pill
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = 52.dp)
-            )
+                    .padding(top = 6.dp)
+            ) {
+                if (
+                    uiState.snapshot.nightRoutinePhase != NightRoutinePhase.DAYTIME &&
+                    !uiState.snapshot.isDrivingVehicle &&
+                    uiState.snapshot.activeStationType == null
+                ) {
+                    NightlyRoutineStatusPill(snapshot = uiState.snapshot)
+                }
+                SaluteNotificationBanner(
+                    message = uiState.snapshot.saluteBannerText,
+                    modifier = Modifier.padding(top = if (uiState.snapshot.nightRoutinePhase == NightRoutinePhase.DAYTIME) 46.dp else 0.dp)
+                )
+            }
 
             // 2. TOP-RIGHT: Tactical Action Controls (Sectors, Settings, Camera Mode, Audio, Reset, Hide HUD)
             Row(
@@ -298,6 +315,9 @@ fun TacticalHudOverlay(
                 onBrake = onVehicleBrake,
                 onReverse = onVehicleReverse,
                 onToggleHeadlights = onToggleVehicleHeadlights,
+                onToggleCameraMode = onToggleVehicleCameraMode,
+                onToggleLeftTurn = onToggleVehicleLeftTurn,
+                onToggleRightTurn = onToggleVehicleRightTurn,
                 onExitVehicle = onExitVehicle
             )
         } else {
@@ -1050,3 +1070,49 @@ private fun StatLine(label: String, value: String) {
         Text(text = value, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalTextPrimary)
     }
 }
+
+@Composable
+private fun NightlyRoutineStatusPill(snapshot: SimulationSnapshot) {
+    val strings = LocalAppStrings.current
+    val accent = when (snapshot.nightRoutinePhase) {
+        NightRoutinePhase.STAGE_A_ASSEMBLY -> DesertGold
+        NightRoutinePhase.STAGE_B_WEAPON_HANDOVER -> Color(0xFFFF984A)
+        NightRoutinePhase.STAGE_C_TO_BARRACKS -> TacticalCyan
+        NightRoutinePhase.STAGE_D_OVERNIGHT -> Color(0xFF7CA7FF)
+        NightRoutinePhase.WAKE_TO_DAYTIME -> TacticalOlive
+        NightRoutinePhase.DAYTIME -> TacticalOlive
+    }
+    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+        Surface(
+            color = TacticalSurfaceElevated.copy(alpha = 0.88f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.78f)),
+            modifier = Modifier.testTag("nightly_routine_status_pill")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Text(
+                    text = strings.translateNightPhase(snapshot.nightRoutinePhase),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent
+                )
+                Text(
+                    text = "| ${strings.nightStoredLabel}: ${snapshot.nightStoredWeaponCount}  •  ${strings.nightSleepingLabel}: ${snapshot.nightSleepingCount}  •  ${strings.nightGuardsLabel}: ${snapshot.nightGuardCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalTextSecondary
+                )
+            }
+        }
+    }
+}
+
