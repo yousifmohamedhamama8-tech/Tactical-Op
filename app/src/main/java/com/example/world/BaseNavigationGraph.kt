@@ -56,7 +56,12 @@ object BaseNavigationGraph {
         // 27..29: North Perimeter Strategic Roads & Phase 10 Supply Storage Approach
         NavNode("airdef_road", -72f, -44f),            // 27
         NavNode("missile_road", 70f, -44f),            // 28
-        NavNode("supply_storage_road", 34f, 54f)       // 29
+        NavNode("supply_storage_road", 34f, 54f),      // 29
+        // 30..33: Update 11 North Industrial Complex & Expanded Airfield Control Tower
+        NavNode("weapons_factory_door", -22f, -68f),   // 30
+        NavNode("missile_prod_door", 12f, -57f),       // 31
+        NavNode("missile_storage_lane", 12f, -86f),    // 32
+        NavNode("airfield_tower_road", 156f, 2f)       // 33
     )
 
     private val adjacency: Array<IntArray> = Array(nodes.size) { IntArray(0) }.apply {
@@ -88,10 +93,15 @@ object BaseNavigationGraph {
         link(23, 25); link(25, 26)
         link(24, 25)
         link(21, 29); link(18, 29)
+        // Update 11 Industrial & Airfield Tower road links
+        link(8, 30); link(16, 30); link(16, 31); link(19, 31); link(31, 32)
+        link(23, 33); link(25, 33)
         for (i in nodes.indices) {
             this[i] = adjLists[i].toIntArray()
         }
     }
+
+    fun allNodeIds(): List<String> = nodes.map { it.id }
 
     /**
      * Computes a clean, wall-avoiding waypoint path along the base's paved roads and courtyard corridors

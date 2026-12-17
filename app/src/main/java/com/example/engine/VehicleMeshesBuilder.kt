@@ -58,7 +58,11 @@ data class Phase3DynamicMeshes(
     val dashLedGreen: SectorRenderChunk,
     val tankTrackPad: SectorRenderChunk,
     val cargoCrateProp: SectorRenderChunk,
-    val spotlightCone: SectorRenderChunk
+    val spotlightCone: SectorRenderChunk,
+    // Update 11 Part 3: Hydraulic lift arms for dual 4-bay missile vehicles + animated factory props
+    val simHydraulicLiftArms: SectorRenderChunk,
+    val factoryRobotArm: SectorRenderChunk,
+    val factoryConveyorCrate: SectorRenderChunk
 ) {
     fun release() {
         vehicles.values.forEach { it.release() }
@@ -79,6 +83,9 @@ data class Phase3DynamicMeshes(
         tankTrackPad.release()
         cargoCrateProp.release()
         spotlightCone.release()
+        simHydraulicLiftArms.release()
+        factoryRobotArm.release()
+        factoryConveyorCrate.release()
     }
 }
 
@@ -190,7 +197,10 @@ object VehicleMeshesBuilder {
             dashLedGreen = buildDashLedMesh(0.32f, 0.95f, 0.48f),
             tankTrackPad = buildTankTrackPadMesh(),
             cargoCrateProp = buildCargoCrateProp(),
-            spotlightCone = buildSpotlightConeMesh()
+            spotlightCone = buildSpotlightConeMesh(),
+            simHydraulicLiftArms = buildSimHydraulicLiftArmsProp(),
+            factoryRobotArm = buildFactoryRobotArmProp(),
+            factoryConveyorCrate = buildFactoryConveyorCrateProp()
         )
     }
 
@@ -793,26 +803,63 @@ object VehicleMeshesBuilder {
     }
 
     /**
-     * Phase 06 STATIONARY Launch Canister Cylinder on Pad 01 Vehicle.
-     * Matches the exact existing dark olive horizontal canister (radius 1.05m, length 12.88m,
-     * 4 khaki-sand clamp rings). Smoothly elevates from horizontal (0°) to vertical (90°)
-     * and REMAINS ATTACHED TO THE VEHICLE THROUGHOUT THE ENTIRE ANIMATION — NEVER FLIES AWAY!
-     * Top mouth is open with a dark recessed bore cavity so the separate fictional missile emerges cleanly.
+     * Update 11 Part 3 REDESIGNED Rectangular 4-Compartment Fictional Missile Display Housing
+     * mounted identically on BOTH Pad 01 Vehicle A (X=82) and Pad 02 Vehicle B (X=94).
+     * Features:
+     * - Armored rectangular military housing (2.68m W x 2.16m D x 13.0m H along local Y)
+     * - Four crisp, visibly separated rectangular compartments (2x2 grid at (-0.56,-0.44), (0.56,-0.44),
+     *   (-0.56,0.44), (0.56,0.44)) with recessed dark interior bays, central steel bulkhead dividers,
+     *   outer structural reinforcing ribs, and color-coded bay index plates (1..4).
+     * - Always stays permanently attached to its vehicle chassis while hydraulic support arms lift & elevate it.
      */
     private fun buildSimMainCylinderProp(): SectorRenderChunk {
-        val mb = MeshBuilder("fx_sim_main_cylinder")
-        // Rear exhaust blast shield & base hinge skirt (y = 0.0..0.38m)
-        mb.addCylinderY(0f, 0.00f, 0f, 0.92f, 1.05f, 0.36f, 16, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
-        // Main dark olive cylindrical canister body (y = 0.36..12.88m, radius = 1.05m — preserved!)
-        mb.addCylinderY(0f, 0.36f, 0f, 1.05f, 1.05f, 12.52f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
-        // Heavy machined steel top rim collar around open launch mouth (y = 12.72..12.92m)
-        mb.addCylinderY(0f, 12.72f, 0f, 1.09f, 1.09f, 0.20f, 16, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
-        // Dark interior recessed bore disk just inside mouth
-        mb.addCylinderY(0f, 12.86f, 0f, 0.90f, 0.90f, 0.04f, 14, MaterialType.METAL_PAINTED, 0.04f, 0.05f, 0.05f)
-        // Phase 10: 4 Visually Distinguishable Fictional Cylindrical Compartments (quadrant cross-dividers, 4 internal sub-tubes & exterior bay ribs/markers)
-        mb.addBox(0f, 12.82f, 0f, 1.84f, 0.14f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f)
-        mb.addBox(0f, 12.82f, 0f, 0.09f, 0.14f, 1.84f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f)
-        val bayOffsets = arrayOf(-0.36f to -0.36f, 0.36f to -0.36f, -0.36f to 0.36f, 0.36f to 0.36f)
+        val mb = MeshBuilder("fx_sim_rect_4bay_housing")
+        val bodyW = 2.68f
+        val bodyD = 2.16f
+        val bodyH = 12.60f
+
+        // 1. Heavy armored base blast skirt & hinge trunnion cradle (y = 0.0..0.46m)
+        mb.addBox(0f, 0.00f, 0f, bodyW + 0.16f, 0.46f, bodyD + 0.16f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, skipBottom = false)
+        // Side hinge pivot bosses on base
+        mb.addCylinderHorizontal(-bodyW * 0.52f, 0.24f, 0f, 0.24f, 0.28f, 12, 90f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+        mb.addCylinderHorizontal(bodyW * 0.52f, 0.24f, 0f, 0.24f, 0.28f, 12, 90f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+
+        // 2. Main Rectangular Armored 4-Bay Outer Housing Shell (y = 0.46..12.86m)
+        // Lower solid outer casing up to y = 12.10m, then recessed open-top 4-compartment mouth (12.10..12.92m)
+        mb.addBox(0f, 0.46f, 0f, bodyW, 11.64f, bodyD, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        // Recessed dark interior floor inside top mouth (y = 12.10m)
+        mb.addBox(0f, 12.10f, 0f, bodyW - 0.14f, 0.12f, bodyD - 0.14f, MaterialType.METAL_PAINTED, 0.05f, 0.06f, 0.06f, 0f, 1f)
+        // Perimeter armored collar walls forming the open top housing rim (y = 12.10..12.92m)
+        val wallT = 0.16f
+        val rimH = 0.82f
+        mb.addBox(0f, 12.10f, -(bodyD * 0.5f - wallT * 0.5f), bodyW, rimH, wallT, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+        mb.addBox(0f, 12.10f, +(bodyD * 0.5f - wallT * 0.5f), bodyW, rimH, wallT, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+        mb.addBox(-(bodyW * 0.5f - wallT * 0.5f), 12.10f, 0f, wallT, rimH, bodyD - wallT * 2f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+        mb.addBox(+(bodyW * 0.5f - wallT * 0.5f), 12.10f, 0f, wallT, rimH, bodyD - wallT * 2f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+
+        // 3. Crisp Cross-Shaped Internal Steel Bulkheads subdividing into 4 Rectangular Compartments!
+        mb.addBox(0f, 12.10f, 0f, bodyW - wallT * 2f, rimH, 0.12f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1.5f)
+        mb.addBox(0f, 12.10f, 0f, 0.14f, rimH, bodyD - wallT * 2f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1.5f)
+
+        // 4. Exterior Longitudinal Corner Reinforcement Ribs & 4 Structural Khaki-Sand Clamp Frames
+        for (sx in floatArrayOf(-1f, 1f)) {
+            for (sz in floatArrayOf(-1f, 1f)) {
+                mb.addBox(sx * (bodyW * 0.5f + 0.02f), 0.50f, sz * (bodyD * 0.5f + 0.02f), 0.16f, bodyH - 0.25f, 0.16f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+            }
+            // Side longitudinal center seam rib visually separating upper & lower bay pairs
+            mb.addBox(sx * (bodyW * 0.5f + 0.03f), 0.80f, 0f, 0.08f, 11.8f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+        }
+        // Front & back vertical center divider ribs
+        for (sz in floatArrayOf(-1f, 1f)) {
+            mb.addBox(0f, 0.80f, sz * (bodyD * 0.5f + 0.03f), 0.14f, 11.8f, 0.08f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+        }
+        // 4 Heavy Rectangular Clamp Collar Bands along length (matching vehicle cradle points)
+        for (ry in floatArrayOf(2.0f, 5.2f, 8.5f, 11.6f)) {
+            mb.addBox(0f, ry - 0.18f, 0f, bodyW + 0.14f, 0.36f, bodyD + 0.14f, MaterialType.METAL_PAINTED, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2], 0f, 2.5f)
+        }
+
+        // 5. Bay Identification Color Markers & Recessed Interior Launch Collar Rings for Bays 1..4
+        val bayOffsets = arrayOf(-0.56f to -0.44f, 0.56f to -0.44f, -0.56f to 0.44f, 0.56f to 0.44f)
         val bayAccent = arrayOf(
             floatArrayOf(0.95f, 0.78f, 0.16f), // Bay 1 Gold
             floatArrayOf(0.24f, 0.82f, 0.92f), // Bay 2 Cyan
@@ -822,95 +869,135 @@ object VehicleMeshesBuilder {
         for (b in 0 until 4) {
             val (bx, bz) = bayOffsets[b]
             val col = bayAccent[b]
-            // Inner recessed sub-tube rim visible when top cover opens
-            mb.addCylinderY(bx, 12.84f, bz, 0.34f, 0.34f, 0.11f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
-            // Distinct exterior longitudinal compartment rib & painted band marker
-            val ang = (b * 90f + 45f) * (PI / 180.0)
-            val rx = (cos(ang) * 1.04f).toFloat()
-            val rz = (sin(ang) * 1.04f).toFloat()
-            mb.addBox(rx, 0.80f, rz, 0.14f, 11.6f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
-            mb.addBox(rx * 1.03f, 10.6f, rz * 1.03f, 0.18f, 0.55f, 0.18f, MaterialType.MARKING_PAINT, col[0], col[1], col[2], 0f, 1f)
-        }
-        // Exact 4 khaki-sand structural clamp rings matching the original horizontal canister placement
-        for (ry in floatArrayOf(1.9f, 5.1f, 8.4f, 11.7f)) {
-            mb.addCylinderY(0f, ry - 0.175f, 0f, 1.13f, 1.13f, 0.35f, 16, MaterialType.METAL_PAINTED, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2])
+            // Circular collar ring inside each rectangular bay well
+            mb.addCylinderY(bx, 12.18f, bz, 0.40f, 0.40f, 0.52f, 12, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+            // Crisp exterior bay marker strip near top rim so players immediately read bays 1..4
+            val sideX = if (bx < 0f) -(bodyW * 0.5f + 0.05f) else (bodyW * 0.5f + 0.05f)
+            mb.addBox(sideX, 12.24f, bz, 0.08f, 0.42f, 0.58f, MaterialType.MARKING_PAINT, col[0], col[1], col[2], 0f, 1f)
+            val faceZ = if (bz < 0f) -(bodyD * 0.5f + 0.05f) else (bodyD * 0.5f + 0.05f)
+            mb.addBox(bx, 12.24f, faceZ, 0.68f, 0.42f, 0.08f, MaterialType.MARKING_PAINT, col[0], col[1], col[2], 0f, 1f)
         }
         return mb.buildAndUpload()
     }
 
     /**
-     * Phase 10: Pad 01 Heavy Hydraulic Stabilizer Support Jacks (4 extendable outrigger legs & ground contact pads).
-     * Built in local space centered at Pad 01 carrier (0, 0, 0) so extending vertically touches concrete solidly (Y=0).
+     * Phase 10 + Update 11: Heavy Hydraulic Stabilizer Outrigger Support Jacks (4 extendable legs & ground pads).
      */
     private fun buildSimSupportJacksProp(): SectorRenderChunk {
         val mb = MeshBuilder("fx_sim_support_jacks")
         val jackCoords = arrayOf(-2.05f to -5.4f, 2.05f to -5.4f, -2.05f to 3.8f, 2.05f to 3.8f)
         for ((jx, jz) in jackCoords) {
-            // Lateral outrigger arm extending from chassis beam
             mb.addBox(jx * 0.72f, 1.18f, jz, 1.20f, 0.36f, 0.44f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1.5f)
-            // Vertical hydraulic cylinder housing
             mb.addBox(jx, 0.78f, jz, 0.42f, 0.92f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
-            // Chrome inner telescoping piston rod reaching down to ground pad
             mb.addCylinderY(jx, 0.12f, jz, 0.13f, 0.13f, 0.85f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
-            // Heavy yellow-rimmed steel ground contact stabilizer footpad resting flush at Y = 0
             mb.addBox(jx, 0.0f, jz, 0.92f, 0.14f, 0.92f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
         }
         return mb.buildAndUpload()
     }
 
     /**
-     * Phase 06 Hinged Upper End Cover for the Pad 01 Launch Cylinder.
-     * Pivoted cleanly at its rear hinge edge (0, 0, 0) — mounted at cylinder-local (0, 12.90, -1.05).
-     * When closed (0°), seals the top of simMainCylinder flush; rotates smoothly open (0° -> 108°)
-     * before the separate fictional missile emerges!
+     * Update 11 Part 3: Stylized Fictional Hydraulic Support Lift Arms mounted beneath the rectangular
+     * 4-compartment housing. Smoothly rises and stabilizes the housing when activated!
      */
-    private fun buildSimCylinderCapProp(): SectorRenderChunk {
-        val mb = MeshBuilder("fx_sim_cylinder_cap")
-        // Hinge bracket knuckles at pivot (0, 0, 0)
-        mb.addBox(-0.32f, -0.06f, 0.04f, 0.18f, 0.14f, 0.20f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
-        mb.addBox(0.32f, -0.06f, 0.04f, 0.18f, 0.14f, 0.20f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
-        // Beveled circular protective end cover centered at z = +1.05m from hinge
-        mb.addCylinderY(0f, 0.00f, 1.05f, 1.06f, 0.82f, 0.50f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
-        // Subtle hazard yellow latch bar on front rim of cover
-        mb.addBox(0f, 0.06f, 2.07f, 0.42f, 0.10f, 0.08f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, skipBottom = false)
+    private fun buildSimHydraulicLiftArmsProp(): SectorRenderChunk {
+        val mb = MeshBuilder("fx_sim_hydraulic_lift_arms")
+        for (sx in floatArrayOf(-1.12f, 1.12f)) {
+            // Twin telescoping hydraulic lift struts anchored on chassis deck (z = -2.0 and z = +2.8)
+            for (sz in floatArrayOf(-2.2f, 2.6f)) {
+                mb.addBox(sx, 0.0f, sz, 0.32f, 0.64f, 0.36f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+                mb.addCylinderY(sx, 0.48f, sz, 0.11f, 0.11f, 1.05f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+                mb.addBox(sx, 1.48f, sz, 0.38f, 0.16f, 0.44f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+            }
+            // Longitudinal stabilizer truss rail uniting front & rear lift arms
+            mb.addBox(sx, 1.44f, 0.2f, 0.20f, 0.18f, 5.2f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f)
+        }
         return mb.buildAndUpload()
     }
 
     /**
-     * Phase 06 Separate Fictional Missile Model.
-     * Proportionally scaled (radius 0.56m, fin span 0.84m, length 10.9m) so it nests cleanly inside
-     * the 1.05m-radius vertical cylinder and smoothly emerges upward after the upper cover opens!
+     * Update 11 Part 3: Individual Rectangular Armored Compartment Cover / Hatch (1 of 4 per vehicle).
+     * Pivoted cleanly at its rear hinge edge (0, 0, 0) and extending forward to z = +0.84m.
+     * Rendered 4 separate times at the 4 bay positions so ONLY the chosen compartment opens!
+     */
+    private fun buildSimCylinderCapProp(): SectorRenderChunk {
+        val mb = MeshBuilder("fx_sim_rect_compartment_hatch")
+        val hatchW = 1.08f
+        val hatchD = 0.84f
+        // Dual steel hinge knuckles at pivot (z = 0)
+        mb.addBox(-0.34f, -0.04f, 0.02f, 0.14f, 0.12f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0.34f, -0.04f, 0.02f, 0.14f, 0.12f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+        // Main beveled armored rectangular hatch lid centered at z = +hatchD * 0.5
+        mb.addBox(0f, 0.00f, hatchD * 0.5f, hatchW, 0.16f, hatchD, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1.5f, skipBottom = false)
+        // Raised protective top plate & central reinforcing rib
+        mb.addBox(0f, 0.16f, hatchD * 0.5f, hatchW * 0.84f, 0.07f, hatchD * 0.78f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f, skipBottom = false)
+        // High-visibility safety yellow front lock latch bar
+        mb.addBox(0f, 0.05f, hatchD - 0.04f, 0.44f, 0.08f, 0.07f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, skipBottom = false)
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Update 11 Part 3: Larger, Cleaner, Better-Proportioned Fictional Missile Display Model.
+     * Sized (radius 0.36m, length 11.9m, compact fin span 0.76m) to nest cleanly inside each
+     * rectangular compartment (1.08m x 0.84m) and emerge cleanly upward when its bay hatch opens.
      * Purely fictional visual game asset.
      */
     private fun buildSimMissileProp(): SectorRenderChunk {
-        val mb = MeshBuilder("fx_sim_fictional_missile")
-        // 1. Rear exhaust nozzle bell (y = 0.0..0.46m)
-        mb.addCylinderY(0f, 0.00f, 0f, 0.46f, 0.36f, 0.46f, 14, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
-        // 2. Lower booster section (y = 0.46..5.20m, matte light tactical gray-green)
-        mb.addCylinderY(0f, 0.46f, 0f, 0.56f, 0.56f, 4.74f, 16, MaterialType.METAL_PAINTED, 0.72f, 0.74f, 0.70f)
-        // 3. Interstage olive-dark structural ring & tactical accent band (y = 5.20..5.85m)
-        mb.addCylinderY(0f, 5.20f, 0f, 0.58f, 0.58f, 0.42f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
-        mb.addCylinderY(0f, 5.62f, 0f, 0.575f, 0.575f, 0.22f, 16, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2])
-        // 4. Upper fuselage body (y = 5.84..8.45m)
-        mb.addCylinderY(0f, 5.84f, 0f, 0.56f, 0.54f, 2.61f, 16, MaterialType.METAL_PAINTED, 0.76f, 0.77f, 0.74f)
-        // 5. Tapered nose fairing & aerodynamic nose cone (y = 8.45..10.95m)
-        mb.addCylinderY(0f, 8.45f, 0f, 0.54f, 0.34f, 1.25f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2])
-        mb.addCylinderY(0f, 9.70f, 0f, 0.34f, 0.04f, 1.25f, 16, MaterialType.METAL_PAINTED, 0.76f, 0.26f, 0.18f)
-        // 6. 4 Cruciform Tail Stabilizer Fins (fit strictly inside 0.92m clearance of the 1.05m launch canister!)
+        val mb = MeshBuilder("fx_sim_fictional_missile_v11")
+        // 1. Rear exhaust shroud & nozzle bell (y = 0.0..0.52m)
+        mb.addCylinderY(0f, 0.00f, 0f, 0.33f, 0.26f, 0.52f, 14, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+        // 2. Lower primary display body (y = 0.52..6.10m, crisp tactical light slate-white)
+        mb.addCylinderY(0f, 0.52f, 0f, 0.36f, 0.36f, 5.58f, 16, MaterialType.METAL_PAINTED, 0.78f, 0.80f, 0.77f)
+        // 3. Mid-body olive structural ring & amber identification band (y = 6.10..6.85m)
+        mb.addCylinderY(0f, 6.10f, 0f, 0.375f, 0.375f, 0.48f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2])
+        mb.addCylinderY(0f, 6.58f, 0f, 0.372f, 0.372f, 0.26f, 16, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2])
+        // 4. Upper display fuselage (y = 6.84..9.45m)
+        mb.addCylinderY(0f, 6.84f, 0f, 0.36f, 0.35f, 2.61f, 16, MaterialType.METAL_PAINTED, 0.82f, 0.83f, 0.80f)
+        // 5. Sleek multi-step aerodynamic nose fairing & crimson-tipped cone (y = 9.45..11.95m)
+        mb.addCylinderY(0f, 9.45f, 0f, 0.35f, 0.22f, 1.30f, 16, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2])
+        mb.addCylinderY(0f, 10.75f, 0f, 0.22f, 0.03f, 1.20f, 16, MaterialType.METAL_PAINTED, 0.78f, 0.25f, 0.17f)
+        // 6. 4 Stylized Compact Cruciform Tail Fins (span 0.76m — fits cleanly inside 1.08m x 0.84m rectangular bay!)
         val finColor = Palette.STEEL_DARK
-        mb.addBox(0f, 0.55f, 0f, 1.66f, 1.32f, 0.08f, MaterialType.METAL_PAINTED, finColor[0], finColor[1], finColor[2], 0f, 1f, skipBottom = false)
-        mb.addBox(0f, 0.55f, 0f, 0.08f, 1.32f, 1.66f, MaterialType.METAL_PAINTED, finColor[0], finColor[1], finColor[2], 0f, 1f, skipBottom = false)
-        // 7. 4 Compact Upper Guide Strakes
-        mb.addBox(0f, 7.60f, 0f, 1.26f, 0.65f, 0.05f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
-        mb.addBox(0f, 7.60f, 0f, 0.05f, 0.65f, 1.26f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.62f, 0f, 0.76f, 1.38f, 0.06f, MaterialType.METAL_PAINTED, finColor[0], finColor[1], finColor[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.62f, 0f, 0.06f, 1.38f, 0.76f, MaterialType.METAL_PAINTED, finColor[0], finColor[1], finColor[2], 0f, 1f, skipBottom = false)
+        // 7. 4 Upper Guide Strakes
+        mb.addBox(0f, 8.45f, 0f, 0.74f, 0.58f, 0.04f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 8.45f, 0f, 0.04f, 0.58f, 0.74f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
         return mb.buildAndUpload()
     }
 
     private fun buildSimFlame(): SectorRenderChunk {
         val mb = MeshBuilder("fx_sim_flame_main")
-        // Proportionally scaled glowing propulsion plume strictly below the separate missile's 0.46m exhaust nozzle (y < 0)
-        mb.addCylinderY(0f, -4.4f, 0f, 0.16f, 0.56f, 4.4f, 12, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.54f, 0.12f)
-        mb.addCylinderY(0f, -2.6f, 0f, 0.09f, 0.34f, 2.6f, 10, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.95f, 0.70f)
+        mb.addCylinderY(0f, -4.4f, 0f, 0.14f, 0.42f, 4.4f, 12, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.54f, 0.12f)
+        mb.addCylinderY(0f, -2.6f, 0f, 0.08f, 0.26f, 2.6f, 10, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.95f, 0.70f)
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Update 11 Part 3: Stylized Industrial Robotic Assembly Arm (fictional non-technical visual prop)
+     * mounted along the Weapons Factory conveyor line. Pivots around its base joint (0, 0, 0).
+     */
+    private fun buildFactoryRobotArmProp(): SectorRenderChunk {
+        val mb = MeshBuilder("prop_factory_robot_arm")
+        // Lower yellow articulated boom
+        mb.addBox(0f, 0.0f, 0f, 0.24f, 1.25f, 0.24f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1.5f, skipBottom = false)
+        // Elbow servo joint
+        mb.addCylinderHorizontal(0f, 1.22f, 0f, 0.17f, 0.34f, 10, 90f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+        // Forward forearm reaching toward conveyor (+Z)
+        mb.addBox(0f, 1.12f, 0.62f, 0.18f, 0.18f, 1.24f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1.5f, skipBottom = false)
+        // Wrist gripper head & subtle cyan alignment beacon
+        mb.addBox(0f, 0.88f, 1.22f, 0.22f, 0.32f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.84f, 1.22f, 0.08f, 0.06f, 0.08f, MaterialType.EMISSIVE_LIGHT, 0.25f, 0.88f, 1.0f, 0f, 1f, skipBottom = false)
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Update 11 Part 3: Sealed Olive/Metallic Equipment Case moving smoothly along factory conveyor belts.
+     */
+    private fun buildFactoryConveyorCrateProp(): SectorRenderChunk {
+        val mb = MeshBuilder("prop_factory_conveyor_crate")
+        mb.addBox(0f, 0f, 0f, 1.15f, 0.44f, 0.72f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 1.5f)
+        mb.addBox(0f, 0.44f, 0f, 1.05f, 0.06f, 0.64f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+        mb.addBox(0f, 0.20f, 0.37f, 0.56f, 0.10f, 0.03f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
         return mb.buildAndUpload()
     }
 

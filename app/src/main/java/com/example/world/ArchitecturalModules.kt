@@ -49,6 +49,7 @@ object Palette {
     val TRACK_TERRACOTTA = floatArrayOf(0.64f, 0.30f, 0.22f)
     val WOOD_OBSTACLE = floatArrayOf(0.54f, 0.41f, 0.27f)
     val WHITE_MEDICAL = floatArrayOf(0.86f, 0.87f, 0.85f)
+    val AIRFIELD_BLUE = floatArrayOf(0.24f, 0.44f, 0.62f)
 }
 
 /**
@@ -213,8 +214,15 @@ object ArchitecturalModules {
 
         for (i in 0..bayCountX) {
             val lx = -width * 0.5f + 1.0f + i * actualStepX
-            // Front & back vertical concrete pilasters
-            mb.addBox(wx(lx, halfD + 0.08f), plinthH, wz(lx, halfD + 0.08f), 0.42f, totalH, 0.24f, MaterialType.CONCRETE, trimColor[0], trimColor[1], trimColor[2], yawDeg, 3f, LodTier.DETAIL)
+            val blocksFrontDoorway = hasEntrancePortico && kotlin.math.abs(lx) < 1.95f
+            if (!blocksFrontDoorway) {
+                // Full-height front vertical concrete pilaster (clear of doorway)
+                mb.addBox(wx(lx, halfD + 0.08f), plinthH, wz(lx, halfD + 0.08f), 0.42f, totalH, 0.24f, MaterialType.CONCRETE, trimColor[0], trimColor[1], trimColor[2], yawDeg, 3f, LodTier.DETAIL)
+            } else if (floors > 1) {
+                // Update 11: Start center pilaster cleanly above ground floor doorway so entrance is 100% unobstructed!
+                mb.addBox(wx(lx, halfD + 0.08f), plinthH + floorHeight, wz(lx, halfD + 0.08f), 0.42f, (floors - 1) * floorHeight, 0.24f, MaterialType.CONCRETE, trimColor[0], trimColor[1], trimColor[2], yawDeg, 3f, LodTier.DETAIL)
+            }
+            // Back vertical concrete pilaster
             mb.addBox(wx(lx, -halfD - 0.08f), plinthH, wz(lx, -halfD - 0.08f), 0.42f, totalH, 0.24f, MaterialType.CONCRETE, trimColor[0], trimColor[1], trimColor[2], yawDeg, 3f, LodTier.DETAIL)
         }
 
@@ -264,10 +272,20 @@ object ArchitecturalModules {
             // Safety railing
             mb.addBox(wx(0f, halfD + walkD - 0.08f), walkY + 0.95f, wz(0f, halfD + walkD - 0.08f), width, 0.09f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
             mb.addBox(wx(0f, halfD + walkD - 0.08f), walkY + 0.52f, wz(0f, halfD + walkD - 0.08f), width, 0.06f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
-            // Support columns under balcony
+            // Support columns under balcony (Update 11: strictly keep center doorway clear, flanking at ±2.55m if needed!)
             val colCount = max(3, (width / 5.5f).toInt())
+            var placedFlank = false
             for (c in 0..colCount) {
                 val lx = -width * 0.5f + 0.4f + (width - 0.8f) * (c.toFloat() / colCount)
+                if (hasEntrancePortico && kotlin.math.abs(lx) < 2.25f) {
+                    if (!placedFlank) {
+                        placedFlank = true
+                        for (flankX in floatArrayOf(-2.55f, 2.55f)) {
+                            mb.addBox(wx(flankX, halfD + walkD - 0.18f), 0f, wz(flankX, halfD + walkD - 0.18f), 0.24f, walkY + 1.0f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+                        }
+                    }
+                    continue
+                }
                 mb.addBox(wx(lx, halfD + walkD - 0.18f), 0f, wz(lx, halfD + walkD - 0.18f), 0.24f, walkY + 1.0f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
             }
             // Exterior side stairs up to second-floor walkway

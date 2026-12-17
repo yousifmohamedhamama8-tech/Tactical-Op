@@ -57,4 +57,7 @@
     <string name="zone_support_facilities">Medical, Canteen &amp; Utilities</string>
     <string name="zone_airfield">Military Airfield &amp; Helipad</string>
     <string name="zone_perimeter_tower">Perimeter Watchtower &amp; Road</string>
+    <string name="zone_weapons_factory">Weapons Factory</string>
+    <string name="zone_missile_production">Missile Production Facility</string>
+    <string name="zone_missile_storage">Missile Storage Facility</string>
 </resources>

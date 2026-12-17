@@ -162,7 +162,44 @@ object LogisticsAndVegetationBuilder {
             TreeSpot(-124f, 24f, 1.04f, cypress = false),
             // North Perimeter & Air Defense Margin
             TreeSpot(-34f, -104f, 1.05f, cypress = true),
-            TreeSpot(34f, -104f, 1.05f, cypress = true)
+            TreeSpot(34f, -104f, 1.05f, cypress = true),
+            // Update 11 Expanded Landscaping: Roadsides, Open Courtyards, Industrial Sector, Airfield & Perimeter
+            TreeSpot(-39f, -12f, 0.96f, cypress = true),
+            TreeSpot(-39f, 22f, 1.04f, cypress = false),
+            TreeSpot(39f, -12f, 0.96f, cypress = true),
+            TreeSpot(39f, 22f, 1.04f, cypress = false),
+            TreeSpot(-18f, 39f, 0.90f, cypress = true),
+            TreeSpot(18f, 39f, 0.90f, cypress = true),
+            TreeSpot(-36f, 64f, 1.02f, cypress = false),
+            TreeSpot(-36f, 88f, 0.96f, cypress = true),
+            TreeSpot(48.5f, 94f, 1.05f, cypress = false),
+            TreeSpot(82f, 94f, 0.98f, cypress = true),
+            TreeSpot(118f, 96f, 1.06f, cypress = false),
+            // Around Northern Weapons Factory, Missile Production & Storage outer landscaped verges
+            TreeSpot(-38f, -64f, 1.04f, cypress = false),
+            TreeSpot(-38f, -86f, 0.98f, cypress = true),
+            TreeSpot(-6f, -64f, 0.92f, cypress = true),
+            TreeSpot(-6f, -96f, 1.00f, cypress = false),
+            TreeSpot(32f, -66f, 0.96f, cypress = true),
+            TreeSpot(32f, -94f, 1.05f, cypress = false),
+            // Airfield Perimeter & Approach Greenbelt (strictly clear of runway & aprons!)
+            TreeSpot(142f, -34f, 1.02f, cypress = true),
+            TreeSpot(142f, 14f, 0.98f, cypress = false),
+            TreeSpot(142f, 58f, 1.06f, cypress = false),
+            TreeSpot(178f, 62f, 1.00f, cypress = true),
+            TreeSpot(216f, 62f, 1.04f, cypress = false),
+            TreeSpot(256f, -54f, 1.08f, cypress = true),
+            TreeSpot(194f, -54f, 0.98f, cypress = false),
+            // Outer Desert Approach & Perimeter Oasis Clusters
+            TreeSpot(-28f, 146f, 1.12f, cypress = false),
+            TreeSpot(28f, 154f, 1.06f, cypress = true),
+            TreeSpot(-32f, 188f, 1.15f, cypress = false),
+            TreeSpot(32f, 202f, 1.08f, cypress = false),
+            TreeSpot(-28f, 238f, 1.04f, cypress = true),
+            TreeSpot(30f, 252f, 1.10f, cypress = false),
+            TreeSpot(-148f, -60f, 1.12f, cypress = false),
+            TreeSpot(-148f, 12f, 1.04f, cypress = true),
+            TreeSpot(-148f, 84f, 1.10f, cypress = false)
         )
         for (t in interiorTrees) {
             ArchitecturalModules.addTree(mb, t.x, t.z, t.scale, t.cypress)
@@ -177,11 +214,27 @@ object LogisticsAndVegetationBuilder {
             124f to 84f, 124f to 104f, -124f to 40f, -124f to 66f,
             -124f to 106f, -36f to -30f, 36f to -30f, -22f to -104f,
             22f to -104f, -118f to -106f, 120f to -40f,
+            // Update 11 expanded shrubs & desert plants across perimeter, industrial verge & airfield edge
+            -38f to -54f, -6f to -82f, 34f to -80f, 144f to -18f,
+            144f to 36f, 182f to -54f, 224f to -54f, 260f to 62f,
+            -28f to 132f, 28f to 134f, -146f to -24f, -146f to 46f,
             // Outer desert approach flanking bushes (well outside road shoulders X = ±16..±28)
             -22f to 148f, 22f to 156f, -25f to 192f, 25f to 206f, -22f to 244f, 24f to 258f
         )
         for ((idx, pt) in bushClusters.withIndex()) {
             addDesertBushCluster(mb, pt.first, pt.second, scale = 0.85f + (idx % 3) * 0.18f)
+        }
+
+        // Update 11: Natural Desert Rocks & Boulders along outer perimeter & landscaped beds (zero path blocking)
+        val desertRocks = listOf(
+            Triple(-35f, 138f, 1.3f), Triple(35f, 144f, 1.5f), Triple(-34f, 180f, 1.7f),
+            Triple(36f, 196f, 1.4f), Triple(-32f, 232f, 1.6f), Triple(34f, 246f, 1.3f),
+            Triple(-146f, -86f, 1.8f), Triple(-148f, -10f, 1.5f), Triple(-146f, 68f, 1.7f),
+            Triple(142f, -54f, 1.4f), Triple(208f, -56f, 1.6f), Triple(268f, -48f, 1.8f),
+            Triple(268f, 52f, 1.5f), Triple(-38f, -108f, 1.3f), Triple(38f, -108f, 1.4f)
+        )
+        for ((rx, rz, sc) in desertRocks) {
+            addNaturalRockCluster(mb, rx, rz, sc)
         }
 
         return mb.buildAndUpload()
@@ -217,6 +270,13 @@ object LogisticsAndVegetationBuilder {
         mb.addDome(cx, 0.02f, cz, 0.92f * scale, 0.62f * scale, 0.88f * scale, 4, 7, MaterialType.FOLIAGE, g1[0], g1[1], g1[2], LodTier.DETAIL)
         mb.addDome(cx + 0.55f * scale, 0.02f, cz - 0.35f * scale, 0.65f * scale, 0.48f * scale, 0.64f * scale, 4, 6, MaterialType.FOLIAGE, g2[0], g2[1], g2[2], LodTier.DETAIL)
         mb.addDome(cx - 0.48f * scale, 0.02f, cz + 0.32f * scale, 0.58f * scale, 0.42f * scale, 0.55f * scale, 4, 6, MaterialType.FOLIAGE, g2[0] * 0.92f, g2[1] * 0.96f, g2[2] * 0.85f, LodTier.DETAIL)
+    }
+
+    private fun addNaturalRockCluster(mb: MeshBuilder, cx: Float, cz: Float, scale: Float) {
+        val r1 = floatArrayOf(0.56f, 0.50f, 0.41f)
+        val r2 = floatArrayOf(0.47f, 0.42f, 0.35f)
+        mb.addDome(cx, -0.05f, cz, 1.15f * scale, 0.68f * scale, 0.95f * scale, 4, 6, MaterialType.TERRAIN_GROUND, r1[0], r1[1], r1[2], LodTier.DETAIL)
+        mb.addDome(cx + 0.78f * scale, -0.05f, cz + 0.42f * scale, 0.65f * scale, 0.44f * scale, 0.62f * scale, 3, 5, MaterialType.TERRAIN_GROUND, r2[0], r2[1], r2[2], LodTier.DETAIL)
     }
 
     private data class QuadPatch(val x: Float, val z: Float, val w: Float, val d: Float, val isGrass: Boolean)

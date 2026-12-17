@@ -430,8 +430,9 @@ object BaseSpecializedZonesBuilder {
         mb.addBox(106.9f, 0.2f, -66f, 0.35f, 3.6f, 4.6f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
         colliders.add(AABB(106.8f, 0f, -75.2f, 121.2f, 7.2f, -56.8f))
 
-        // Large Safety-Striped Display Pads + 2 Fictional 12x12 Heavy Transporters
-        // Pad 01 (X=82) animates its main large cylindrical object directly; Pad 02 (X=94) remains static display.
+        // Update 11 Part 3: BOTH Pad 01 (X=82, Vehicle A) and Pad 02 (X=94, Vehicle B) now use the matching
+        // redesigned 4-compartment rectangular display housing, 4 independent hatches, hydraulic support arms,
+        // and larger proportional fictional missile display models rendered dynamically!
         for (tx in floatArrayOf(82f, 94f)) {
             mb.addGroundQuad(tx, 0.08f, -69f, 7.6f, 20.5f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 3f, LodTier.DETAIL)
             mb.addGroundQuad(tx, 0.083f, -69f, 6.8f, 19.6f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 3f, LodTier.DETAIL)
@@ -441,7 +442,7 @@ object BaseSpecializedZonesBuilder {
                 cx = tx,
                 cz = -69f,
                 yawDeg = 0f,
-                includeStaticCanister = (tx != 82f)
+                includeStaticCanister = false
             )
         }
 

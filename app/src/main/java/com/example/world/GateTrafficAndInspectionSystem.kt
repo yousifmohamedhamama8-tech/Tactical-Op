@@ -98,7 +98,10 @@ class ActiveGateVehicle(
     val supplyQtyLabel: String?,
     var status: InspectionStatus = InspectionStatus.APPROACHING,
     var inspectionTimerSec: Float = 0f,
-    var reversingOut: Boolean = false
+    var reversingOut: Boolean = false,
+    var stuckTimerSec: Float = 0f,
+    var bypassTimerSec: Float = 0f,
+    var lastProgressZ: Float = z
 ) {
     fun toRecord(clockLabel: String): GateInspectionRecord = GateInspectionRecord(
         id = id,
@@ -343,10 +346,10 @@ class GateTrafficAndInspectionSystem {
                 }
             }
 
-            val mustStopForQueue = minAheadGap < SAFE_QUEUE_SPACING
+            val mustStopForQueue = minAheadGap < SAFE_QUEUE_SPACING && veh.bypassTimerSec <= 0f
             val atStopLine = veh.z <= ENTRY_STOP_Z + 0.6f && veh.z >= ENTRY_STOP_Z - 2.2f
 
-            var targetSpeed = 8.2f
+            var targetSpeed = 11.5f
             when (veh.status) {
                 InspectionStatus.APPROACHING -> {
                     if (veh.z <= ENTRY_STOP_Z + 0.4f && veh.z > GATE_Z) {
@@ -354,8 +357,8 @@ class GateTrafficAndInspectionSystem {
                         veh.status = InspectionStatus.PENDING_INSPECTION
                         veh.inspectionTimerSec = 0f
                         targetSpeed = 0f
-                    } else if (veh.z < ENTRY_STOP_Z + 14f) {
-                        targetSpeed = 3.6f
+                    } else if (veh.z < ENTRY_STOP_Z + 16f) {
+                        targetSpeed = 4.6f
                     }
                 }
                 InspectionStatus.PENDING_INSPECTION -> {
@@ -375,14 +378,14 @@ class GateTrafficAndInspectionSystem {
                     if (entryBarrierAngleDeg < 66f && veh.z > GATE_Z + 1.5f) {
                         targetSpeed = 0f
                     } else {
-                        targetSpeed = 6.8f
+                        targetSpeed = 9.2f
                         if (veh.z < GATE_Z - 6.5f) {
                             veh.status = InspectionStatus.CLEARING
                         }
                     }
                 }
                 InspectionStatus.CLEARING -> {
-                    targetSpeed = 8.5f
+                    targetSpeed = 12.0f
                     if (veh.z <= BASE_STAGING_Z) {
                         veh.status = InspectionStatus.EXITED
                         toRemove.add(veh)
@@ -395,7 +398,28 @@ class GateTrafficAndInspectionSystem {
                 targetSpeed = 0f
             }
 
-            veh.speedMps += (targetSpeed - veh.speedMps) * (1f - exp(-4.8f * clampedDt))
+            // Update 11: Stuck detection & gentle lateral bypass recovery if a parked obstacle blocks the entry lane
+            if (veh.status != InspectionStatus.PENDING_INSPECTION) {
+                if (abs(veh.z - veh.lastProgressZ) > 0.5f) {
+                    veh.lastProgressZ = veh.z
+                    veh.stuckTimerSec = 0f
+                } else {
+                    veh.stuckTimerSec += clampedDt
+                    if (veh.stuckTimerSec > 5.5f) {
+                        veh.stuckTimerSec = 0f
+                        veh.bypassTimerSec = 3.0f
+                    }
+                }
+            }
+            if (veh.bypassTimerSec > 0f) {
+                veh.bypassTimerSec = (veh.bypassTimerSec - clampedDt).coerceAtLeast(0f)
+                val targetX = ENTRY_LANE_X + 1.85f
+                veh.x += (targetX - veh.x) * (1f - exp(-3.5f * clampedDt))
+            } else {
+                veh.x += (ENTRY_LANE_X - veh.x) * (1f - exp(-3.5f * clampedDt))
+            }
+
+            veh.speedMps += (targetSpeed - veh.speedMps) * (1f - exp(-5.6f * clampedDt))
             if (veh.speedMps < 0.05f) veh.speedMps = 0f
             veh.yawDeg = 180f // Facing North (-Z)
             veh.z -= veh.speedMps * clampedDt
@@ -422,8 +446,8 @@ class GateTrafficAndInspectionSystem {
                 }
             }
 
-            val mustStopForQueue = minAheadGap < SAFE_QUEUE_SPACING
-            var targetSpeed = 8.4f
+            val mustStopForQueue = minAheadGap < SAFE_QUEUE_SPACING && veh.bypassTimerSec <= 0f
+            var targetSpeed = 11.8f
 
             when (veh.status) {
                 InspectionStatus.APPROACHING -> {
@@ -432,15 +456,15 @@ class GateTrafficAndInspectionSystem {
                         veh.status = InspectionStatus.PENDING_INSPECTION
                         veh.inspectionTimerSec = 0f
                         targetSpeed = 0f
-                    } else if (veh.z > EXIT_STOP_Z - 14f) {
-                        targetSpeed = 3.8f
+                    } else if (veh.z > EXIT_STOP_Z - 16f) {
+                        targetSpeed = 4.8f
                     }
                 }
                 InspectionStatus.PENDING_INSPECTION -> {
                     targetSpeed = 0f
                     veh.inspectionTimerSec += clampedDt
-                    // Outgoing guard check completes cleanly in 3.2 seconds and logs exit
-                    if (veh.inspectionTimerSec >= 3.2f) {
+                    // Outgoing guard check completes cleanly in 3.0 seconds and logs exit
+                    if (veh.inspectionTimerSec >= 3.0f) {
                         veh.status = InspectionStatus.APPROVED
                         exitBarrierHoldOpenTimer = 5.0f
                         totalOutgoingCount++
@@ -452,14 +476,14 @@ class GateTrafficAndInspectionSystem {
                     if (exitBarrierAngleDeg < 66f && veh.z < GATE_Z - 1.5f) {
                         targetSpeed = 0f
                     } else {
-                        targetSpeed = 7.4f
+                        targetSpeed = 9.6f
                         if (veh.z > GATE_Z + 7.5f) {
                             veh.status = InspectionStatus.CLEARING
                         }
                     }
                 }
                 InspectionStatus.CLEARING -> {
-                    targetSpeed = 9.5f
+                    targetSpeed = 13.5f
                     if (veh.z >= SPAWN_FAR_Z + 12f) {
                         veh.status = InspectionStatus.EXITED
                         toRemove.add(veh)
@@ -470,7 +494,27 @@ class GateTrafficAndInspectionSystem {
 
             if (mustStopForQueue) targetSpeed = 0f
 
-            veh.speedMps += (targetSpeed - veh.speedMps) * (1f - exp(-4.8f * clampedDt))
+            if (veh.status != InspectionStatus.PENDING_INSPECTION) {
+                if (abs(veh.z - veh.lastProgressZ) > 0.5f) {
+                    veh.lastProgressZ = veh.z
+                    veh.stuckTimerSec = 0f
+                } else {
+                    veh.stuckTimerSec += clampedDt
+                    if (veh.stuckTimerSec > 5.5f) {
+                        veh.stuckTimerSec = 0f
+                        veh.bypassTimerSec = 3.0f
+                    }
+                }
+            }
+            if (veh.bypassTimerSec > 0f) {
+                veh.bypassTimerSec = (veh.bypassTimerSec - clampedDt).coerceAtLeast(0f)
+                val targetX = EXIT_LANE_X - 1.85f
+                veh.x += (targetX - veh.x) * (1f - exp(-3.5f * clampedDt))
+            } else {
+                veh.x += (EXIT_LANE_X - veh.x) * (1f - exp(-3.5f * clampedDt))
+            }
+
+            veh.speedMps += (targetSpeed - veh.speedMps) * (1f - exp(-5.6f * clampedDt))
             if (veh.speedMps < 0.05f) veh.speedMps = 0f
             veh.yawDeg = 0f // Facing South (+Z)
             veh.z += veh.speedMps * clampedDt

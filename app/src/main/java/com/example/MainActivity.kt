@@ -2,6 +2,7 @@ package com.example
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -20,7 +21,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.engine.AdvancedGraphicsPreferences
 import com.example.engine.GameProgressPreferences
+import com.example.engine.HudLayoutPreferences
 import com.example.engine.TimePreferences
 import com.example.engine.WeatherPreferences
 import com.example.ui.AppLanguage
@@ -47,11 +50,14 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         configureImmersiveMode()
 
-        // Restore persisted Language, 24h Time Progression settings, Dynamic Weather settings, and Saved Game Progress
+        // Restore persisted Language, 24h Time Progression, Dynamic Weather, Saved Progress, Advanced Graphics & HUD Layout
+        val maxRefreshHz = detectMaxDisplayRefreshRateHz()
         viewModel.initLanguage(LanguagePreferences.load(this))
         viewModel.initTimeSettings(TimePreferences.load(this))
         viewModel.initWeatherSettings(WeatherPreferences.load(this))
         viewModel.initGameProgress(GameProgressPreferences.load(this))
+        viewModel.initAdvancedGraphics(AdvancedGraphicsPreferences.load(this, maxRefreshHz), maxRefreshHz)
+        viewModel.initHudLayout(HudLayoutPreferences.load(this))
 
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -73,6 +79,7 @@ class MainActivity : ComponentActivity() {
                             worldTimeController = viewModel.worldTimeController,
                             weatherController = viewModel.weatherController,
                             graphicsQuality = uiState.graphicsQuality,
+                            advancedGraphics = uiState.advancedGraphics,
                             timeOfDay = uiState.timeOfDay,
                             language = uiState.language,
                             isMainMenuActive = isMainMenu || isIntro,
@@ -272,6 +279,8 @@ class MainActivity : ComponentActivity() {
                                 onTriggerFormation = viewModel::triggerMorningFormation,
                                 onInspectFormation = viewModel::inspectMorningFormation,
                                 onSelectMissileCompartments = viewModel::selectMissileCompartmentCount,
+                                onSelectMissileVehicle = viewModel::selectMissileVehicle,
+                                onSelectSingleMissileCompartment = viewModel::selectSingleMissileCompartment,
                                 onSetIntroEnabled = { enabled ->
                                     viewModel.setIntroCinematicEnabled(enabled)
                                     GameProgressPreferences.saveSettingsOnly(
@@ -280,6 +289,27 @@ class MainActivity : ComponentActivity() {
                                         viewModel.uiState.value.isAudioMuted,
                                         enabled
                                     )
+                                },
+                                onSummonUnits = viewModel::summonUnits,
+                                onSummonAllUnits = viewModel::summonAllUnits,
+                                onDismissUnits = viewModel::dismissUnits,
+                                onDismissAllUnits = viewModel::dismissAllUnits,
+                                onSalute = viewModel::triggerPlayerSalute,
+                                onUpdateAdvancedGraphics = { adv ->
+                                    val savedAdv = viewModel.updateAdvancedGraphics(adv)
+                                    AdvancedGraphicsPreferences.save(this@MainActivity, savedAdv)
+                                },
+                                onApplyRecommendedGraphics = {
+                                    val rec = viewModel.applyRecommendedGraphics()
+                                    AdvancedGraphicsPreferences.save(this@MainActivity, rec)
+                                },
+                                onUpdateHudLayout = { layout ->
+                                    val savedLayout = viewModel.updateHudLayout(layout)
+                                    HudLayoutPreferences.save(this@MainActivity, savedLayout)
+                                },
+                                onResetHudLayout = {
+                                    val reset = viewModel.resetHudLayout()
+                                    HudLayoutPreferences.save(this@MainActivity, reset)
                                 }
                             )
                         }
@@ -325,9 +355,26 @@ class MainActivity : ComponentActivity() {
         )
     }
 
+    private fun detectMaxDisplayRefreshRateHz(): Float {
+        return try {
+            val disp = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                display
+            } else {
+                @Suppress("DEPRECATION")
+                windowManager.defaultDisplay
+            }
+            val maxModeHz = disp?.supportedModes?.maxOfOrNull { it.refreshRate } ?: disp?.refreshRate ?: 60f
+            maxModeHz.coerceIn(30f, 120f)
+        } catch (_: Throwable) {
+            60f
+        }
+    }
+
     private fun persistAllState() {
         TimePreferences.save(this, viewModel.worldTimeController.snapshotSettings())
         WeatherPreferences.save(this, viewModel.weatherController.snapshotSettings())
+        AdvancedGraphicsPreferences.save(this, viewModel.uiState.value.advancedGraphics)
+        HudLayoutPreferences.save(this, viewModel.uiState.value.hudLayout)
         val progress = viewModel.snapshotSavedProgress()
         if (progress.hasSavedSession) {
             persistProgress(progress)

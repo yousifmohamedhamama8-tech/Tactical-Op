@@ -11,10 +11,12 @@ import com.example.engine.PlayerAnimState
 import com.example.engine.TimeOfDay
 import com.example.engine.WeatherCondition
 import com.example.engine.WorldTimePeriod
+import com.example.world.BaseUnitId
 import com.example.world.FormationPhase
 import com.example.world.HelicopterFlightPhase
 import com.example.world.InspectionStatus
 import com.example.world.NightRoutinePhase
+import com.example.world.UnitSummonStatus
 
 enum class AppLanguage(
     val code: String,
@@ -290,6 +292,74 @@ data class Phase10Strings(
     val cmdNightSpotlightsOff: String
 )
 
+/**
+ * Update 11 localized UI strings (Unit Summoning & Auto-Dismissal, Redesigned 3-Tab Settings,
+ * 120 FPS Graphics Options, Live HUD Customizer, Enlarged Pop-Up Map, Salute, Dual 4-Bay Missile Vehicles).
+ */
+data class Update11Strings(
+    val btnSummonUnits: String,
+    val cdSummonUnits: String,
+    val summonPanelTitle: String,
+    val summonPanelSubtitle: String,
+    val btnSummonSelected: String,
+    val btnSummonAll: String,
+    val btnDismissSelected: String,
+    val btnDismissAll: String,
+    val unitStatusIdle: String,
+    val unitStatusOrdered: String,
+    val unitStatusForming: String,
+    val unitStatusInFormation: String,
+    val unitStatusDismissing: String,
+    val autoDismissBannerPrefix: String,
+    val autoDismissReturnHint: String,
+    val btnSalute: String,
+    val cdSalute: String,
+    // Redesigned 3-Tab Settings
+    val settingsTabGraphics: String,
+    val settingsTabTimeWeather: String,
+    val settingsTabControlsHud: String,
+    val labelTargetFps: String,
+    val displayMaxHzFmt: String,
+    val labelResolutionScale: String,
+    val labelDynamicResolution: String,
+    val labelShadowQuality: String,
+    val labelViewDistance: String,
+    val labelEffectsQuality: String,
+    val btnAutoRecommendGraphics: String,
+    val optOff: String,
+    val optLow: String,
+    val optMedium: String,
+    val optHigh: String,
+    val optNear: String,
+    val optFar: String,
+    val optUltra: String,
+    // HUD Customization
+    val btnCustomizeHud: String,
+    val btnRestoreDefaultHud: String,
+    val hudCustomizerTitle: String,
+    val hudCustomizerHint: String,
+    val labelButtonSize: String,
+    val labelHudOpacity: String,
+    val labelCameraSensitivity: String,
+    val btnSaveHudLayout: String,
+    // Enlarged Pop-Up Base Map
+    val btnMap: String,
+    val cdMap: String,
+    val mapTitle: String,
+    val mapSubtitle: String,
+    val mapZoomIn: String,
+    val mapZoomOut: String,
+    val mapResetView: String,
+    val mapLegendBuildings: String,
+    val mapLegendUnits: String,
+    val mapLegendAirfield: String,
+    val mapLegendIndustrial: String,
+    // Dual 4-Bay Missile Display Vehicles
+    val vehicleALabel: String,
+    val vehicleBLabel: String,
+    val singleBayPrefix: String
+)
+
 data class LocalizedStrings(
     val language: AppLanguage,
     // Top HUD & Navigation
@@ -531,6 +601,7 @@ data class LocalizedStrings(
     val p6: Phase06Strings,
     val p9: Phase09Strings,
     val p10: Phase10Strings,
+    val u11: Update11Strings,
     val menu: MainMenuStrings
 ) {
     // Delegating Phase 06 getters (keeps primary constructor compact under JVM 255-slot limit)
@@ -643,6 +714,9 @@ data class LocalizedStrings(
             "training_area" -> "Military Training Area"
             "support_facilities" -> "Medical, Canteen & Support"
             "airfield" -> "Military Airfield (SEC-K)"
+            "weapons_factory" -> "Weapons Factory (SEC-L)"
+            "missile_production" -> "Missile Production Facility (SEC-M)"
+            "missile_storage" -> "Missile Storage Depot (SEC-N)"
             "perimeter" -> "Perimeter Security Road"
             else -> "Base Operations Zone"
         }
@@ -657,6 +731,9 @@ data class LocalizedStrings(
             "training_area" -> "منطقة التدريب العسكري"
             "support_facilities" -> "المرافق الطبية والمطعم والدعم"
             "airfield" -> "المطار العسكري والمهبط (قطاع K)"
+            "weapons_factory" -> "مصنع الأسلحة الافتراضي (قطاع L)"
+            "missile_production" -> "مصنع إنتاج الصواريخ (قطاع M)"
+            "missile_storage" -> "مستودع تخزين الصواريخ (قطاع N)"
             "perimeter" -> "طريق الدوريات والمحيط الأمني"
             else -> "منطقة عمليات القاعدة"
         }
@@ -674,6 +751,9 @@ data class LocalizedStrings(
             "training_area" -> "TRAINING"
             "support_facilities" -> "SUPPORT"
             "airfield" -> "AIRFIELD"
+            "weapons_factory" -> "FACTORY"
+            "missile_production" -> "MSL PROD"
+            "missile_storage" -> "MSL STORE"
             else -> "PERIMETER"
         }
         AppLanguage.ARABIC -> when (sectorId) {
@@ -687,8 +767,22 @@ data class LocalizedStrings(
             "training_area" -> "التدريب"
             "support_facilities" -> "الدعم"
             "airfield" -> "المطار"
+            "weapons_factory" -> "المصنع"
+            "missile_production" -> "إنتاج الصواريخ"
+            "missile_storage" -> "مخزن الصواريخ"
             else -> "المحيط"
         }
+    }
+
+    fun unitLabel(unit: BaseUnitId): String =
+        if (language == AppLanguage.ARABIC) unit.labelAr else unit.labelEn
+
+    fun translateUnitStatus(status: UnitSummonStatus): String = when (status) {
+        UnitSummonStatus.IDLE -> u11.unitStatusIdle
+        UnitSummonStatus.ORDERED -> u11.unitStatusOrdered
+        UnitSummonStatus.FORMING -> u11.unitStatusForming
+        UnitSummonStatus.IN_FORMATION -> u11.unitStatusInFormation
+        UnitSummonStatus.DISMISSING -> u11.unitStatusDismissing
     }
 
     fun translateWeatherCondition(cond: WeatherCondition): String =
@@ -782,6 +876,8 @@ data class LocalizedStrings(
             PlayerAnimState.DRIVING -> "قيادة"
             PlayerAnimState.OPERATING_CONSOLE -> "تشغيل اللوحة"
             PlayerAnimState.MAINTENANCE_INSPECT -> "فحص وصيانة"
+            PlayerAnimState.CLIMBING_STAIRS -> "صعود الدرج"
+            PlayerAnimState.SALUTING -> "تحية عسكرية"
         }
     }
 
@@ -820,6 +916,12 @@ data class LocalizedStrings(
             raw.contains("TRAINING", true) -> "قاعة التدريب العسكري"
             raw.contains("MEDICAL", true) || raw.contains("HOSPITAL", true) -> "المستشفى العسكري"
             raw.contains("CANTEEN", true) || raw.contains("KITCHEN", true) -> "مطعم ومطبخ القاعدة"
+            raw.contains("PARADE PLATFORM", true) -> "منصة العرض العسكري"
+            raw.contains("WEAPONS FACTORY", true) -> "مصنع الأسلحة"
+            raw.contains("MISSILE PRODUCTION", true) -> "مصنع إنتاج الصواريخ"
+            raw.contains("MISSILE STORAGE", true) -> "مستودع تخزين الصواريخ"
+            raw.contains("CONTROL TOWER", true) -> "برج مراقبة المطار"
+            raw.contains("SUPPLY STORAGE", true) -> "مخزن التموين والغذاء"
             else -> raw
         }
     }
@@ -1356,6 +1458,65 @@ data class LocalizedStrings(
                 cmdNightSpotlightsOn = "SWEEPING",
                 cmdNightSpotlightsOff = "DAYTIME STANDBY"
             ),
+            u11 = Update11Strings(
+                btnSummonUnits = "SUMMON UNITS",
+                cdSummonUnits = "Open Commander Unit Summon Panel",
+                summonPanelTitle = "COMMANDER UNIT SUMMONING",
+                summonPanelSubtitle = "Select individual units or all base units to assemble in separated blocks on the Central Parade Ground.",
+                btnSummonSelected = "SUMMON SELECTED",
+                btnSummonAll = "SUMMON ALL UNITS",
+                btnDismissSelected = "DISMISS SELECTED",
+                btnDismissAll = "DISMISS ALL UNITS",
+                unitStatusIdle = "ON DUTY",
+                unitStatusOrdered = "ORDERED",
+                unitStatusForming = "FORMING",
+                unitStatusInFormation = "IN FORMATION",
+                unitStatusDismissing = "RETURNING",
+                autoDismissBannerPrefix = "FORMATION AUTO-DISMISS IN",
+                autoDismissReturnHint = "Return to Parade Ground to hold",
+                btnSalute = "SALUTE",
+                cdSalute = "Perform military salute",
+                settingsTabGraphics = "GRAPHICS",
+                settingsTabTimeWeather = "TIME & WEATHER",
+                settingsTabControlsHud = "CONTROLS & HUD",
+                labelTargetFps = "TARGET FRAME RATE (FPS)",
+                displayMaxHzFmt = "DISPLAY MAX",
+                labelResolutionScale = "RESOLUTION SCALE",
+                labelDynamicResolution = "DYNAMIC RESOLUTION SCALING",
+                labelShadowQuality = "SHADOW QUALITY",
+                labelViewDistance = "VIEW DISTANCE",
+                labelEffectsQuality = "EFFECTS QUALITY",
+                btnAutoRecommendGraphics = "AUTO-RECOMMEND FOR DEVICE",
+                optOff = "OFF",
+                optLow = "LOW",
+                optMedium = "MEDIUM",
+                optHigh = "HIGH",
+                optNear = "NEAR",
+                optFar = "FAR",
+                optUltra = "ULTRA",
+                btnCustomizeHud = "CUSTOMIZE HUD LAYOUT",
+                btnRestoreDefaultHud = "RESTORE DEFAULT HUD",
+                hudCustomizerTitle = "LIVE HUD LAYOUT EDITOR",
+                hudCustomizerHint = "Drag controls on screen · Adjust size & opacity · Save when ready",
+                labelButtonSize = "BUTTON SIZE",
+                labelHudOpacity = "HUD TRANSPARENCY",
+                labelCameraSensitivity = "CAMERA SENSITIVITY",
+                btnSaveHudLayout = "SAVE LAYOUT",
+                btnMap = "MAP",
+                cdMap = "Open Enlarged Military Base Map",
+                mapTitle = "IRON BASE TACTICAL MAP",
+                mapSubtitle = "Pinch/Zoom or Drag to Pan · Tap any sector marker to deploy",
+                mapZoomIn = "ZOOM IN",
+                mapZoomOut = "ZOOM OUT",
+                mapResetView = "RESET",
+                mapLegendBuildings = "Core Base",
+                mapLegendUnits = "Summoned Units",
+                mapLegendAirfield = "Airfield (SEC-K)",
+                mapLegendIndustrial = "Industrial (L–N)",
+                vehicleALabel = "VEH A · PAD 01",
+                vehicleBLabel = "VEH B · PAD 02",
+                singleBayPrefix = "BAY"
+            ),
             menu = MainMenuStrings(
                 gameTitle = "IRON BASE",
                 gameSubtitleAr = null,
@@ -1800,6 +1961,65 @@ data class LocalizedStrings(
                 cmdNightSpotlightsTitle = "كشافات الأمن الليلي الدوّارة",
                 cmdNightSpotlightsOn = "مسح نشط",
                 cmdNightSpotlightsOff = "استعداد نهاري"
+            ),
+            u11 = Update11Strings(
+                btnSummonUnits = "استدعاء الوحدات",
+                cdSummonUnits = "فتح لوحة استدعاء الوحدات العسكرية",
+                summonPanelTitle = "إدارة واستدعاء وحدات القاعدة",
+                summonPanelSubtitle = "اختر وحدة أو عدة وحدات أو جميع الوحدات للتجمع في كتل منفصلة ومنظمة بساحة العرض المركزية.",
+                btnSummonSelected = "استدعاء المحدد",
+                btnSummonAll = "استدعاء جميع الوحدات",
+                btnDismissSelected = "انصراف المحدد",
+                btnDismissAll = "انصراف جميع الوحدات",
+                unitStatusIdle = "في الخدمة",
+                unitStatusOrdered = "تم الأمر",
+                unitStatusForming = "قيد التجمع",
+                unitStatusInFormation = "في التشكيل",
+                unitStatusDismissing = "عائد للخدمة",
+                autoDismissBannerPrefix = "انصراف تلقائي للتشكيل خلال",
+                autoDismissReturnHint = "عُد لساحة العرض للإبقاء على التشكيل",
+                btnSalute = "تحية",
+                cdSalute = "أداء التحية العسكرية",
+                settingsTabGraphics = "الرسوميات",
+                settingsTabTimeWeather = "الوقت والطقس",
+                settingsTabControlsHud = "التحكم والواجهة",
+                labelTargetFps = "معدل الإطارات المستهدف (FPS)",
+                displayMaxHzFmt = "أقصى تردد للشاشة",
+                labelResolutionScale = "مقياس الدقة",
+                labelDynamicResolution = "تحجيم الدقة الديناميكي",
+                labelShadowQuality = "جودة الظلال",
+                labelViewDistance = "مسافة الرؤية",
+                labelEffectsQuality = "جودة المؤثرات",
+                btnAutoRecommendGraphics = "ضبط تلقائي مناسب للجهاز",
+                optOff = "إيقاف",
+                optLow = "منخفض",
+                optMedium = "متوسط",
+                optHigh = "عالي",
+                optNear = "قريب",
+                optFar = "بعيد",
+                optUltra = "فائق",
+                btnCustomizeHud = "تخصيص مواقع أزرار الواجهة",
+                btnRestoreDefaultHud = "استعادة الواجهة الافتراضية",
+                hudCustomizerTitle = "محرر واجهة التحكم المباشر",
+                hudCustomizerHint = "اسحب الأزرار على الشاشة · عدّل الحجم والشفافية · ثم احفظ التخطيط",
+                labelButtonSize = "حجم الأزرار",
+                labelHudOpacity = "شفافية الواجهة",
+                labelCameraSensitivity = "حساسية الكاميرا",
+                btnSaveHudLayout = "حفظ التخطيط",
+                btnMap = "الخريطة",
+                cdMap = "فتح خريطة القاعدة العسكرية المكبرة",
+                mapTitle = "خريطة القاعدة الحديدية التكتيكية",
+                mapSubtitle = "اسحب للتحريك أو كبّر للتفاصيل · اضغط على أي قطاع للانتقال",
+                mapZoomIn = "تكبير",
+                mapZoomOut = "تصغير",
+                mapResetView = "إعادة ضبط",
+                mapLegendBuildings = "القاعدة الأساسية",
+                mapLegendUnits = "الوحدات المصطفة",
+                mapLegendAirfield = "المطار (K)",
+                mapLegendIndustrial = "المصانع والمخازن (L–N)",
+                vehicleALabel = "عربة A · منصة ٠١",
+                vehicleBLabel = "عربة B · منصة ٠٢",
+                singleBayPrefix = "حجرة"
             ),
             menu = MainMenuStrings(
                 gameTitle = "IRON BASE",

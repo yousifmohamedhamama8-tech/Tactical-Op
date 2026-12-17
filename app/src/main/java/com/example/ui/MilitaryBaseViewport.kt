@@ -16,6 +16,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import android.os.Build
+import android.view.Surface
+import android.view.SurfaceHolder
+import com.example.engine.AdvancedGraphicsSettings
 import com.example.engine.BaseAudioEngine
 import com.example.engine.DynamicWeatherController
 import com.example.engine.GraphicsQuality
@@ -32,6 +36,7 @@ fun MilitaryBaseViewport(
     worldTimeController: WorldTimeController,
     weatherController: DynamicWeatherController = remember { DynamicWeatherController() },
     graphicsQuality: GraphicsQuality,
+    advancedGraphics: AdvancedGraphicsSettings = AdvancedGraphicsSettings(),
     timeOfDay: TimeOfDay,
     language: AppLanguage = AppLanguage.ENGLISH,
     isMainMenuActive: Boolean = false,
@@ -55,6 +60,9 @@ fun MilitaryBaseViewport(
     LaunchedEffect(graphicsQuality) {
         renderer.graphicsQuality = graphicsQuality
     }
+    LaunchedEffect(advancedGraphics) {
+        renderer.advancedGraphics = advancedGraphics
+    }
     LaunchedEffect(timeOfDay) {
         renderer.timeOfDay = timeOfDay
     }
@@ -69,6 +77,26 @@ fun MilitaryBaseViewport(
             preserveEGLContextOnPause = true
             setRenderer(renderer)
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
+        }
+    }
+
+    // Apply requested target FPS (30/45/60/90/120) directly to the Android Surface where supported (API 30+)
+    LaunchedEffect(glSurfaceView, advancedGraphics.targetFps) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val applyRate = { holder: SurfaceHolder ->
+                val surf = holder.surface
+                if (surf != null && surf.isValid) {
+                    try {
+                        surf.setFrameRate(
+                            advancedGraphics.targetFps.toFloat(),
+                            Surface.FRAME_RATE_COMPATIBILITY_DEFAULT
+                        )
+                    } catch (_: Exception) {
+                        // Graceful fallback on devices that ignore custom refresh rate hints
+                    }
+                }
+            }
+            applyRate(glSurfaceView.holder)
         }
     }
 

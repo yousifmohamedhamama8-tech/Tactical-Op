@@ -1,0 +1,597 @@
+package com.example.engine
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.opengl.GLES30
+import android.opengl.GLUtils
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
+import androidx.core.content.res.ResourcesCompat
+import com.example.R
+import com.example.ui.AppLanguage
+import com.example.world.Palette
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.sin
+
+enum class SignKind {
+    BUILDING_HEADER,
+    DIRECTIONAL_ROAD,
+    ZONE_WARNING
+}
+
+data class BaseSignMount(
+    val id: String,
+    val kind: SignKind,
+    val titleEn: String,
+    val titleAr: String,
+    val subtitleEn: String,
+    val subtitleAr: String,
+    val cx: Float,
+    val bottomY: Float,
+    val cz: Float,
+    val width: Float,
+    val height: Float,
+    val yawDeg: Float,
+    val accentRgb: Int,
+    val hasPosts: Boolean = false,
+    val postHeight: Float = 2.6f
+)
+
+/**
+ * Update 11 Bilingual 3D Base Signage System:
+ * - Exterior illuminated name signs mounted cleanly above EVERY major building entrance
+ *   (Headquarters, Commander Office, Barracks 1-4, Medical Center, Mess Hall, Kitchen,
+ *    Vehicle Garage, Maintenance Workshop, Radar Control, Missile Unit, Equipment Storage,
+ *    Food Storage, Training Center, Airfield Control, Weapons Factory, Missile Production,
+ *    Missile Storage).
+ * - Roadside directional & zone signs at major intersections, parking zones, restricted sectors,
+ *   airfield, storage/logistics, and parade ground.
+ * - Single 2048x1024 dynamic GPU atlas (4 columns x 10 rows = 40 slots) redrawn instantaneously
+ *   when switching between English (LTR) and Arabic (RTL with connected Cairo script).
+ * - Batched into ONE textured quad draw call + ONE steel mounting/post hardware chunk for peak FPS.
+ */
+class BaseSignageSystem {
+
+    companion object {
+        private const val ATLAS_W = 2048
+        private const val ATLAS_H = 1024
+        private const val COLS = 4
+        private const val ROWS = 10
+        private const val CELL_W = ATLAS_W / COLS   // 512 px
+        private const val CELL_H = ATLAS_H / ROWS   // 102 px
+
+        /**
+         * Complete catalog of all 35 exterior building signs and directional base signs.
+         * Positioned carefully on exterior facades & roadside verges — zero doorway or road obstruction.
+         */
+        fun buildAllSignMounts(): List<BaseSignMount> = listOf(
+            // ================= A. MAJOR EXTERIOR BUILDING SIGNS (20) =================
+            BaseSignMount(
+                id = "sign_hq", kind = SignKind.BUILDING_HEADER,
+                titleEn = "COMMAND HEADQUARTERS", titleAr = "مقر قيادة القاعدة",
+                subtitleEn = "SECTOR C · ADMIN HQ", subtitleAr = "القطاع C · القيادة العامة",
+                cx = 0f, bottomY = 5.45f, cz = -12.65f, width = 7.4f, height = 1.18f, yawDeg = 0f, accentRgb = 0xD9A652
+            ),
+            BaseSignMount(
+                id = "sign_cmd_office", kind = SignKind.BUILDING_HEADER,
+                titleEn = "COMMANDER OFFICE", titleAr = "مكتب القائد",
+                subtitleEn = "BASE COMMAND SUITE", subtitleAr = "جناح قائد القاعدة",
+                cx = 26f, bottomY = 4.25f, cz = -15.35f, width = 4.6f, height = 0.86f, yawDeg = 0f, accentRgb = 0xD9A652
+            ),
+            BaseSignMount(
+                id = "sign_barracks_1", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · ALPHA", titleAr = "ثكنة الجنود ١",
+                subtitleEn = "NORTH-WEST QUARTERS", subtitleAr = "سكن الأفراد الشمالي الغربي",
+                cx = -105f, bottomY = 3.95f, cz = -9.65f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6F9462
+            ),
+            BaseSignMount(
+                id = "sign_barracks_2", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · BRAVO", titleAr = "ثكنة الجنود ٢",
+                subtitleEn = "NORTH-EAST QUARTERS", subtitleAr = "سكن الأفراد الشمالي الشرقي",
+                cx = -67f, bottomY = 3.95f, cz = -9.65f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6F9462
+            ),
+            BaseSignMount(
+                id = "sign_barracks_3", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · CHARLIE", titleAr = "ثكنة الجنود ٣",
+                subtitleEn = "SOUTH-WEST QUARTERS", subtitleAr = "سكن الأفراد الجنوبي الغربي",
+                cx = -105f, bottomY = 3.95f, cz = 16.45f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x6F9462
+            ),
+            BaseSignMount(
+                id = "sign_barracks_4", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · DELTA", titleAr = "ثكنة الجنود ٤",
+                subtitleEn = "SOUTH-EAST QUARTERS", subtitleAr = "سكن الأفراد الجنوبي الشرقي",
+                cx = -67f, bottomY = 3.95f, cz = 16.45f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x6F9462
+            ),
+            BaseSignMount(
+                id = "sign_medical", kind = SignKind.BUILDING_HEADER,
+                titleEn = "MEDICAL CENTER", titleAr = "المركز الطبي العسكري",
+                subtitleEn = "EMERGENCY & CLINIC", subtitleAr = "الطوارئ والعيادة الميدانية",
+                cx = 64f, bottomY = 4.20f, cz = 59.65f, width = 5.6f, height = 0.96f, yawDeg = 180f, accentRgb = 0x38D688
+            ),
+            BaseSignMount(
+                id = "sign_mess_hall", kind = SignKind.BUILDING_HEADER,
+                titleEn = "MESS HALL & KITCHEN", titleAr = "قاعة الطعام والمطبخ",
+                subtitleEn = "DINING & PROVISIONS", subtitleAr = "الإعاشة والتموين اليومي",
+                cx = 102f, bottomY = 4.20f, cz = 59.65f, width = 5.8f, height = 0.96f, yawDeg = 180f, accentRgb = 0xF0A840
+            ),
+            BaseSignMount(
+                id = "sign_motor_pool", kind = SignKind.BUILDING_HEADER,
+                titleEn = "VEHICLE GARAGE", titleAr = "مرآب المركبات العسكرية",
+                subtitleEn = "ARMOR & TRANSPORT HANGARS", subtitleAr = "حظائر الآليات والنقل",
+                cx = 70f, bottomY = 5.65f, cz = 14.35f, width = 6.2f, height = 1.05f, yawDeg = 0f, accentRgb = 0x7B93A8
+            ),
+            BaseSignMount(
+                id = "sign_maintenance", kind = SignKind.BUILDING_HEADER,
+                titleEn = "MAINTENANCE WORKSHOP", titleAr = "ورشة الصيانة والإصلاح",
+                subtitleEn = "FIELD DIAGNOSTICS & REPAIR", subtitleAr = "الفحص الفني والصيانة",
+                cx = 106f, bottomY = 4.45f, cz = 22.85f, width = 5.8f, height = 0.96f, yawDeg = 0f, accentRgb = 0xE69530
+            ),
+            BaseSignMount(
+                id = "sign_radar_control", kind = SignKind.BUILDING_HEADER,
+                titleEn = "RADAR & AIR DEFENSE", titleAr = "مركز الرادار والدفاع الجوي",
+                subtitleEn = "SECTOR G · COMMAND BUNKER", subtitleAr = "القطاع G · غرفة العمليات",
+                cx = -74f, bottomY = 4.25f, cz = -64.45f, width = 6.0f, height = 0.98f, yawDeg = 0f, accentRgb = 0x4CE0D6
+            ),
+            BaseSignMount(
+                id = "sign_missile_unit", kind = SignKind.BUILDING_HEADER,
+                titleEn = "MISSILE COMMAND UNIT", titleAr = "وحدة القيادة الصاروخية",
+                subtitleEn = "SECTOR H · CONTROL ROOM", subtitleAr = "القطاع H · غرفة التحكم",
+                cx = 64f, bottomY = 4.25f, cz = -62.55f, width = 6.0f, height = 0.98f, yawDeg = 0f, accentRgb = 0xE87A45
+            ),
+            BaseSignMount(
+                id = "sign_food_storage", kind = SignKind.BUILDING_HEADER,
+                titleEn = "SUPPLY & FOOD STORAGE", titleAr = "مستودع التموين والغذاء",
+                subtitleEn = "LOGISTICS DOCK · BAYS 1-2", subtitleAr = "رصيف الإمداد · أرصفة ١-٢",
+                cx = 34f, bottomY = 4.65f, cz = 63.25f, width = 6.0f, height = 0.96f, yawDeg = 180f, accentRgb = 0x8AA874
+            ),
+            BaseSignMount(
+                id = "sign_equip_storage", kind = SignKind.BUILDING_HEADER,
+                titleEn = "EQUIPMENT STORAGE", titleAr = "مستودع المعدات والذخيرة",
+                subtitleEn = "ARMORY & GEAR DEPOT", subtitleAr = "مستودع العتاد والتجهيز",
+                cx = -86f, bottomY = 3.85f, cz = -19.25f, width = 5.2f, height = 0.86f, yawDeg = 0f, accentRgb = 0xB89E68
+            ),
+            BaseSignMount(
+                id = "sign_training", kind = SignKind.BUILDING_HEADER,
+                titleEn = "TRAINING CENTER", titleAr = "مركز التدريب العسكري",
+                subtitleEn = "SECTOR I · FIELD DRILLS", subtitleAr = "القطاع I · ميدان التدريب",
+                cx = -56f, bottomY = 3.35f, cz = 54.8f, width = 5.6f, height = 0.94f, yawDeg = 180f, accentRgb = 0xCC704B,
+                hasPosts = true, postHeight = 3.4f
+            ),
+            BaseSignMount(
+                id = "sign_airfield_tower", kind = SignKind.BUILDING_HEADER,
+                titleEn = "AIRFIELD CONTROL TOWER", titleAr = "برج مراقبة المطار العسكري",
+                subtitleEn = "RUNWAY 09/27 · FLIGHT OPS", subtitleAr = "المدرج 09/27 · عمليات الطيران",
+                cx = 156f, bottomY = 4.55f, cz = -7.75f, width = 5.8f, height = 0.96f, yawDeg = 0f, accentRgb = 0x4CA6D9
+            ),
+            BaseSignMount(
+                id = "sign_weapons_factory", kind = SignKind.BUILDING_HEADER,
+                titleEn = "WEAPONS FACTORY", titleAr = "مصنع الأسلحة والمعدات",
+                subtitleEn = "NORTH INDUSTRIAL · HALL A", subtitleAr = "المنطقة الصناعية · الصالة A",
+                cx = -22f, bottomY = 5.25f, cz = -71.75f, width = 6.8f, height = 1.08f, yawDeg = 0f, accentRgb = 0xE6A13C
+            ),
+            BaseSignMount(
+                id = "sign_missile_prod", kind = SignKind.BUILDING_HEADER,
+                titleEn = "MISSILE PRODUCTION FACILITY", titleAr = "منشأة إنتاج الصواريخ",
+                subtitleEn = "ASSEMBLY & INSPECTION HALL", subtitleAr = "صالة التجميع والفحص الفني",
+                cx = 12f, bottomY = 5.15f, cz = -60.75f, width = 7.2f, height = 1.08f, yawDeg = 0f, accentRgb = 0xE86E42
+            ),
+            BaseSignMount(
+                id = "sign_missile_storage", kind = SignKind.BUILDING_HEADER,
+                titleEn = "MISSILE STORAGE FACILITY", titleAr = "مستودع تخزين الصواريخ",
+                subtitleEn = "SECTIONS A · B · C · D", subtitleAr = "الأقسام A · B · C · D",
+                cx = 12f, bottomY = 4.95f, cz = -90.75f, width = 6.8f, height = 1.06f, yawDeg = 0f, accentRgb = 0xD95B48
+            ),
+            BaseSignMount(
+                id = "sign_airfield_hangar", kind = SignKind.BUILDING_HEADER,
+                titleEn = "AIRCRAFT HANGAR 01", titleAr = "حظيرة الطائرات ٠١",
+                subtitleEn = "JET & TRANSPORT MAINTENANCE", subtitleAr = "صيانة الطائرات والنقل الجوي",
+                cx = 232.6f, bottomY = 6.65f, cz = 8f, width = 6.8f, height = 1.08f, yawDeg = -90f, accentRgb = 0x4CA6D9
+            ),
+
+            // ================= B. BASE DIRECTIONAL & ZONE ROAD SIGNS (15) =================
+            BaseSignMount(
+                id = "dir_gate_welcome", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "IRON BASE · MAIN AVENUE", titleAr = "القاعدة الحديدية · الشارع الرئيسي",
+                subtitleEn = "↑ PARADE & HQ  |  ← TRAINING  |  → SUPPLY", subtitleAr = "↑ العرض والقيادة  |  ← التدريب  |  → التموين",
+                cx = 11.5f, bottomY = 2.35f, cz = 94f, width = 4.4f, height = 1.05f, yawDeg = 0f, accentRgb = 0xD9A652,
+                hasPosts = true, postHeight = 2.5f
+            ),
+            BaseSignMount(
+                id = "dir_south_cross_center", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "CENTRAL INTERSECTION", titleAr = "التقاطع المركزي",
+                subtitleEn = "↑ PARADE GROUND  |  ← BARRACKS  |  → AIRFIELD", subtitleAr = "↑ ساحة العرض  |  ← الثكنات  |  → المطار",
+                cx = 11.8f, bottomY = 2.35f, cz = 54.5f, width = 4.5f, height = 1.05f, yawDeg = 0f, accentRgb = 0x5AD49A,
+                hasPosts = true, postHeight = 2.5f
+            ),
+            BaseSignMount(
+                id = "dir_parade_plaza", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "CENTRAL PARADE GROUND", titleAr = "ساحة العرض العسكري المركزية",
+                subtitleEn = "COMMANDER REVIEWING PLATFORM", subtitleAr = "منصة القائد للاستعراض والاصطفاف",
+                cx = -16.5f, bottomY = 2.20f, cz = 41.5f, width = 4.2f, height = 0.96f, yawDeg = 0f, accentRgb = 0xD9A652,
+                hasPosts = true, postHeight = 2.3f
+            ),
+            BaseSignMount(
+                id = "dir_west_spine_south", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "WEST SECTOR JUNCTION", titleAr = "تقاطع القطاع الغربي",
+                subtitleEn = "↑ BARRACKS & AIR DEF  |  ↓ TRAINING AREA", subtitleAr = "↑ الثكنات والدفاع الجوي  |  ↓ ميدان التدريب",
+                cx = -37.5f, bottomY = 2.30f, cz = 42.0f, width = 4.2f, height = 1.00f, yawDeg = 45f, accentRgb = 0x6F9462,
+                hasPosts = true, postHeight = 2.4f
+            ),
+            BaseSignMount(
+                id = "dir_east_spine_south", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "EAST LOGISTICS & AIRFIELD", titleAr = "الإمداد الشرقي والمطار العسكري",
+                subtitleEn = "→ MEDICAL · MESS · AIRFIELD  |  ↑ MOTOR POOL", subtitleAr = "→ الطبي · الطعام · المطار  |  ↑ المرآب",
+                cx = 37.5f, bottomY = 2.30f, cz = 42.0f, width = 4.3f, height = 1.00f, yawDeg = -45f, accentRgb = 0x4CA6D9,
+                hasPosts = true, postHeight = 2.4f
+            ),
+            BaseSignMount(
+                id = "dir_north_cross_center", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "NORTH INDUSTRIAL & COMMAND", titleAr = "المنطقة الصناعية والقيادة الشمالية",
+                subtitleEn = "↑ FACTORIES & STORAGE  |  ← RADAR  |  → MISSILE", subtitleAr = "↑ المصانع والمستودع  |  ← الرادار  |  → الصواريخ",
+                cx = 11.5f, bottomY = 2.35f, cz = -38.5f, width = 4.6f, height = 1.05f, yawDeg = 0f, accentRgb = 0xE6A13C,
+                hasPosts = true, postHeight = 2.5f
+            ),
+            BaseSignMount(
+                id = "dir_weapons_approach", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "WEAPONS FACTORY ACCESS", titleAr = "مدخل مصنع الأسلحة والمعدات",
+                subtitleEn = "AUTHORIZED INDUSTRIAL PERSONNEL", subtitleAr = "مخصص لطواقم التصنيع والفحص الفني",
+                cx = -36.5f, bottomY = 2.25f, cz = -49.5f, width = 4.0f, height = 0.96f, yawDeg = 0f, accentRgb = 0xE6A13C,
+                hasPosts = true, postHeight = 2.35f
+            ),
+            BaseSignMount(
+                id = "dir_missile_industrial", kind = SignKind.ZONE_WARNING,
+                titleEn = "RESTRICTED · MISSILE COMPLEX", titleAr = "منطقة محظورة · مجمع الصواريخ",
+                subtitleEn = "PRODUCTION · STORAGE · LAUNCH UNIT", subtitleAr = "الإنتاج · التخزين · وحدة الصواريخ",
+                cx = 33.5f, bottomY = 2.25f, cz = -49.5f, width = 4.3f, height = 0.98f, yawDeg = 0f, accentRgb = 0xE05442,
+                hasPosts = true, postHeight = 2.35f
+            ),
+            BaseSignMount(
+                id = "dir_air_defense_warn", kind = SignKind.ZONE_WARNING,
+                titleEn = "RESTRICTED · AIR DEFENSE ZONE", titleAr = "منطقة محظورة · الدفاع الجوي",
+                subtitleEn = "RADAR ARRAY & OPERATIONS BUNKER", subtitleAr = "منظومة الرادار وغرفة العمليات",
+                cx = -52.5f, bottomY = 2.25f, cz = -49.5f, width = 4.2f, height = 0.98f, yawDeg = 0f, accentRgb = 0x4CE0D6,
+                hasPosts = true, postHeight = 2.35f
+            ),
+            BaseSignMount(
+                id = "dir_airfield_gate", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "MILITARY AIRFIELD · SEC-K", titleAr = "المطار العسكري · القطاع K",
+                subtitleEn = "→ RUNWAY 09/27 · TOWER · JET APRON", subtitleAr = "→ المدرج 09/27 · البرج · ساحة الطائرات",
+                cx = 136.5f, bottomY = 2.40f, cz = 41.5f, width = 4.4f, height = 1.05f, yawDeg = -90f, accentRgb = 0x4CA6D9,
+                hasPosts = true, postHeight = 2.5f
+            ),
+            BaseSignMount(
+                id = "dir_motor_pool_parking", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "ARMOR & VEHICLE PARKING", titleAr = "موقف الآليات والمدرعات",
+                subtitleEn = "TANKS · CARRIERS · LOGISTICS TRUCKS", subtitleAr = "الدبابات · الناقلات · شاحنات الإمداد",
+                cx = 52.5f, bottomY = 2.20f, cz = -33.5f, width = 4.1f, height = 0.96f, yawDeg = -90f, accentRgb = 0x7B93A8,
+                hasPosts = true, postHeight = 2.3f
+            ),
+            BaseSignMount(
+                id = "dir_hq_parking", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "COMMAND HQ PARKING", titleAr = "موقف مركبات القيادة",
+                subtitleEn = "OFFICIAL COMMAND VEHICLES ONLY", subtitleAr = "مخصص لمركبات القيادة فقط",
+                cx = -27.5f, bottomY = 2.15f, cz = 6.5f, width = 3.8f, height = 0.90f, yawDeg = 0f, accentRgb = 0xD9A652,
+                hasPosts = true, postHeight = 2.25f
+            ),
+            BaseSignMount(
+                id = "dir_radio_tower_warn", kind = SignKind.ZONE_WARNING,
+                titleEn = "HIGH-POWER RADIO TOWER", titleAr = "برج الاتصالات الرئيسي",
+                subtitleEn = "BASE TELECOM RELAY · CAUTION", subtitleAr = "محطة البث والاتصالات · تنبيه",
+                cx = -32.0f, bottomY = 2.05f, cz = -22.2f, width = 3.6f, height = 0.88f, yawDeg = 0f, accentRgb = 0xF0A840,
+                hasPosts = true, postHeight = 2.15f
+            ),
+            BaseSignMount(
+                id = "dir_supply_logistics", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "LOGISTICS & SUPPLY COMPLEX", titleAr = "مجمع الإمداد والتموين",
+                subtitleEn = "↓ FOOD STORAGE  |  → MEDICAL & MESS", subtitleAr = "↓ مستودع الغذاء  |  → المركز الطبي والمطبخ",
+                cx = 22.5f, bottomY = 2.25f, cz = 54.0f, width = 4.2f, height = 0.98f, yawDeg = 0f, accentRgb = 0x8AA874,
+                hasPosts = true, postHeight = 2.35f
+            ),
+            BaseSignMount(
+                id = "dir_missile_transfer_lane", kind = SignKind.ZONE_WARNING,
+                titleEn = "CARGO TRANSFER CORRIDOR", titleAr = "ممر نقل الحاويات الداخلي",
+                subtitleEn = "PRODUCTION ↔ MISSILE STORAGE", subtitleAr = "الإنتاج ↔ مستودع التخزين",
+                cx = 24.5f, bottomY = 2.15f, cz = -85.0f, width = 4.0f, height = 0.94f, yawDeg = -90f, accentRgb = 0xE86E42,
+                hasPosts = true, postHeight = 2.25f
+            )
+        )
+    }
+
+    val mounts: List<BaseSignMount> = buildAllSignMounts()
+
+    private var atlasTextureId = 0
+    private var signFaceMesh: GpuMesh? = null
+    private var signHardwareChunk: SectorRenderChunk? = null
+    private var renderedLanguage: AppLanguage? = null
+
+    private var fontEnBold: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    private var fontEnMono: Typeface = Typeface.MONOSPACE
+    private var fontAr: Typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+
+    private var initialized = false
+
+    fun init(context: Context?, initialLanguage: AppLanguage = AppLanguage.ENGLISH) {
+        release()
+        fontEnBold = loadFont(context, R.font.rajdhani) ?: Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        fontEnMono = loadFont(context, R.font.jetbrains_mono) ?: Typeface.MONOSPACE
+        fontAr = loadFont(context, R.font.cairo) ?: Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+
+        // 1. Generate single GPU atlas texture
+        val texArr = IntArray(1)
+        GLES30.glGenTextures(1, texArr, 0)
+        atlasTextureId = texArr[0]
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTextureId)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR_MIPMAP_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+        GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+
+        uploadAtlasBitmap(initialLanguage, isInitial = true)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        renderedLanguage = initialLanguage
+
+        // 2. Build ONE batched GPU mesh for all textured sign faces + ONE static steel backing/post chunk
+        val faceMb = MeshBuilder("update11_bilingual_sign_faces")
+        val hwMb = MeshBuilder("update11_sign_frames_and_posts")
+
+        for ((idx, m) in mounts.withIndex()) {
+            if (idx >= COLS * ROWS) break
+            val col = idx % COLS
+            val row = idx / COLS
+            val u0 = (col * CELL_W + 4f) / ATLAS_W.toFloat()
+            val u1 = ((col + 1) * CELL_W - 4f) / ATLAS_W.toFloat()
+            val v0 = (row * CELL_H + 3f) / ATLAS_H.toFloat()
+            val v1 = ((row + 1) * CELL_H - 3f) / ATLAS_H.toFloat()
+
+            addSignHardware(hwMb, m)
+            addSignFaceQuad(faceMb, m, u0, v0, u1, v1)
+        }
+
+        signFaceMesh = faceMb.buildAndUpload().meshes.firstOrNull()
+        signHardwareChunk = hwMb.buildAndUpload()
+        initialized = true
+    }
+
+    fun updateLanguageIfNeeded(language: AppLanguage) {
+        if (!initialized || renderedLanguage == language) return
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTextureId)
+        uploadAtlasBitmap(language, isInitial = false)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+        renderedLanguage = language
+    }
+
+    fun getHardwareChunk(): SectorRenderChunk? = if (initialized) signHardwareChunk else null
+
+    fun getSignFaceBatch(): Pair<Int, GpuMesh>? {
+        if (!initialized || atlasTextureId == 0) return null
+        val mesh = signFaceMesh ?: return null
+        return atlasTextureId to mesh
+    }
+
+    fun release() {
+        if (initialized) {
+            if (atlasTextureId != 0) {
+                GLES30.glDeleteTextures(1, intArrayOf(atlasTextureId), 0)
+                atlasTextureId = 0
+            }
+            signFaceMesh?.release()
+            signFaceMesh = null
+            signHardwareChunk?.release()
+            signHardwareChunk = null
+            renderedLanguage = null
+            initialized = false
+        }
+    }
+
+    private fun uploadAtlasBitmap(language: AppLanguage, isInitial: Boolean) {
+        val bmp = Bitmap.createBitmap(ATLAS_W, ATLAS_H, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        canvas.drawColor(Color.rgb(18, 24, 22))
+        val isRtl = (language == AppLanguage.ARABIC)
+
+        for ((idx, m) in mounts.withIndex()) {
+            if (idx >= COLS * ROWS) break
+            val col = idx % COLS
+            val row = idx / COLS
+            val left = (col * CELL_W).toFloat()
+            val top = (row * CELL_H).toFloat()
+            drawSignCell(canvas, m, left, top, CELL_W.toFloat(), CELL_H.toFloat(), isRtl)
+        }
+
+        if (isInitial) {
+            GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bmp, 0)
+        } else {
+            GLUtils.texSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, bmp)
+        }
+        GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
+        bmp.recycle()
+    }
+
+    private fun drawSignCell(
+        canvas: Canvas,
+        m: BaseSignMount,
+        x0: Float,
+        y0: Float,
+        cw: Float,
+        ch: Float,
+        isRtl: Boolean
+    ) {
+        val accentColor = Color.rgb(
+            (m.accentRgb shr 16) and 0xFF,
+            (m.accentRgb shr 8) and 0xFF,
+            m.accentRgb and 0xFF
+        )
+        val bgColor = when (m.kind) {
+            SignKind.BUILDING_HEADER -> Color.rgb(20, 29, 25)
+            SignKind.DIRECTIONAL_ROAD -> Color.rgb(19, 44, 34)
+            SignKind.ZONE_WARNING -> Color.rgb(38, 22, 18)
+        }
+
+        val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = bgColor }
+        val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4f
+            color = accentColor
+        }
+        val stripPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
+
+        val outer = RectF(x0 + 6f, y0 + 5f, x0 + cw - 6f, y0 + ch - 5f)
+        canvas.drawRoundRect(outer, 8f, 8f, bgPaint)
+        canvas.drawRoundRect(outer, 8f, 8f, borderPaint)
+
+        // Side tactical accent bar (mirrored cleanly for Arabic RTL)
+        if (isRtl) {
+            canvas.drawRect(outer.right - 14f, outer.top + 3f, outer.right - 2f, outer.bottom - 3f, stripPaint)
+        } else {
+            canvas.drawRect(outer.left + 2f, outer.top + 3f, outer.left + 14f, outer.bottom - 3f, stripPaint)
+        }
+
+        val title = if (isRtl) m.titleAr else m.titleEn
+        val subtitle = if (isRtl) m.subtitleAr else m.subtitleEn
+
+        val titlePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (isRtl) fontAr else fontEnBold
+            isFakeBoldText = true
+            letterSpacing = 0f
+            textSize = when {
+                isRtl && title.length > 22 -> 25f
+                isRtl -> 30f
+                title.length > 24 -> 27f
+                else -> 32f
+            }
+            color = Color.rgb(245, 250, 246)
+        }
+        val subPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+            typeface = if (isRtl) fontAr else fontEnMono
+            isFakeBoldText = true
+            letterSpacing = 0f
+            textSize = if (isRtl) 18f else 17f
+            color = accentColor
+        }
+
+        val textX = x0 + 24f
+        val textW = cw - 48f
+        drawCenteredText(canvas, title, titlePaint, textX, y0 + 13f, textW)
+        drawCenteredText(canvas, subtitle, subPaint, textX, y0 + 58f, textW)
+    }
+
+    private fun drawCenteredText(canvas: Canvas, text: String, paint: TextPaint, x: Float, y: Float, w: Float) {
+        val safeW = w.toInt().coerceAtLeast(16)
+        val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, safeW)
+            .setAlignment(Layout.Alignment.ALIGN_CENTER)
+            .setMaxLines(1)
+            .setIncludePad(false)
+            .build()
+        canvas.save()
+        canvas.translate(x, y)
+        layout.draw(canvas)
+        canvas.restore()
+    }
+
+    private fun addSignHardware(mb: MeshBuilder, m: BaseSignMount) {
+        val rad = m.yawDeg * (PI / 180.0)
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+        // Steel backing board slightly behind the sign face
+        val backOff = -0.065f
+        val bx = m.cx + sinA * backOff
+        val bz = m.cz + cosA * backOff
+        mb.addBox(
+            bx, m.bottomY - 0.04f, bz,
+            m.width + 0.14f, m.height + 0.08f, 0.12f,
+            MaterialType.METAL_PAINTED,
+            Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2],
+            m.yawDeg, 1.5f, LodTier.DETAIL
+        )
+        // Subtle top night-illumination hood & emissive LED light bar above building & road signs
+        val hoodOff = 0.08f
+        mb.addBox(
+            m.cx + sinA * hoodOff, m.bottomY + m.height + 0.04f, m.cz + cosA * hoodOff,
+            m.width * 0.88f, 0.06f, 0.24f,
+            MaterialType.METAL_PAINTED,
+            Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2],
+            m.yawDeg, 1f, LodTier.DETAIL
+        )
+        mb.addBox(
+            m.cx + sinA * 0.10f, m.bottomY + m.height + 0.005f, m.cz + cosA * 0.10f,
+            m.width * 0.78f, 0.035f, 0.07f,
+            MaterialType.EMISSIVE_LIGHT,
+            Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2],
+            m.yawDeg, 1f, LodTier.DETAIL
+        )
+
+        // Dual galvanized steel support posts for freestanding directional/roadside signs
+        if (m.hasPosts) {
+            val postSpan = (m.width * 0.36f).coerceAtLeast(0.8f)
+            val pH = m.bottomY + m.height * 0.45f
+            for (sx in floatArrayOf(-postSpan, postSpan)) {
+                val px = bx + sx * cosA
+                val pz = bz - sx * sinA
+                mb.addBox(
+                    px, 0f, pz,
+                    0.12f, pH, 0.12f,
+                    MaterialType.METAL_PAINTED,
+                    Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2],
+                    m.yawDeg, 1f, LodTier.DETAIL
+                )
+                mb.addBox(
+                    px, 0f, pz,
+                    0.34f, 0.18f, 0.34f,
+                    MaterialType.CONCRETE,
+                    Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2],
+                    m.yawDeg, 1f, LodTier.DETAIL
+                )
+            }
+        }
+    }
+
+    private fun addSignFaceQuad(
+        mb: MeshBuilder,
+        m: BaseSignMount,
+        u0: Float,
+        v0: Float,
+        u1: Float,
+        v1: Float
+    ) {
+        val hw = m.width * 0.5f
+        val y0 = m.bottomY
+        val y1 = m.bottomY + m.height
+        val rad = m.yawDeg * (PI / 180.0)
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+        val fOff = 0.014f
+        val baseX = m.cx + sinA * fOff
+        val baseZ = m.cz + cosA * fOff
+
+        fun px(lx: Float) = baseX + lx * cosA
+        fun pz(lx: Float) = baseZ - lx * sinA
+
+        // Custom UV sub-rect mapped cleanly onto the sign quad (right-side-up, unmirrored!)
+        mb.addQuadPointsUvRect(
+            p0 = Vec3(px(-hw), y0, pz(-hw)),
+            p1 = Vec3(px(hw), y0, pz(hw)),
+            p2 = Vec3(px(hw), y1, pz(hw)),
+            p3 = Vec3(px(-hw), y1, pz(-hw)),
+            u0 = u0, v0 = v1, u1 = u1, v1 = v0,
+            mat = MaterialType.EMISSIVE_LIGHT,
+            r = 1f, g = 1f, b = 1f,
+            lod = LodTier.BASE
+        )
+    }
+
+    private fun loadFont(context: Context?, resId: Int): Typeface? {
+        if (context == null) return null
+        return try {
+            ResourcesCompat.getFont(context, resId)
+        } catch (_: Exception) {
+            null
+        }
+    }
+}

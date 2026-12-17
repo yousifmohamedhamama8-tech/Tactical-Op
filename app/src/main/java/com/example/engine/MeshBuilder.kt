@@ -370,6 +370,31 @@ class MeshBuilder(val chunkName: String) {
     }
 
     /**
+     * Arbitrary quad with explicit sub-rectangle UV coordinates (u0..u1, v0..v1) for texture atlases.
+     */
+    fun addQuadPointsUvRect(
+        p0: Vec3, p1: Vec3, p2: Vec3, p3: Vec3,
+        u0: Float, v0: Float, u1: Float, v1: Float,
+        mat: MaterialType,
+        r: Float, g: Float, b: Float,
+        lod: LodTier = LodTier.BASE,
+        ao: Float = 1f
+    ) {
+        val acc = batch(mat, lod)
+        val n = (p1 - p0).cross(p2 - p0).normalized()
+        expandBounds(p0.x, p0.y, p0.z)
+        expandBounds(p1.x, p1.y, p1.z)
+        expandBounds(p2.x, p2.y, p2.z)
+        expandBounds(p3.x, p3.y, p3.z)
+        val i0 = acc.addVertex(p0.x, p0.y, p0.z, n.x, n.y, n.z, u0, v0, r, g, b, ao)
+        val i1 = acc.addVertex(p1.x, p1.y, p1.z, n.x, n.y, n.z, u1, v0, r, g, b, ao)
+        val i2 = acc.addVertex(p2.x, p2.y, p2.z, n.x, n.y, n.z, u1, v1, r, g, b, ao)
+        val i3 = acc.addVertex(p3.x, p3.y, p3.z, n.x, n.y, n.z, u0, v1, r, g, b, ao)
+        acc.addTriangle(i0, i1, i2)
+        acc.addTriangle(i0, i2, i3)
+    }
+
+    /**
      * Vertical cylinder (water towers, flagpoles, streetlight posts, columns, radome pedestals, trees).
      */
     fun addCylinderY(

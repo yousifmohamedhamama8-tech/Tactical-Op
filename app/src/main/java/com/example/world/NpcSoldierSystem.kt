@@ -53,7 +53,11 @@ enum class NpcRole {
     SUPPLY_STORAGE_WORKER,
     TROOP_WAITING_SOLDIER,
     NIGHT_SECURITY_PATROL,
-    BASE_RUNNER
+    BASE_RUNNER,
+    // Update 11: Weapons Factory, Missile Production, Missile Storage & Airfield Control Tower staff
+    FACTORY_WORKER,
+    FACTORY_SUPERVISOR,
+    AIRFIELD_TOWER_CONTROLLER
 }
 
 enum class NpcState {
@@ -91,7 +95,7 @@ class NpcSoldier(
     val id: String,
     val displayName: String,
     val role: NpcRole,
-    val appearance: SoldierAppearance,
+    var appearance: SoldierAppearance,
     var x: Float,
     var y: Float,
     var z: Float,
@@ -105,7 +109,9 @@ class NpcSoldier(
     val saluteEligible: Boolean = true,
     val phaseOffset: Float = 0f,
     val greetingLine: String = "Standing ready, Sir.",
-    val carriesFlashlightAtNight: Boolean = false
+    val carriesFlashlightAtNight: Boolean = false,
+    var unitId: BaseUnitId = inferUnitFor(id, role),
+    var isUnitLeader: Boolean = inferLeaderFor(id, role)
 ) {
     var state: NpcState = defaultStateFor(role)
     private var previousState: NpcState = state
@@ -185,6 +191,85 @@ class NpcSoldier(
         NpcRole.TROOP_WAITING_SOLDIER -> NpcState.IDLE
         NpcRole.NIGHT_SECURITY_PATROL -> NpcState.PATROLLING
         NpcRole.BASE_RUNNER -> NpcState.PATROLLING
+        NpcRole.FACTORY_WORKER -> NpcState.MAINTENANCE_WORK
+        NpcRole.FACTORY_SUPERVISOR -> NpcState.SUPERVISING
+        NpcRole.AIRFIELD_TOWER_CONTROLLER -> NpcState.OPERATING_CONSOLE
+    }
+
+    companion object {
+        fun inferUnitFor(id: String, role: NpcRole): BaseUnitId = when (role) {
+            NpcRole.GATE_GUARD,
+            NpcRole.GATE_LEADER,
+            NpcRole.WATCHTOWER_GUARD,
+            NpcRole.GATE_INSPECTOR,
+            NpcRole.GATE_SUPERVISOR,
+            NpcRole.NIGHT_SECURITY_PATROL -> BaseUnitId.BASE_SECURITY
+
+            NpcRole.RADAR_OPERATOR,
+            NpcRole.RADAR_SUPERVISOR -> BaseUnitId.AIR_DEFENSE
+
+            NpcRole.MISSILE_OPERATOR,
+            NpcRole.MISSILE_COMMANDER,
+            NpcRole.MISSILE_DISPLAY_ANALYST -> BaseUnitId.MISSILE_UNIT
+
+            NpcRole.SUPPLY_STORAGE_WORKER,
+            NpcRole.KITCHEN_HEAD_CHEF,
+            NpcRole.KITCHEN_ASSISTANT_CHEF,
+            NpcRole.KITCHEN_PREP_STAFF,
+            NpcRole.KITCHEN_SERVING_STAFF,
+            NpcRole.KITCHEN_CLEANING_STAFF -> BaseUnitId.LOGISTICS
+
+            NpcRole.MECHANIC_WORKING,
+            NpcRole.MECHANIC_CARRIER,
+            NpcRole.FACTORY_WORKER,
+            NpcRole.FACTORY_SUPERVISOR -> BaseUnitId.MAINTENANCE
+
+            NpcRole.HOSPITAL_DOCTOR,
+            NpcRole.HOSPITAL_NURSE,
+            NpcRole.HOSPITAL_RECEPTIONIST,
+            NpcRole.HOSPITAL_PATIENT_BED,
+            NpcRole.HOSPITAL_PATIENT_WAITING -> BaseUnitId.MEDICAL
+
+            NpcRole.TRAIN_GROUP_A,
+            NpcRole.TRAIN_GROUP_A_LEADER,
+            NpcRole.TRAIN_GROUP_B,
+            NpcRole.TRAIN_GROUP_B_LEADER,
+            NpcRole.TRAIN_GROUP_C_RANGE,
+            NpcRole.TRAIN_GROUP_C_LEADER,
+            NpcRole.TROOP_WAITING_SOLDIER -> BaseUnitId.TRAINING
+
+            NpcRole.AIRFIELD_MARSHALLER,
+            NpcRole.AIRFIELD_MECHANIC,
+            NpcRole.AIRFIELD_CREW_WAITING,
+            NpcRole.AIRFIELD_TOWER_CONTROLLER -> BaseUnitId.AIRFIELD
+
+            NpcRole.OFFICER_SCHEDULE -> BaseUnitId.ADMIN_HQ
+            else -> when {
+                id.contains("missile") -> BaseUnitId.MISSILE_UNIT
+                id.contains("radar") || id.contains("air_def") -> BaseUnitId.AIR_DEFENSE
+                id.contains("airfield") -> BaseUnitId.AIRFIELD
+                id.contains("supply") || id.contains("logistics") -> BaseUnitId.LOGISTICS
+                id.contains("hq") || id.contains("admin") -> BaseUnitId.ADMIN_HQ
+                id.contains("gate") || id.contains("sec") -> BaseUnitId.BASE_SECURITY
+                else -> BaseUnitId.TRAINING
+            }
+        }
+
+        fun inferLeaderFor(id: String, role: NpcRole): Boolean = when (role) {
+            NpcRole.GATE_LEADER,
+            NpcRole.GATE_SUPERVISOR,
+            NpcRole.TRAIN_GROUP_A_LEADER,
+            NpcRole.TRAIN_GROUP_B_LEADER,
+            NpcRole.TRAIN_GROUP_C_LEADER,
+            NpcRole.RADAR_SUPERVISOR,
+            NpcRole.MISSILE_COMMANDER,
+            NpcRole.KITCHEN_HEAD_CHEF,
+            NpcRole.HOSPITAL_DOCTOR,
+            NpcRole.AIRFIELD_MARSHALLER,
+            NpcRole.OFFICER_SCHEDULE,
+            NpcRole.FACTORY_SUPERVISOR -> true
+            else -> id.contains("leader") || id.contains("commander") || id.contains("supervisor")
+        }
     }
 
     fun isInIncompatibleActivity(): Boolean {
@@ -1788,6 +1873,95 @@ class NpcSoldierManager {
                     greetingLine = "$name: Reporting all clear along sector route, Sir."
                 )
             )
+        }
+
+        // === UPDATE 11: NEW PART 3 FACILITY STAFF (WEAPONS FACTORY, MISSILE PRODUCTION, MISSILE STORAGE, AIRFIELD TOWER) ===
+        val update11Staff = listOf(
+            // Weapons Factory (cx=-22, cz=-82) — Workers & Supervisor
+            NpcSoldier("weapons_fac_sup", "Capt. Tariq (Factory Supervisor)", NpcRole.FACTORY_SUPERVISOR, SoldierAppearance.LEADER_OFFICER,
+                -22.0f, 0.56f, -77.5f, 180f, -22.0f, -77.5f, 180f,
+                listOf(-26.0f to -77.5f, -18.0f to -77.5f), saluteEligible = true, phaseOffset = 0.25f,
+                greetingLine = "Capt. Tariq: Fictional assembly line operating within safety tolerances, Sir.",
+                unitId = BaseUnitId.MAINTENANCE, isUnitLeader = true),
+            NpcSoldier("weapons_fac_wrk_1", "Tech. Rami (Assembly Line A)", NpcRole.FACTORY_WORKER, SoldierAppearance.FACTORY_STAFF,
+                -28.5f, 0.56f, -82.0f, 90f, -28.5f, -82.0f, 90f,
+                listOf(-28.5f to -85.0f, -28.5f to -79.0f), carriesToolbox = true, phaseOffset = 0.7f,
+                greetingLine = "Tech. Rami: Automated arms calibrated on Station 01, Sir.",
+                unitId = BaseUnitId.MAINTENANCE),
+            NpcSoldier("weapons_fac_wrk_2", "Tech. Bilal (Inspection Bay)", NpcRole.FACTORY_WORKER, SoldierAppearance.FACTORY_STAFF,
+                -15.5f, 0.56f, -82.5f, -90f, -15.5f, -82.5f, -90f,
+                listOf(-15.5f to -86.0f, -15.5f to -79.5f), carriesToolbox = true, phaseOffset = 1.4f,
+                greetingLine = "Tech. Bilal: Quality display inspection complete, Sir.",
+                unitId = BaseUnitId.MAINTENANCE),
+
+            // Fictional Missile Production Facility (cx=+12, cz=-70) — Workers & Supervisor
+            NpcSoldier("missile_prod_sup", "Maj. Fadi (Production Supervisor)", NpcRole.FACTORY_SUPERVISOR, SoldierAppearance.MISSILE_UNIT,
+                12.0f, 0.56f, -66.0f, 180f, 12.0f, -66.0f, 180f,
+                listOf(8.0f to -66.0f, 16.0f to -66.0f), saluteEligible = true, phaseOffset = 0.5f,
+                greetingLine = "Maj. Fadi: Display shell conveyor & dispatch bay on schedule, Sir.",
+                unitId = BaseUnitId.MISSILE_UNIT, isUnitLeader = true),
+            NpcSoldier("missile_prod_wrk_1", "Spc. Mazen (Conveyor Station)", NpcRole.FACTORY_WORKER, SoldierAppearance.FACTORY_STAFF,
+                6.5f, 0.56f, -71.0f, 90f, 6.5f, -71.0f, 90f,
+                listOf(6.5f to -74.0f, 6.5f to -68.0f), carriesToolbox = true, phaseOffset = 1.1f,
+                greetingLine = "Spc. Mazen: Abstract casing checks complete on Conveyor 02, Sir.",
+                unitId = BaseUnitId.MISSILE_UNIT),
+            NpcSoldier("missile_prod_wrk_2", "Spc. Hatem (Dispatch Dock)", NpcRole.FACTORY_WORKER, SoldierAppearance.FACTORY_STAFF,
+                17.5f, 0.56f, -71.5f, -90f, 17.5f, -71.5f, -90f,
+                listOf(17.5f to -74.5f, 17.5f to -68.0f), carriesToolbox = true, phaseOffset = 1.8f,
+                greetingLine = "Spc. Hatem: Sealed display units staged for storage transfer, Sir.",
+                unitId = BaseUnitId.LOGISTICS),
+
+            // Missile Storage Facility (cx=+12, cz=-99) — Logistics & Storage Staff
+            NpcSoldier("missile_stor_sup", "Lt. Munir (Storage Supervisor)", NpcRole.FACTORY_SUPERVISOR, SoldierAppearance.LOGISTICS_CREW,
+                12.0f, 0.56f, -95.0f, 180f, 12.0f, -95.0f, 180f,
+                listOf(7.0f to -95.0f, 17.0f to -95.0f), saluteEligible = true, phaseOffset = 0.9f,
+                greetingLine = "Lt. Munir: Storage Sections A through D logged and secured, Sir.",
+                unitId = BaseUnitId.LOGISTICS, isUnitLeader = true),
+            NpcSoldier("missile_stor_wrk_1", "Cpl. Naser (Storage Bay A-B)", NpcRole.SUPPLY_STORAGE_WORKER, SoldierAppearance.LOGISTICS_CREW,
+                5.5f, 0.56f, -100.5f, 90f, 5.5f, -100.5f, 90f,
+                listOf(5.5f to -103.0f, 5.5f to -97.5f), carriesToolbox = true, phaseOffset = 1.6f,
+                greetingLine = "Cpl. Naser: Receiving transfer crates from Production, Sir.",
+                unitId = BaseUnitId.LOGISTICS),
+
+            // Expanded Airfield Control Tower (cx=156, cz=-14) & Aircraft Crew
+            NpcSoldier("airfield_tower_ctrl_1", "Capt. Ziyad (Tower Chief)", NpcRole.AIRFIELD_TOWER_CONTROLLER, SoldierAppearance.AIRFIELD_CREW,
+                156.0f, 0.56f, -14.8f, 90f, 156.0f, -14.8f, 90f,
+                emptyList(), saluteEligible = true, phaseOffset = 0.3f,
+                greetingLine = "Capt. Ziyad: Runway 09/27 clear, airfield telemetry green, Sir.",
+                unitId = BaseUnitId.AIRFIELD, isUnitLeader = true),
+            NpcSoldier("airfield_tower_ctrl_2", "Sgt. Laith (Air Traffic)", NpcRole.AIRFIELD_TOWER_CONTROLLER, SoldierAppearance.AIRFIELD_CREW,
+                156.0f, 0.56f, -12.6f, 90f, 156.0f, -12.6f, 90f,
+                emptyList(), saluteEligible = true, phaseOffset = 1.2f,
+                greetingLine = "Sgt. Laith: Monitoring taxiway traffic and wind vector, Sir.",
+                unitId = BaseUnitId.AIRFIELD),
+            NpcSoldier("airfield_jet_crew_1", "Cpl. Jawad (Jet Apron Crew)", NpcRole.AIRFIELD_MECHANIC, SoldierAppearance.AIRFIELD_CREW,
+                234.0f, 0.06f, 34.0f, -90f, 234.0f, 34.0f, -90f,
+                listOf(234.0f to 28.0f, 234.0f to 42.0f), carriesToolbox = true, phaseOffset = 2.0f,
+                greetingLine = "Cpl. Jawad: Pre-flight visual walkaround complete, Sir.",
+                unitId = BaseUnitId.AIRFIELD)
+        )
+        soldiers.addAll(update11Staff)
+
+        // Update 11: Apply distinct recognizable uniform identities to EVERY unit across the base
+        // while preserving Chef/Medical clinical uniforms and officer leadership crests!
+        for (s in soldiers) {
+            val isClinicalOrKitchen = s.appearance == SoldierAppearance.CHEF_WHITE ||
+                s.appearance == SoldierAppearance.MEDICAL_DOCTOR ||
+                s.appearance == SoldierAppearance.MEDICAL_NURSE ||
+                s.appearance == SoldierAppearance.MEDICAL_PATIENT
+            if (isClinicalOrKitchen) continue
+
+            s.appearance = when (s.unitId) {
+                BaseUnitId.BASE_SECURITY -> if (s.isUnitLeader) SoldierAppearance.LEADER_OFFICER else SoldierAppearance.GUARD_HEAVY
+                BaseUnitId.AIR_DEFENSE -> if (s.isUnitLeader) SoldierAppearance.LEADER_OFFICER else SoldierAppearance.AIR_DEFENSE_UNIT
+                BaseUnitId.MISSILE_UNIT -> if (s.isUnitLeader) SoldierAppearance.LEADER_OFFICER else SoldierAppearance.MISSILE_UNIT
+                BaseUnitId.LOGISTICS -> if (s.isUnitLeader) SoldierAppearance.ADMIN_OFFICER else SoldierAppearance.LOGISTICS_CREW
+                BaseUnitId.MAINTENANCE -> if (s.role == NpcRole.FACTORY_WORKER) SoldierAppearance.FACTORY_STAFF else if (s.isUnitLeader) SoldierAppearance.LEADER_OFFICER else SoldierAppearance.MAINTENANCE_TECH
+                BaseUnitId.MEDICAL -> SoldierAppearance.MEDICAL_NURSE
+                BaseUnitId.TRAINING -> if (s.isUnitLeader) SoldierAppearance.LEADER_OFFICER else if (s.appearance == SoldierAppearance.DESERT_PATROL) SoldierAppearance.DESERT_PATROL else SoldierAppearance.REGULAR_OLIVE
+                BaseUnitId.AIRFIELD -> SoldierAppearance.AIRFIELD_CREW
+                BaseUnitId.ADMIN_HQ -> SoldierAppearance.ADMIN_OFFICER
+            }
         }
     }
 

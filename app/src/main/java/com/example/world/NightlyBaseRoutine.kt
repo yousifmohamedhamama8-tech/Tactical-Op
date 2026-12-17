@@ -128,7 +128,10 @@ class NightlyBaseRoutineCoordinator {
             NpcRole.HOSPITAL_PATIENT_WAITING,
             NpcRole.GATE_INSPECTOR,
             NpcRole.GATE_SUPERVISOR,
-            NpcRole.NIGHT_SECURITY_PATROL -> true
+            NpcRole.NIGHT_SECURITY_PATROL,
+            NpcRole.FACTORY_WORKER,
+            NpcRole.FACTORY_SUPERVISOR,
+            NpcRole.AIRFIELD_TOWER_CONTROLLER -> true
             else -> false
         }
     }

@@ -1,10 +1,12 @@
 package com.example.ui
 
 import androidx.lifecycle.ViewModel
+import com.example.engine.AdvancedGraphicsSettings
 import com.example.engine.BaseAudioEngine
 import com.example.engine.CameraMode
 import com.example.engine.DynamicWeatherController
 import com.example.engine.GraphicsQuality
+import com.example.engine.HudCustomLayout
 import com.example.engine.LaunchSimPhase
 import com.example.engine.MainMenuCameraRig
 import com.example.engine.PlayerAnimState
@@ -18,6 +20,7 @@ import com.example.engine.WeatherCondition
 import com.example.engine.WeatherSettings
 import com.example.engine.WorldTimeController
 import com.example.world.BaseSectorsMetadata
+import com.example.world.BaseUnitId
 import com.example.world.SectorZoneInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -34,7 +37,10 @@ enum class HudPanel {
     NONE,
     SECTORS,
     GRAPHICS,
-    COMMANDER
+    COMMANDER,
+    SUMMON_UNITS,
+    TACTICAL_MAP,
+    HUD_CUSTOMIZER
 }
 
 data class BaseHudUiState(
@@ -93,7 +99,11 @@ data class BaseHudUiState(
     val isTimePaused: Boolean = false,
     val weatherSettings: WeatherSettings = WeatherSettings(),
     val introCinematicEnabled: Boolean = true,
-    val introElapsedSec: Float = 0f
+    val introElapsedSec: Float = 0f,
+    // Update 11: Advanced Graphics (up to 120 FPS) & Customizable HUD Layout
+    val advancedGraphics: AdvancedGraphicsSettings = AdvancedGraphicsSettings(),
+    val maxDisplayRefreshHz: Float = 60f,
+    val hudLayout: HudCustomLayout = HudCustomLayout.DEFAULT
 )
 
 class BaseSimulationViewModel : ViewModel() {
@@ -110,6 +120,8 @@ class BaseSimulationViewModel : ViewModel() {
     private var timeInitialized = false
     private var weatherInitialized = false
     private var progressInitialized = false
+    private var advGraphicsInitialized = false
+    private var hudLayoutInitialized = false
 
     init {
         // Start directly in IRON BASE Live 3D Main Menu panoramic view
@@ -210,6 +222,60 @@ class BaseSimulationViewModel : ViewModel() {
             tpsController.isMenuRtlLayout = lang.isRtl
             _uiState.update { it.copy(language = lang) }
         }
+    }
+
+    fun initAdvancedGraphics(settings: AdvancedGraphicsSettings, maxDisplayHz: Float) {
+        if (!advGraphicsInitialized) {
+            advGraphicsInitialized = true
+            val safe = settings.clampedForDisplay(maxDisplayHz)
+            _uiState.update {
+                it.copy(
+                    advancedGraphics = safe,
+                    maxDisplayRefreshHz = maxDisplayHz.coerceIn(30f, 120f),
+                    graphicsQuality = safe.toLegacyQuality()
+                )
+            }
+        }
+    }
+
+    fun updateAdvancedGraphics(settings: AdvancedGraphicsSettings): AdvancedGraphicsSettings {
+        val safe = settings.clampedForDisplay(_uiState.value.maxDisplayRefreshHz)
+        _uiState.update {
+            it.copy(
+                advancedGraphics = safe,
+                graphicsQuality = safe.toLegacyQuality()
+            )
+        }
+        return safe
+    }
+
+    fun applyRecommendedGraphics(): AdvancedGraphicsSettings {
+        val cores = Runtime.getRuntime().availableProcessors()
+        val estRamMb = (Runtime.getRuntime().maxMemory() / (1024L * 1024L)).coerceAtLeast(512L) * 8L
+        val rec = AdvancedGraphicsSettings.recommendForDevice(cores, estRamMb, _uiState.value.maxDisplayRefreshHz)
+        audioEngine.playNotificationChime()
+        return updateAdvancedGraphics(rec)
+    }
+
+    fun initHudLayout(layout: HudCustomLayout) {
+        if (!hudLayoutInitialized) {
+            hudLayoutInitialized = true
+            val safe = layout.clamped()
+            tpsController.cameraSensitivity = safe.cameraSensitivity
+            _uiState.update { it.copy(hudLayout = safe) }
+        }
+    }
+
+    fun updateHudLayout(layout: HudCustomLayout): HudCustomLayout {
+        val safe = layout.clamped()
+        tpsController.cameraSensitivity = safe.cameraSensitivity
+        _uiState.update { it.copy(hudLayout = safe) }
+        return safe
+    }
+
+    fun resetHudLayout(): HudCustomLayout {
+        audioEngine.playNotificationChime()
+        return updateHudLayout(HudCustomLayout.DEFAULT)
     }
 
     fun setLanguage(lang: AppLanguage) {
@@ -319,7 +385,13 @@ class BaseSimulationViewModel : ViewModel() {
     }
 
     fun setGraphicsQuality(quality: GraphicsQuality) {
-        _uiState.update { it.copy(graphicsQuality = quality) }
+        val synced = AdvancedGraphicsSettings.fromLegacyQuality(quality, _uiState.value.maxDisplayRefreshHz)
+        _uiState.update {
+            it.copy(
+                graphicsQuality = quality,
+                advancedGraphics = synced
+            )
+        }
     }
 
     fun setTimeOfDay(tod: TimeOfDay): TimeControlSettings {
@@ -490,9 +562,72 @@ class BaseSimulationViewModel : ViewModel() {
         tpsController.selectMissileCompartmentCount(count)
         audioEngine.playConsoleBeep()
         _uiState.update {
-            it.copy(snapshot = it.snapshot.copy(selectedMissileCompartmentCount = count.coerceIn(1, 4)))
+            it.copy(
+                snapshot = it.snapshot.copy(
+                    selectedMissileCompartmentCount = count.coerceIn(1, 4),
+                    isSingleCompartmentMode = false
+                )
+            )
         }
     }
+
+    fun selectMissileVehicle(vehicleIndex: Int) {
+        val safe = vehicleIndex.coerceIn(0, 1)
+        tpsController.selectMissileVehicle(safe)
+        audioEngine.playConsoleBeep()
+        _uiState.update {
+            it.copy(snapshot = it.snapshot.copy(selectedMissileVehicleIndex = safe))
+        }
+    }
+
+    fun selectSingleMissileCompartment(bayIndex: Int) {
+        val safe = bayIndex.coerceIn(1, 4)
+        tpsController.selectSingleMissileCompartment(safe)
+        audioEngine.playConsoleBeep()
+        _uiState.update {
+            it.copy(
+                snapshot = it.snapshot.copy(
+                    selectedSingleCompartment = safe,
+                    selectedMissileCompartmentCount = 1,
+                    activeMissileCompartmentIndex = safe,
+                    isSingleCompartmentMode = true
+                )
+            )
+        }
+    }
+
+    // Update 11: Commander Unit Summoning, Dismissal & Manual Salute
+    fun summonUnits(units: Collection<BaseUnitId>) {
+        if (units.isEmpty()) return
+        tpsController.requestSummonUnits(units)
+        audioEngine.playNotificationChime()
+    }
+
+    fun summonAllUnits() {
+        tpsController.requestSummonAllUnits()
+        audioEngine.playNotificationChime()
+    }
+
+    fun dismissUnit(unit: BaseUnitId) {
+        tpsController.requestDismissUnit(unit)
+        audioEngine.playNotificationChime()
+    }
+
+    fun dismissUnits(units: Collection<BaseUnitId>) {
+        units.forEach { tpsController.requestDismissUnit(it) }
+        if (units.isNotEmpty()) audioEngine.playNotificationChime()
+    }
+
+    fun dismissAllUnits() {
+        tpsController.requestDismissAllUnits()
+        audioEngine.playNotificationChime()
+    }
+
+    fun triggerPlayerSalute() {
+        tpsController.triggerPlayerSalute()
+        audioEngine.playNotificationChime()
+    }
+
     fun startMaintenanceRepair() = tpsController.triggerStartMaintenanceRepair()
 
     fun toggleAudioMute() {

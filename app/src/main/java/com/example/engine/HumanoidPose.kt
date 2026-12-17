@@ -27,7 +27,9 @@ enum class PlayerAnimState(val displayLabel: String) {
     VEHICLE_TRANSITION("BOARDING"),
     DRIVING("DRIVING"),
     OPERATING_CONSOLE("CONSOLE OPS"),
-    MAINTENANCE_INSPECT("MAINTENANCE")
+    MAINTENANCE_INSPECT("MAINTENANCE"),
+    CLIMBING_STAIRS("CLIMBING"),
+    SALUTING("SALUTING")
 }
 
 /**
@@ -160,6 +162,39 @@ data class HumanoidPose(
                 out.leftArmRollDeg = 6f + abs(turnLeanDeg) * 0.15f
                 out.rightArmPitchDeg = swing * armScale
                 out.rightArmRollDeg = -6f - abs(turnLeanDeg) * 0.15f
+            }
+        }
+
+        /**
+         * Update 11: Smooth stair & raised platform climbing pose with higher knee lift,
+         * natural forward torso lean ascending (or upright balance descending), and counter-swinging arms.
+         */
+        fun setStairClimb(
+            out: HumanoidPose,
+            phase: Float,
+            speedNorm: Float,
+            ascending: Boolean,
+            holdingWeapon: Boolean
+        ) {
+            val lift = sin(phase) * 38f * speedNorm
+            val kneeBias = if (ascending) -18f else -8f
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = (if (ascending) -0.04f else -0.02f) + abs(sin(phase)) * 0.065f * speedNorm
+            out.torsoPitchDeg = if (ascending) 13f * speedNorm else 2f
+            out.headYawDeg = 0f
+            out.headPitchDeg = if (ascending) -6f else 10f
+            out.leftLegPitchDeg = lift + kneeBias
+            out.rightLegPitchDeg = -lift + kneeBias
+            if (holdingWeapon) {
+                out.leftArmPitchDeg = -50f
+                out.leftArmRollDeg = 18f
+                out.rightArmPitchDeg = -56f
+                out.rightArmRollDeg = -10f
+            } else {
+                out.leftArmPitchDeg = -lift * 0.75f - 8f
+                out.leftArmRollDeg = 9f
+                out.rightArmPitchDeg = lift * 0.75f - 8f
+                out.rightArmRollDeg = -9f
             }
         }
 

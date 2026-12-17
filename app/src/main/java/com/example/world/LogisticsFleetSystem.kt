@@ -43,6 +43,16 @@ enum class LogisticsVehicleState {
     EXITING
 }
 
+enum class TrafficStopReason {
+    NONE,
+    CHECKPOINT,
+    VEHICLE_AHEAD,
+    INTERSECTION_YIELD,
+    PLAYER_YIELD,
+    WAITING_BAY,
+    LOADING_OPS
+}
+
 data class WaypointXZ(val x: Float, val z: Float)
 
 data class ParkingSlotDef(
@@ -61,9 +71,11 @@ class LogisticsVehicle(
     val renderCategory: VehicleCategory,
     var x: Float,
     var z: Float,
-    var yawDeg: Float
+    var yawDeg: Float,
+    val isMissileFacilityShuttle: Boolean = false
 ) {
     @Volatile var state: LogisticsVehicleState = LogisticsVehicleState.WAITING
+    @Volatile var stopReason: TrafficStopReason = TrafficStopReason.NONE
     @Volatile var speedMps: Float = 0f
     @Volatile var wheelSpinDeg: Float = 0f
     @Volatile var stateTimerSec: Float = 0f
@@ -71,6 +83,14 @@ class LogisticsVehicle(
     @Volatile var passengerCount: Int = 0
     @Volatile var cargoLoadFraction: Float = 1f // 0..1 visual loading/unloading animation progress
     @Volatile var tripsCompleted: Int = 0
+
+    // Update 11: Smart Traffic AI stuck detection & automatic recovery
+    @Volatile var stuckTimerSec: Float = 0f
+    @Volatile var recoveryCount: Int = 0
+    internal var lastProgressX: Float = x
+    internal var lastProgressZ: Float = z
+    internal var lateralBypassOffsetM: Float = 0f
+    internal var lateralBypassTimerSec: Float = 0f
 
     internal val activeRoute = ArrayList<WaypointXZ>()
     internal var routeIndex: Int = 0
@@ -82,6 +102,9 @@ class LogisticsVehicle(
         activeRoute.clear()
         activeRoute.addAll(waypoints)
         routeIndex = 0
+        stuckTimerSec = 0f
+        lastProgressX = x
+        lastProgressZ = z
     }
 }
 
@@ -96,10 +119,17 @@ class LogisticsVehicle(
 class LogisticsTrafficManager {
 
     val vehicles = ArrayList<LogisticsVehicle>(15)
+    // Update 11 Part 3: 2 persistent non-operational cargo shuttles cycling sealed display crates
+    // strictly along the dedicated Missile Production (12,-70) <-> Missile Storage (12,-99) service lane.
+    val missileTransferShuttles = ArrayList<LogisticsVehicle>(2)
+
     private val slotOccupancy = HashMap<String, String>() // slotId -> vehicleId
     private val allSlots = ArrayList<ParkingSlotDef>()
 
     @Volatile var totalDeliveriesCompleted: Int = 0
+        private set
+
+    @Volatile var totalTrafficRecoveries: Int = 0
         private set
 
     @Volatile var anyLoadingActivityNearPlayer: Boolean = false
@@ -112,11 +142,21 @@ class LogisticsTrafficManager {
     fun reset() {
         slotOccupancy.clear()
         totalDeliveriesCompleted = 0
+        totalTrafficRecoveries = 0
         initializeSlotsAndFleets()
+    }
+
+    /** Returns all 17 persistent logistics vehicles (15 main base fleets + 2 missile facility transfer shuttles) for rendering. */
+    fun allRenderableVehicles(): List<LogisticsVehicle> {
+        val out = ArrayList<LogisticsVehicle>(vehicles.size + missileTransferShuttles.size)
+        out.addAll(vehicles)
+        out.addAll(missileTransferShuttles)
+        return out
     }
 
     private fun initializeSlotsAndFleets() {
         vehicles.clear()
+        missileTransferShuttles.clear()
         allSlots.clear()
         slotOccupancy.clear()
 
@@ -162,6 +202,37 @@ class LogisticsTrafficManager {
         spawnFleetVehicle("log_eqp_ext_1", LogisticsFleetType.EQUIPMENT_SUPPLY, LogisticsVehicleRole.EXTERNAL, VehicleCategory.HEAVY_HAULER, "eqp_wait_1", LogisticsVehicleState.WAITING, 3.5f)
         spawnExternalArriving("log_eqp_ext_2", LogisticsFleetType.EQUIPMENT_SUPPLY, VehicleCategory.MAINTENANCE_TRUCK, startZ = 238.0f)
         spawnExternalArriving("log_eqp_ext_3", LogisticsFleetType.EQUIPMENT_SUPPLY, VehicleCategory.HEAVY_HAULER, startZ = 296.0f)
+
+        // === UPDATE 11 PART 3: 2 PERSISTENT MISSILE PRODUCTION <-> MISSILE STORAGE TRANSFER SHUTTLES ===
+        // Dedicated internal lane between Production North Loading Apron (Z=-80.5) and Storage South Apron (Z=-89.5)
+        val shuttle1 = LogisticsVehicle(
+            id = "msl_shuttle_1",
+            fleet = LogisticsFleetType.EQUIPMENT_SUPPLY,
+            role = LogisticsVehicleRole.INTERNAL,
+            renderCategory = VehicleCategory.TRANSPORT_TRUCK,
+            x = 7.5f, z = -80.8f, yawDeg = 180f,
+            isMissileFacilityShuttle = true
+        ).apply {
+            state = LogisticsVehicleState.LOADING_UNLOADING
+            stopReason = TrafficStopReason.LOADING_OPS
+            stateTimerSec = 4.2f
+            internalDestIndex = 0 // 0 = at Production -> next Storage
+        }
+        val shuttle2 = LogisticsVehicle(
+            id = "msl_shuttle_2",
+            fleet = LogisticsFleetType.EQUIPMENT_SUPPLY,
+            role = LogisticsVehicleRole.INTERNAL,
+            renderCategory = VehicleCategory.HEAVY_HAULER,
+            x = 16.5f, z = -89.2f, yawDeg = 0f,
+            isMissileFacilityShuttle = true
+        ).apply {
+            state = LogisticsVehicleState.READY
+            stopReason = TrafficStopReason.LOADING_OPS
+            stateTimerSec = 2.0f
+            internalDestIndex = 1 // 1 = at Storage -> next Production
+        }
+        missileTransferShuttles.add(shuttle1)
+        missileTransferShuttles.add(shuttle2)
     }
 
     private fun spawnFleetVehicle(
@@ -252,16 +323,18 @@ class LogisticsTrafficManager {
         for (veh in vehicles) {
             when (veh.state) {
                 LogisticsVehicleState.ARRIVING -> {
-                    val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 8.4f, playerVehicles = playerVehicles)
+                    val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 12.2f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
                     if (arrived) {
                         veh.speedMps = 0f
                         veh.state = LogisticsVehicleState.CHECKPOINT
-                        veh.stateTimerSec = 2.6f // Realistic checkpoint verification stop
+                        veh.stopReason = TrafficStopReason.CHECKPOINT
+                        veh.stateTimerSec = 2.4f // Realistic checkpoint verification stop
                     }
                 }
 
                 LogisticsVehicleState.CHECKPOINT -> {
                     veh.speedMps = 0f
+                    veh.stopReason = TrafficStopReason.CHECKPOINT
                     veh.stateTimerSec -= clampedDt
                     if (veh.stateTimerSec <= 0f) {
                         // Claim either a free loading bay or waiting bay for this fleet before entering base!
@@ -269,25 +342,28 @@ class LogisticsTrafficManager {
                         if (claimed != null) {
                             veh.setRoute(buildGateToSlotRoute(claimed))
                             veh.state = LogisticsVehicleState.APPROACHING
+                            veh.stopReason = TrafficStopReason.NONE
                         } else {
-                            veh.stateTimerSec = 1.5f // Hold briefly until a waiting bay opens
+                            veh.stateTimerSec = 1.2f // Hold briefly until a waiting bay opens
                         }
                     }
                 }
 
                 LogisticsVehicleState.APPROACHING -> {
-                    val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 7.2f, playerVehicles = playerVehicles)
+                    val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 10.6f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
                     if (arrived) {
                         veh.speedMps = 0f
                         val slot = allSlots.firstOrNull { it.slotId == veh.assignedSlotId }
                         if (slot != null) {
                             veh.yawDeg = slot.parkYawDeg
                             veh.state = LogisticsVehicleState.PARKED
-                            veh.stateTimerSec = 1.1f
+                            veh.stopReason = if (slot.isLoadingBay) TrafficStopReason.LOADING_OPS else TrafficStopReason.WAITING_BAY
+                            veh.stateTimerSec = 1.0f
                         } else {
                             // Internal vehicle arrived at remote base destination drop-off point
                             veh.state = LogisticsVehicleState.LOADING_UNLOADING
-                            veh.stateTimerSec = 5.2f
+                            veh.stopReason = TrafficStopReason.LOADING_OPS
+                            veh.stateTimerSec = 4.8f
                         }
                     }
                 }
@@ -299,16 +375,19 @@ class LogisticsTrafficManager {
                         val slot = allSlots.firstOrNull { it.slotId == veh.assignedSlotId }
                         if (slot != null && slot.isLoadingBay) {
                             veh.state = LogisticsVehicleState.LOADING_UNLOADING
-                            veh.stateTimerSec = 6.0f
+                            veh.stopReason = TrafficStopReason.LOADING_OPS
+                            veh.stateTimerSec = 5.5f
                         } else {
                             veh.state = LogisticsVehicleState.WAITING
-                            veh.stateTimerSec = 3.5f
+                            veh.stopReason = TrafficStopReason.WAITING_BAY
+                            veh.stateTimerSec = 3.2f
                         }
                     }
                 }
 
                 LogisticsVehicleState.WAITING -> {
                     veh.speedMps = 0f
+                    veh.stopReason = TrafficStopReason.WAITING_BAY
                     veh.stateTimerSec -= clampedDt
                     if (veh.stateTimerSec <= 0f) {
                         // Coordinated swap: check if a Loading Bay for our fleet is now free!
@@ -318,16 +397,18 @@ class LogisticsTrafficManager {
                             assignSlot(veh, freeLoadBay.slotId)
                             veh.setRoute(buildSlotToSlotRoute(veh.x, veh.z, freeLoadBay))
                             veh.state = LogisticsVehicleState.APPROACHING
+                            veh.stopReason = TrafficStopReason.NONE
                         } else {
-                            veh.stateTimerSec = 1.8f
+                            veh.stateTimerSec = 1.5f
                         }
                     }
                 }
 
                 LogisticsVehicleState.LOADING_UNLOADING -> {
                     veh.speedMps = 0f
+                    veh.stopReason = TrafficStopReason.LOADING_OPS
                     veh.stateTimerSec -= clampedDt
-                    val frac = (1f - (veh.stateTimerSec / 6.0f)).coerceIn(0f, 1f)
+                    val frac = (1f - (veh.stateTimerSec / 5.5f)).coerceIn(0f, 1f)
                     veh.cargoLoadFraction = frac
                     if (veh.fleet == LogisticsFleetType.SOLDIER_TRANSPORT) {
                         val cap = if (veh.renderCategory == VehicleCategory.PERSONNEL_CARRIER) 6 else 8
@@ -344,7 +425,7 @@ class LogisticsTrafficManager {
                         veh.tripsCompleted++
                         totalDeliveriesCompleted++
                         veh.state = LogisticsVehicleState.READY
-                        veh.stateTimerSec = 1.4f
+                        veh.stateTimerSec = 1.2f
                     }
                 }
 
@@ -359,6 +440,7 @@ class LogisticsTrafficManager {
                             releaseSlot(veh)
                             veh.setRoute(buildSlotToGateExitRoute(veh.fleet, startX, startZ))
                             veh.state = LogisticsVehicleState.DEPARTING
+                            veh.stopReason = TrafficStopReason.NONE
                         } else {
                             // Internal vehicle alternates between Home Loading Bay and Base Supply Destination
                             if (veh.assignedSlotId != null) {
@@ -368,6 +450,7 @@ class LogisticsTrafficManager {
                                 veh.internalDestIndex = (veh.internalDestIndex + 1) % 2
                                 veh.setRoute(buildInternalOutboundRoute(veh.fleet, startX, startZ, veh.internalDestIndex))
                                 veh.state = LogisticsVehicleState.APPROACHING
+                                veh.stopReason = TrafficStopReason.NONE
                             } else {
                                 // Return from base delivery point back to free home loading bay (or waiting bay)
                                 val homeBay = claimFreeSlot(veh, isLoadingBay = true) ?: claimFreeSlot(veh, isLoadingBay = false)
@@ -375,8 +458,9 @@ class LogisticsTrafficManager {
                                     assignSlot(veh, homeBay.slotId)
                                     veh.setRoute(buildInternalReturnRoute(veh.x, veh.z, homeBay))
                                     veh.state = LogisticsVehicleState.APPROACHING
+                                    veh.stopReason = TrafficStopReason.NONE
                                 } else {
-                                    veh.stateTimerSec = 2.0f
+                                    veh.stateTimerSec = 1.6f
                                 }
                             }
                         }
@@ -384,7 +468,7 @@ class LogisticsTrafficManager {
                 }
 
                 LogisticsVehicleState.DEPARTING -> {
-                    val arrivedGate = advanceAlongRoute(veh, clampedDt, maxSpeed = 7.4f, playerVehicles = playerVehicles)
+                    val arrivedGate = advanceAlongRoute(veh, clampedDt, maxSpeed = 11.0f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
                     if (arrivedGate) {
                         // Proceed smoothly out onto the desert highway turnaround & return (NEVER disappearing!)
                         veh.setRoute(
@@ -395,11 +479,12 @@ class LogisticsTrafficManager {
                             )
                         )
                         veh.state = LogisticsVehicleState.EXITING
+                        veh.stopReason = TrafficStopReason.NONE
                     }
                 }
 
                 LogisticsVehicleState.EXITING -> {
-                    val returnedToGate = advanceAlongRoute(veh, clampedDt, maxSpeed = 9.2f, playerVehicles = playerVehicles)
+                    val returnedToGate = advanceAlongRoute(veh, clampedDt, maxSpeed = 13.5f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
                     if (returnedToGate) {
                         veh.speedMps = 0f
                         veh.cargoLoadFraction = 1f
@@ -407,80 +492,248 @@ class LogisticsTrafficManager {
                             veh.passengerCount = if (veh.renderCategory == VehicleCategory.PERSONNEL_CARRIER) 6 else 8
                         }
                         veh.state = LogisticsVehicleState.CHECKPOINT
-                        veh.stateTimerSec = 2.6f
+                        veh.stopReason = TrafficStopReason.CHECKPOINT
+                        veh.stateTimerSec = 2.4f
                     }
                 }
             }
         }
 
+        // Update 11 Part 3: Dedicated Missile Production <-> Missile Storage transfer shuttles
+        updateMissileTransferShuttles(clampedDt, playerX, playerZ, playerVehicles)
+
         anyLoadingActivityNearPlayer = loadingNearPlayer
+    }
+
+    private fun updateMissileTransferShuttles(
+        dt: Float,
+        playerX: Float,
+        playerZ: Float,
+        playerVehicles: List<DrivableVehicle>
+    ) {
+        for (shuttle in missileTransferShuttles) {
+            when (shuttle.state) {
+                LogisticsVehicleState.LOADING_UNLOADING -> {
+                    shuttle.speedMps = 0f
+                    shuttle.stopReason = TrafficStopReason.LOADING_OPS
+                    shuttle.stateTimerSec -= dt
+                    shuttle.cargoLoadFraction = (1f - (shuttle.stateTimerSec / 4.8f)).coerceIn(0f, 1f)
+                    if (shuttle.stateTimerSec <= 0f) {
+                        shuttle.tripsCompleted++
+                        shuttle.state = LogisticsVehicleState.READY
+                        shuttle.stateTimerSec = 1.1f
+                    }
+                }
+                LogisticsVehicleState.READY -> {
+                    shuttle.speedMps = 0f
+                    shuttle.stateTimerSec -= dt
+                    if (shuttle.stateTimerSec <= 0f) {
+                        val isLaneA = shuttle.id.endsWith("_1")
+                        val laneX = if (isLaneA) 7.5f else 16.5f
+                        val goingToStorage = (shuttle.internalDestIndex == 0)
+                        val route = if (goingToStorage) {
+                            // Loop smoothly from Production north apron -> East turnaround -> Storage south dock
+                            listOf(
+                                WaypointXZ(laneX, -83.5f),
+                                WaypointXZ(if (isLaneA) 4.0f else 20.0f, -85.0f),
+                                WaypointXZ(laneX, -89.2f)
+                            )
+                        } else {
+                            // Loop smoothly from Storage south dock -> Production north apron
+                            listOf(
+                                WaypointXZ(laneX, -86.5f),
+                                WaypointXZ(if (isLaneA) 4.0f else 20.0f, -84.2f),
+                                WaypointXZ(laneX, -80.8f)
+                            )
+                        }
+                        shuttle.internalDestIndex = if (goingToStorage) 1 else 0
+                        shuttle.setRoute(route)
+                        shuttle.state = LogisticsVehicleState.APPROACHING
+                        shuttle.stopReason = TrafficStopReason.NONE
+                    }
+                }
+                LogisticsVehicleState.APPROACHING -> {
+                    val arrived = advanceAlongRoute(
+                        shuttle,
+                        dt,
+                        maxSpeed = 6.2f,
+                        playerVehicles = playerVehicles,
+                        playerX = playerX,
+                        playerZ = playerZ
+                    )
+                    if (arrived) {
+                        shuttle.speedMps = 0f
+                        shuttle.yawDeg = if (shuttle.internalDestIndex == 1) 180f else 0f
+                        shuttle.state = LogisticsVehicleState.LOADING_UNLOADING
+                        shuttle.stopReason = TrafficStopReason.LOADING_OPS
+                        shuttle.stateTimerSec = 4.8f
+                    }
+                }
+                else -> {
+                    shuttle.state = LogisticsVehicleState.READY
+                    shuttle.stateTimerSec = 1.0f
+                }
+            }
+        }
     }
 
     private fun advanceAlongRoute(
         veh: LogisticsVehicle,
         dt: Float,
         maxSpeed: Float,
-        playerVehicles: List<DrivableVehicle>
+        playerVehicles: List<DrivableVehicle>,
+        playerX: Float,
+        playerZ: Float
     ): Boolean {
         val wp = veh.currentTarget() ?: return true
-        val dx = wp.x - veh.x
-        val dz = wp.z - veh.z
-        val dist = hypot(dx, dz)
-        if (dist < 1.15f) {
+        // Apply temporary smooth lateral bypass offset when recovering around a stationary obstacle
+        if (veh.lateralBypassTimerSec > 0f) {
+            veh.lateralBypassTimerSec = (veh.lateralBypassTimerSec - dt).coerceAtLeast(0f)
+            if (veh.lateralBypassTimerSec <= 0f) veh.lateralBypassOffsetM = 0f
+        }
+
+        val rawDx = wp.x - veh.x
+        val rawDz = wp.z - veh.z
+        val dist = hypot(rawDx, rawDz)
+        if (dist < 1.25f) {
             veh.routeIndex++
+            veh.stuckTimerSec = 0f
+            veh.lastProgressX = veh.x
+            veh.lastProgressZ = veh.z
             return veh.routeIndex >= veh.activeRoute.size
         }
 
-        val nx = dx / dist
-        val nz = dz / dist
+        val baseNx = rawDx / dist
+        val baseNz = rawDz / dist
+        // Blend lateral bypass cleanly perpendicular to travel vector when recovering
+        val bypassBlend = (veh.lateralBypassOffsetM * 0.28f).coerceIn(-0.65f, 0.65f)
+        val rawSteerX = baseNx + (-baseNz) * bypassBlend
+        val rawSteerZ = baseNz + baseNx * bypassBlend
+        val steerLen = hypot(rawSteerX, rawSteerZ).coerceAtLeast(0.001f)
+        val nx = rawSteerX / steerLen
+        val nz = rawSteerZ / steerLen
+
         val desiredYaw = (atan2(nx.toDouble(), nz.toDouble()) * 180.0 / PI).toFloat()
 
-        // Safe headway collision avoidance against ALL other logistics vehicles & drivable vehicles
+        // Smooth approach deceleration near final waypoint or sharp corners
         var speedCap = maxSpeed
-        if (dist < 6.0f && veh.routeIndex == veh.activeRoute.lastIndex) {
-            speedCap = (maxSpeed * (dist / 6.0f)).coerceAtLeast(1.8f)
+        var stopReason = TrafficStopReason.NONE
+        if (dist < 7.5f && veh.routeIndex == veh.activeRoute.lastIndex) {
+            speedCap = (maxSpeed * (dist / 7.5f)).coerceAtLeast(2.2f)
+        } else if (dist < 4.5f && veh.routeIndex < veh.activeRoute.lastIndex) {
+            speedCap = speedCap.coerceAtMost(6.8f)
         }
 
-        for (other in vehicles) {
+        // Intersection awareness & deterministic right-of-way priority:
+        // Vehicles departing/clearing or with lexicographically lower ID hold priority over newly entering vehicles.
+        val nearSouthIntersection = abs(veh.x) < 12.5f && abs(veh.z - 48.0f) < 10.5f
+        val nearNorthIntersection = abs(veh.x - 44.0f) < 10.5f && abs(veh.z + 44.0f) < 10.5f
+        val inIntersectionZone = nearSouthIntersection || nearNorthIntersection
+
+        val peers = if (veh.isMissileFacilityShuttle) missileTransferShuttles else vehicles
+        for (other in peers) {
             if (other === veh) continue
             val odx = other.x - veh.x
             val odz = other.z - veh.z
             val od = hypot(odx, odz)
-            if (od < 11.5f && od > 0.01f) {
+            if (od < 12.5f && od > 0.01f) {
                 val forwardDot = (odx * nx + odz * nz) / od
                 val lateralDist = abs(odx * (-nz) + odz * nx)
-                if (forwardDot > 0.45f && lateralDist < 3.6f) {
-                    if (od < 8.4f) {
+
+                // Intersection cross-traffic priority check (prevents T-bone & 4-way deadlocks)
+                if (inIntersectionZone && od < 10.8f && forwardDot > 0.15f && other.speedMps > 0.4f) {
+                    val otherHasPriority =
+                        (other.state == LogisticsVehicleState.DEPARTING && veh.state != LogisticsVehicleState.DEPARTING) ||
+                            (other.state == veh.state && other.id < veh.id)
+                    if (otherHasPriority) {
                         speedCap = 0f
+                        stopReason = TrafficStopReason.INTERSECTION_YIELD
                         break
-                    } else {
-                        speedCap = speedCap.coerceAtMost(maxSpeed * ((od - 8.4f) / 3.1f))
+                    }
+                }
+
+                // Same-lane headway spacing
+                if (forwardDot > 0.45f && lateralDist < 3.4f) {
+                    // Only stop if not actively executing a bypass recovery maneuver around a stationary vehicle
+                    val bypassingStationary = veh.lateralBypassTimerSec > 0f && other.speedMps < 0.25f
+                    if (!bypassingStationary) {
+                        if (od < 8.0f) {
+                            speedCap = 0f
+                            stopReason = TrafficStopReason.VEHICLE_AHEAD
+                            break
+                        } else {
+                            speedCap = speedCap.coerceAtMost(maxSpeed * ((od - 8.0f) / 4.5f).coerceIn(0.15f, 1f))
+                        }
                     }
                 }
             }
         }
+
+        // Yield smoothly to player-drivable vehicles and player on foot directly ahead
         if (speedCap > 0.1f) {
             for (pv in playerVehicles) {
                 val pdx = pv.x - veh.x
                 val pdz = pv.z - veh.z
                 val pd = hypot(pdx, pdz)
-                if (pd < 10.5f && pd > 0.01f) {
+                if (pd < 11.0f && pd > 0.01f) {
                     val forwardDot = (pdx * nx + pdz * nz) / pd
                     val lateralDist = abs(pdx * (-nz) + pdz * nx)
-                    if (forwardDot > 0.4f && lateralDist < 3.8f) {
-                        speedCap = if (pd < 7.8f) 0f else speedCap.coerceAtMost(2.2f)
+                    if (forwardDot > 0.42f && lateralDist < 3.5f && veh.lateralBypassTimerSec <= 0f) {
+                        if (pd < 7.4f) {
+                            speedCap = 0f
+                            stopReason = TrafficStopReason.PLAYER_YIELD
+                        } else {
+                            speedCap = speedCap.coerceAtMost(2.8f)
+                        }
                     }
+                }
+            }
+            val plDx = playerX - veh.x
+            val plDz = playerZ - veh.z
+            val plDist = hypot(plDx, plDz)
+            if (plDist < 6.8f && plDist > 0.01f) {
+                val forwardDot = (plDx * nx + plDz * nz) / plDist
+                val lateralDist = abs(plDx * (-nz) + plDz * nx)
+                if (forwardDot > 0.55f && lateralDist < 2.2f) {
+                    speedCap = 0f
+                    stopReason = TrafficStopReason.PLAYER_YIELD
                 }
             }
         }
 
-        val accelRate = if (speedCap < veh.speedMps) 7.5f else 3.8f
+        // Update 11 Smart Traffic AI: Stuck detection & automatic recovery (zero permanent stalls!)
+        val movedSinceCheck = hypot(veh.x - veh.lastProgressX, veh.z - veh.lastProgressZ)
+        if (movedSinceCheck >= 0.65f) {
+            veh.lastProgressX = veh.x
+            veh.lastProgressZ = veh.z
+            veh.stuckTimerSec = 0f
+        } else {
+            veh.stuckTimerSec += dt
+            if (veh.stuckTimerSec >= 4.0f) {
+                // Automatic recovery: execute smooth lateral bypass around obstruction & resume moving!
+                veh.stuckTimerSec = 0f
+                veh.recoveryCount++
+                totalTrafficRecoveries++
+                veh.lateralBypassOffsetM = if (veh.recoveryCount % 2 == 1) 2.2f else -2.2f
+                veh.lateralBypassTimerSec = 3.2f
+                // If an intermediate waypoint is right inside a congested pocket, smoothly advance to next waypoint
+                if (veh.routeIndex < veh.activeRoute.lastIndex && dist < 5.5f) {
+                    veh.routeIndex++
+                }
+                speedCap = maxSpeed * 0.55f
+                stopReason = TrafficStopReason.NONE
+            }
+        }
+
+        veh.stopReason = stopReason
+
+        val accelRate = if (speedCap < veh.speedMps) 8.5f else 4.6f
         veh.speedMps += (speedCap - veh.speedMps) * (1f - exp(-accelRate * dt))
         if (veh.speedMps < 0.05f) veh.speedMps = 0f
 
         veh.x += nx * veh.speedMps * dt
         veh.z += nz * veh.speedMps * dt
-        veh.yawDeg = lerpAngle(veh.yawDeg, desiredYaw, 1f - exp(-6.0f * dt))
+        veh.yawDeg = lerpAngle(veh.yawDeg, desiredYaw, 1f - exp(-7.2f * dt))
         val circ = (2.0 * PI * veh.renderCategory.wheelRadius).toFloat().coerceAtLeast(1f)
         veh.wheelSpinDeg = (veh.wheelSpinDeg + (veh.speedMps * dt / circ) * 360f) % 360f
         return false

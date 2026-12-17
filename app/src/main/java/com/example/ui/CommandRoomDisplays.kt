@@ -100,6 +100,8 @@ fun UpgradedMissileCommandOverlay(
     onStartLaunch: () -> Unit,
     onCancelLaunch: () -> Unit,
     onSelectCompartments: (Int) -> Unit = {},
+    onSelectMissileVehicle: (Int) -> Unit = {},
+    onSelectSingleCompartment: (Int) -> Unit = {},
     onExitStation: () -> Unit,
     onTabSelected: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -164,8 +166,14 @@ fun UpgradedMissileCommandOverlay(
                                 )
                             }
                             LaunchSimPhase.MISSILE_EMERGING, LaunchSimPhase.SEPARATE_PAUSE, LaunchSimPhase.ASCENT -> {
+                                val vehTag = if (snapshot.selectedMissileVehicleIndex == 0) strings.u11.vehicleALabel else strings.u11.vehicleBLabel
+                                val bayText = if (snapshot.isSingleCompartmentMode) {
+                                    "$vehTag · ${strings.u11.singleBayPrefix} ${snapshot.selectedSingleCompartment}"
+                                } else {
+                                    "$vehTag · ${strings.p10.missileCompartmentBannerFmt} ${snapshot.activeMissileCompartmentIndex}/${snapshot.selectedMissileCompartmentCount}"
+                                }
                                 Text(
-                                    text = "${strings.p10.missileCompartmentBannerFmt} ${snapshot.activeMissileCompartmentIndex}/${snapshot.selectedMissileCompartmentCount}  ·  ${strings.altitudePrefix} ${snapshot.launchAltitudeMeters}${strings.metersUnit}",
+                                    text = "$bayText  ·  ${strings.altitudePrefix} ${snapshot.launchAltitudeMeters}${strings.metersUnit}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = TacticalCyan
@@ -365,7 +373,7 @@ fun UpgradedMissileCommandOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        // Phase 10: Fictional 4-Compartment Launch Count Selector (1, 2, 3, or 4 sequential bays)
+                        // Update 11 Part 3: Dual Matching 4-Compartment Missile Display Vehicle Selector (A vs B) + Independent Bay (1..4)
                         if (snapshot.launchPhase == LaunchSimPhase.IDLE ||
                             snapshot.launchPhase == LaunchSimPhase.COMPLETE ||
                             snapshot.launchPhase == LaunchSimPhase.ARMED
@@ -374,14 +382,48 @@ fun UpgradedMissileCommandOverlay(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
+                                // Vehicle A (Pad 01) vs Vehicle B (Pad 02)
+                                for (vehIdx in 0..1) {
+                                    val vehSelected = snapshot.selectedMissileVehicleIndex == vehIdx
+                                    Surface(
+                                        color = if (vehSelected) DesertGold else Color(0x66121A17),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, if (vehSelected) DesertGold else TacticalBorder),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onSelectMissileVehicle(vehIdx) }
+                                            .testTag("missile_veh_btn_$vehIdx")
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 8.dp)
+                                        ) {
+                                            Text(
+                                                text = if (vehIdx == 0) strings.u11.vehicleALabel else strings.u11.vehicleBLabel,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (vehSelected) Color(0xFF0A1412) else TacticalTextPrimary,
+                                                maxLines = 1
+                                            )
+                                        }
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.width(2.dp))
+
                                 Text(
-                                    text = strings.p10.missileCompartmentsLabel,
+                                    text = strings.u11.singleBayPrefix,
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = TacticalCyan
                                 )
-                                for (bayCount in 1..4) {
-                                    val selected = snapshot.selectedMissileCompartmentCount == bayCount
+                                for (bayIdx in 1..4) {
+                                    val selected = if (snapshot.isSingleCompartmentMode) {
+                                        snapshot.selectedSingleCompartment == bayIdx
+                                    } else {
+                                        snapshot.selectedMissileCompartmentCount == bayIdx
+                                    }
                                     Surface(
                                         color = if (selected) TacticalCyan else Color(0x66121A17),
                                         shape = RoundedCornerShape(8.dp),
@@ -389,12 +431,12 @@ fun UpgradedMissileCommandOverlay(
                                         modifier = Modifier
                                             .size(48.dp)
                                             .clip(RoundedCornerShape(8.dp))
-                                            .clickable { onSelectCompartments(bayCount) }
-                                            .testTag("missile_comp_btn_$bayCount")
+                                            .clickable { onSelectSingleCompartment(bayIdx) }
+                                            .testTag("missile_comp_btn_$bayIdx")
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
-                                                text = "$bayCount",
+                                                text = "$bayIdx",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = FontWeight.ExtraBold,
                                                 color = if (selected) Color(0xFF0A1412) else TacticalTextPrimary

@@ -85,6 +85,7 @@ fun RightHandActionCluster(
     onToggleSit: () -> Unit,
     onToggleWeapon: () -> Unit,
     onToggleSprint: () -> Unit,
+    onSalute: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -127,11 +128,20 @@ fun RightHandActionCluster(
             )
         }
 
-        // Lower row: Sprint Toggle + Primary Jump Action
+        // Lower row: Salute Action + Sprint Toggle + Primary Jump Action
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            TacticalCircleAction(
+                icon = Icons.Filled.MilitaryTech,
+                label = strings.u11.btnSalute,
+                contentDescription = strings.u11.cdSalute,
+                isActive = false,
+                activeColor = DesertGold,
+                testTag = "salute_action_button",
+                onClick = onSalute
+            )
             TacticalCircleAction(
                 icon = Icons.Filled.DirectionsRun,
                 label = if (isSprinting) strings.btnRun else strings.btnWalk,

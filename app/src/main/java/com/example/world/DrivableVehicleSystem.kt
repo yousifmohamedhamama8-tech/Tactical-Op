@@ -32,11 +32,11 @@ enum class VehicleCategory(
     TRANSPORT_TRUCK(
         displayName = "M-600 Troop Cargo Truck",
         shortCode = "M-600",
-        maxForwardSpeed = 19.5f,
-        maxReverseSpeed = 6.5f,
-        accelRate = 6.8f,
-        brakeRate = 16.0f,
-        turnRateDeg = 54f,
+        maxForwardSpeed = 26.5f,
+        maxReverseSpeed = 8.2f,
+        accelRate = 8.4f,
+        brakeRate = 18.5f,
+        turnRateDeg = 58f,
         halfWidth = 1.28f,
         halfLength = 3.55f,
         wheelRadius = 0.56f,
@@ -51,11 +51,11 @@ enum class VehicleCategory(
     UTILITY_4X4(
         displayName = "V-44 Tactical Utility 4x4",
         shortCode = "V-44",
-        maxForwardSpeed = 24.0f,
-        maxReverseSpeed = 8.0f,
-        accelRate = 9.5f,
-        brakeRate = 20.0f,
-        turnRateDeg = 68f,
+        maxForwardSpeed = 32.0f,
+        maxReverseSpeed = 10.0f,
+        accelRate = 12.2f,
+        brakeRate = 24.0f,
+        turnRateDeg = 72f,
         halfWidth = 1.08f,
         halfLength = 2.35f,
         wheelRadius = 0.44f,
@@ -68,11 +68,11 @@ enum class VehicleCategory(
     PERSONNEL_CARRIER(
         displayName = "APC-8 Personnel Carrier",
         shortCode = "APC-8",
-        maxForwardSpeed = 17.5f,
-        maxReverseSpeed = 6.0f,
-        accelRate = 6.2f,
-        brakeRate = 15.0f,
-        turnRateDeg = 48f,
+        maxForwardSpeed = 24.0f,
+        maxReverseSpeed = 7.6f,
+        accelRate = 7.6f,
+        brakeRate = 17.5f,
+        turnRateDeg = 52f,
         halfWidth = 1.42f,
         halfLength = 3.30f,
         wheelRadius = 0.54f,
@@ -88,11 +88,11 @@ enum class VehicleCategory(
     MAINTENANCE_TRUCK(
         displayName = "MV-20 Field Recovery Truck",
         shortCode = "MV-20",
-        maxForwardSpeed = 18.0f,
-        maxReverseSpeed = 6.2f,
-        accelRate = 6.5f,
-        brakeRate = 16.0f,
-        turnRateDeg = 52f,
+        maxForwardSpeed = 24.5f,
+        maxReverseSpeed = 7.8f,
+        accelRate = 7.8f,
+        brakeRate = 18.0f,
+        turnRateDeg = 55f,
         halfWidth = 1.25f,
         halfLength = 3.25f,
         wheelRadius = 0.52f,
@@ -105,11 +105,11 @@ enum class VehicleCategory(
     HEAVY_HAULER(
         displayName = "HT-10 Heavy Logistics Hauler",
         shortCode = "HT-10",
-        maxForwardSpeed = 16.0f,
-        maxReverseSpeed = 5.2f,
-        accelRate = 5.2f,
-        brakeRate = 14.0f,
-        turnRateDeg = 42f,
+        maxForwardSpeed = 21.5f,
+        maxReverseSpeed = 6.8f,
+        accelRate = 6.2f,
+        brakeRate = 16.0f,
+        turnRateDeg = 46f,
         halfWidth = 1.46f,
         halfLength = 4.10f,
         wheelRadius = 0.60f,
@@ -122,11 +122,11 @@ enum class VehicleCategory(
     SUPPORT_VAN(
         displayName = "SV-9 Mobile Comms Support",
         shortCode = "SV-9",
-        maxForwardSpeed = 21.0f,
-        maxReverseSpeed = 7.2f,
-        accelRate = 8.0f,
-        brakeRate = 18.0f,
-        turnRateDeg = 60f,
+        maxForwardSpeed = 29.0f,
+        maxReverseSpeed = 9.0f,
+        accelRate = 10.6f,
+        brakeRate = 22.0f,
+        turnRateDeg = 65f,
         halfWidth = 1.14f,
         halfLength = 2.75f,
         wheelRadius = 0.46f,
@@ -136,15 +136,15 @@ enum class VehicleCategory(
         driverBodyFloorLocalY = 0.72f,
         cabRoofInnerY = 2.28f
     ),
-    // Phase 09 + Phase 10: 3 Fully Functional Tracked Military Tanks (Non-combat administrative simulation)
+    // Phase 09 + Phase 10 + Update 11: 3 Fully Functional Tracked Military Tanks (heavier feel than light 4x4s)
     MBT_FALCON(
         displayName = "F-90 Falcon Main Tank",
         shortCode = "F-90",
-        maxForwardSpeed = 15.2f,
-        maxReverseSpeed = 5.6f,
-        accelRate = 5.6f,
-        brakeRate = 15.0f,
-        turnRateDeg = 48f,
+        maxForwardSpeed = 17.8f,
+        maxReverseSpeed = 6.4f,
+        accelRate = 6.4f,
+        brakeRate = 16.5f,
+        turnRateDeg = 50f,
         halfWidth = 1.62f,
         halfLength = 3.65f,
         wheelRadius = 0.44f,
@@ -159,11 +159,11 @@ enum class VehicleCategory(
     LT_JACKAL(
         displayName = "J-24 Jackal Recon Tank",
         shortCode = "J-24",
-        maxForwardSpeed = 18.4f,
-        maxReverseSpeed = 6.8f,
-        accelRate = 7.2f,
-        brakeRate = 17.5f,
-        turnRateDeg = 60f,
+        maxForwardSpeed = 21.0f,
+        maxReverseSpeed = 7.6f,
+        accelRate = 8.2f,
+        brakeRate = 19.0f,
+        turnRateDeg = 62f,
         halfWidth = 1.38f,
         halfLength = 2.95f,
         wheelRadius = 0.38f,
@@ -178,11 +178,11 @@ enum class VehicleCategory(
     HBT_TITAN(
         displayName = "T-12 Titan Heavy Tank",
         shortCode = "T-12",
-        maxForwardSpeed = 13.0f,
-        maxReverseSpeed = 4.8f,
-        accelRate = 4.8f,
-        brakeRate = 14.0f,
-        turnRateDeg = 42f,
+        maxForwardSpeed = 15.2f,
+        maxReverseSpeed = 5.5f,
+        accelRate = 5.4f,
+        brakeRate = 15.0f,
+        turnRateDeg = 44f,
         halfWidth = 1.72f,
         halfLength = 3.95f,
         wheelRadius = 0.48f,
@@ -453,10 +453,10 @@ class DrivableVehicle(
 
         val rawNextX = x + fwdX * speedMps * dt
         val rawNextZ = z + fwdZ * speedMps * dt
-        // Expand drivable area seamlessly into East Military Airfield (SEC-K) & Extended Desert Approach Road
-        val maxX = if (rawNextZ in -12f..64f) 222f else 154f
+        // Update 11: Expand drivable area cleanly across Expanded East Airfield (SEC-K) & Northern Industrial Sector
+        val maxX = if (rawNextZ in -58f..66f) 266f else 156f
         val maxZ = if (abs(rawNextX) < 16f) 308f else 148f
-        var nextX = rawNextX.coerceIn(-154f, maxX)
+        var nextX = rawNextX.coerceIn(-156f, maxX)
         var nextZ = rawNextZ.coerceIn(-134f, maxZ)
 
         val bumperOffset = (category.halfLength - category.halfWidth * 0.85f).coerceAtLeast(0.6f)
@@ -543,7 +543,7 @@ class DrivableVehicle(
         batteryVolts += (targetVolts - batteryVolts) * (1f - exp(-2.0f * dt))
 
         // Exponentially damped needle targets so physical 3D gauge needles sweep smoothly without jumps
-        val targetSpeedFrac = (exactSpeedKmh() / 120f).coerceIn(0f, 1f)
+        val targetSpeedFrac = (exactSpeedKmh() / 130f).coerceIn(0f, 1f)
         val targetRpmFrac = rpmNorm.coerceIn(0f, 1f)
         val targetFuelFrac = (fuelPercent / 100f).coerceIn(0f, 1f)
         val targetTempFrac = ((engineTempC - 50f) / 70f).coerceIn(0f, 1f)

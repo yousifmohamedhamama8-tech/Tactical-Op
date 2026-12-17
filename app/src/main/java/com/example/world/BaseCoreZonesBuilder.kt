@@ -370,16 +370,49 @@ object BaseCoreZonesBuilder {
         mb.addGroundQuad(0f, 0.082f, 23f, 7.2f, 7.2f, MaterialType.MARKING_PAINT, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 45f, 4f, LodTier.DETAIL)
         mb.addGroundQuad(0f, 0.085f, 23f, 5.2f, 5.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 3f, LodTier.DETAIL)
 
-        // Raised Reviewing Stand / Ceremonial Dais on North edge of Parade Ground (Z = 6.5)
+        // Raised Reviewing Stand / Ceremonial Dais on North edge of Parade Ground (Z = 6.2)
+        // Update 11: Fully walkable platform! Player can climb front stairs OR East/West flank stairs,
+        // stand/walk anywhere on top (Y = 1.05m), and walk down safely with zero invisible walls.
         mb.addBox(0f, 0f, 6.2f, 18f, 1.05f, 4.4f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
-        mb.addStairs(0f, 0f, 9.2f, 5.2f, 1.05f, 1.8f, 5, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, LodTier.DETAIL)
+        // Front central ceremonial stairs (South side facing Parade Ground, Z: 8.3..10.3)
+        mb.addStairs(0f, 0f, 9.3f, 5.6f, 1.05f, 2.0f, 5, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, LodTier.DETAIL)
+        // Matching East & West side access stairs so commander can approach from HQ or Barracks side cleanly
+        mb.addStairs(-9.95f, 0f, 6.2f, 3.6f, 1.05f, 1.9f, 5, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], -90f, LodTier.DETAIL)
+        mb.addStairs(9.95f, 0f, 6.2f, 3.6f, 1.05f, 1.9f, 5, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 90f, LodTier.DETAIL)
+        // Commander podium lectern at center front of dais (decorative, clear walk space all around)
+        mb.addBox(0f, 1.05f, 7.55f, 0.92f, 1.08f, 0.56f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+        mb.addBox(0f, 2.10f, 7.55f, 1.04f, 0.08f, 0.68f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, LodTier.DETAIL)
         // Dais canopy & slender columns
         mb.addBox(0f, 4.15f, 6.2f, 18.8f, 0.34f, 4.9f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
         for (cx in floatArrayOf(-8.4f, -3.2f, 3.2f, 8.4f)) {
             mb.addBox(cx, 1.05f, 4.3f, 0.26f, 3.1f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
             mb.addBox(cx, 1.05f, 8.1f, 0.26f, 3.1f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
+            // Thin individual column colliders only (never blocks platform walking!)
+            colliders.add(AABB(cx - 0.16f, 1.05f, 4.14f, cx + 0.16f, 4.2f, 4.46f, blocksCamera = false))
+            colliders.add(AABB(cx - 0.16f, 1.05f, 7.94f, cx + 0.16f, 4.2f, 8.26f, blocksCamera = false))
         }
-        colliders.add(AABB(-9.2f, 0f, 3.9f, 9.2f, 4.5f, 8.6f))
+        // Low dais edge retaining colliders (maxY = 1.05f — blocks walking through concrete from ground level at non-stair faces,
+        // while player walks freely ON TOP once elevated onto Y = 1.05f via stairs!)
+        colliders.add(AABB(-9.0f, 0f, 3.95f, 9.0f, 1.02f, 4.28f, blocksCamera = false))   // Rear north wall edge
+        colliders.add(AABB(-9.0f, 0f, 8.15f, -2.95f, 1.02f, 8.45f, blocksCamera = false)) // Front-left non-stair edge
+        colliders.add(AABB(2.95f, 0f, 8.15f, 9.0f, 1.02f, 8.45f, blocksCamera = false))   // Front-right non-stair edge
+        // Walkable elevated platform + front & side stair ramps
+        floorZones.add(
+            EnterableFloorZone(
+                buildingName = "PARADE PLATFORM",
+                cx = 0f,
+                cz = 6.2f,
+                halfW = 9.0f,
+                halfD = 2.2f,
+                yawDeg = 0f,
+                floorY = 1.05f,
+                rampDepth = 2.25f,
+                frontRampHalfWidth = 2.95f,
+                hasSideRamps = true,
+                sideRampDepth = 2.15f,
+                isOutdoorPlatform = true
+            )
+        )
 
         // 3 Ceremonial Flagpoles (Central 17.5m + Flanking 13.8m) behind Reviewing Stand
         for ((fx, fh, fz) in BaseSectorsMetadata.FLAGPOLE_POSITIONS) {

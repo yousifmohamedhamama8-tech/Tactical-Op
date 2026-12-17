@@ -16,10 +16,12 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
 
+import com.example.world.BaseUnitId
 import com.example.world.FormationPhase
 import com.example.world.GateInspectionRecord
 import com.example.world.HelicopterFlightPhase
 import com.example.world.NightRoutinePhase
+import com.example.world.UnitSummonSummary
 
 enum class CameraMode {
     TPS_FOLLOW,
@@ -221,7 +223,17 @@ data class SimulationSnapshot(
     val logisticsEquipActive: Int = 0,
     val logisticsDeliveriesCompleted: Int = 0,
     val nightSpotlightsActive: Boolean = false,
-    val activeSpotlightCount: Int = 0
+    val activeSpotlightCount: Int = 0,
+    // Update 11: Unit Summoning, 3-Min Auto-Dismissal, Parade Platform, Dual 4-Bay Missile Vehicles & Smart Traffic
+    val unitSummonSummaries: List<UnitSummonSummary> = emptyList(),
+    val autoDismissCountdownSec: Int = 0,
+    val isAutoDismissRunning: Boolean = false,
+    val onParadePlatform: Boolean = false,
+    val selectedMissileVehicleIndex: Int = 0, // 0 = Pad 01 Vehicle A (X=82), 1 = Pad 02 Vehicle B (X=94)
+    val selectedSingleCompartment: Int = 1,   // 1..4 for independent single-bay showcase
+    val isSingleCompartmentMode: Boolean = false,
+    val trafficRecoveryCount: Int = 0,
+    val missileTransferShuttleTrips: Int = 0
 )
 
 /**
@@ -244,13 +256,19 @@ class TpsController {
     @Volatile var isWeaponEquipped = false; private set
     @Volatile var isGrounded = true; private set
     @Volatile var insideBuildingName: String? = null; private set
+    @Volatile var onParadePlatform: Boolean = false; private set
     @Volatile var currentInteractionPrompt: InteractionPrompt? = null; private set
+    @Volatile var cameraSensitivity: Float = 1.0f
     private var verticalVelocity = 0f
     private var lastFootstepHalfCycle = 0
     private var landingTimer = 0f
     private var standUpTimer = 0f
     private var doorReachTimer = 0f
     private var vehicleTransTimer = 0f
+    private var saluteTimer = 0f
+    private var prevGroundY = 0f
+    private var stairClimbHoldTimer = 0f
+    private var lastClimbAscending = true
     private var lastTurnRateDeg = 0f
     private var previousYawDeg = 180f
 
@@ -316,8 +334,11 @@ class TpsController {
     @Volatile var launchCoverOpenDeg = 0f; private set
     @Volatile var launchMissileEmergenceY = 0f; private set
     @Volatile var launchStageTimer = 0f; private set
-    // Phase 10: Purely fictional visual sequence count (1..4) across the 4 display compartments + synchronized support lift
+    // Phase 10 + Update 11: Dual matching 4-compartment fictional missile display vehicles (Vehicle A = 0 @ X=82, Vehicle B = 1 @ X=94)
+    @Volatile var selectedMissileVehicleIndex: Int = 0; private set
     @Volatile var selectedMissileCompartmentCount: Int = 1; private set
+    @Volatile var selectedSingleCompartment: Int = 1; private set
+    @Volatile var isSingleCompartmentMode: Boolean = false; private set
     @Volatile var activeMissileCompartmentIndex: Int = 1; private set
     @Volatile var launchSupportLiftY: Float = 0f; private set
     @Volatile var launchSupportJackExtend01: Float = 0f; private set
@@ -327,11 +348,22 @@ class TpsController {
     @Volatile private var pendingStartLaunch = false
     @Volatile private var pendingCancelLaunch = false
 
+    // Update 11: Pending Commander Unit Summon / Dismiss commands consumed cleanly on simulation thread
+    private val unitCommandLock = Any()
+    private val pendingSummonUnits = ArrayList<BaseUnitId>()
+    private var pendingSummonAll = false
+    private val pendingDismissUnits = ArrayList<BaseUnitId>()
+    private var pendingDismissAll = false
+    @Volatile private var pendingPlayerSalute = false
+
     val isMissileVisibleInCanister: Boolean
         get() = launchPhase == LaunchSimPhase.COVER_OPENING ||
             launchPhase == LaunchSimPhase.MISSILE_EMERGING ||
             launchPhase == LaunchSimPhase.SEPARATE_PAUSE ||
             launchPhase == LaunchSimPhase.ASCENT
+
+    fun activeLaunchPadX(): Float = if (selectedMissileVehicleIndex == 1) LAUNCH_PAD_B_X else LAUNCH_PAD_X
+    fun activeLaunchHingeX(): Float = activeLaunchPadX()
 
     /**
      * Exact world-space height of the separate fictional missile's tail nozzle during emergence & ascent.
@@ -340,17 +372,108 @@ class TpsController {
         LAUNCH_HINGE_Y + launchSupportLiftY + launchMissileEmergenceY + launchRocketY
 
     /**
-     * Lateral (X, Z) offset inside the 4-compartment cylindrical launcher for the active fictional bay (1..4).
+     * Lateral (X, Z) offset inside the redesigned rectangular 4-compartment housing for the active bay (1..4).
      */
-    fun activeCompartmentLocalOffsetXZ(): Pair<Float, Float> = when (activeMissileCompartmentIndex) {
-        1 -> -0.34f to -0.34f
-        2 -> 0.34f to -0.34f
-        3 -> -0.34f to 0.34f
-        else -> 0.34f to 0.34f
+    fun activeCompartmentLocalOffsetXZ(): Pair<Float, Float> = compartmentLocalOffsetXZ(activeMissileCompartmentIndex)
+
+    fun compartmentLocalOffsetXZ(bayIndex: Int): Pair<Float, Float> = when (bayIndex) {
+        1 -> -0.56f to -0.44f
+        2 -> 0.56f to -0.44f
+        3 -> -0.56f to 0.44f
+        else -> 0.56f to 0.44f
+    }
+
+    /**
+     * Returns the hatch opening angle (degrees) for a specific vehicle (0 = A, 1 = B) and bay (1..4).
+     * Guarantees ONLY the chosen vehicle and ONLY its active bay open; the other 3 bays and other vehicle stay closed!
+     */
+    fun hatchOpenDegFor(vehicleIndex: Int, bayIndex: Int): Float {
+        if (vehicleIndex != selectedMissileVehicleIndex) return 0f
+        if (bayIndex != activeMissileCompartmentIndex) return 0f
+        return launchCoverOpenDeg
+    }
+
+    fun supportLiftYFor(vehicleIndex: Int): Float =
+        if (vehicleIndex == selectedMissileVehicleIndex) launchSupportLiftY else 0f
+
+    fun supportJackExtendFor(vehicleIndex: Int): Float =
+        if (vehicleIndex == selectedMissileVehicleIndex) launchSupportJackExtend01 else 0f
+
+    fun cradleElevDegFor(vehicleIndex: Int): Float =
+        if (vehicleIndex == selectedMissileVehicleIndex) launchCradleElevDeg else 0f
+
+    fun selectMissileVehicle(vehicleIndex: Int) {
+        if (launchPhase == LaunchSimPhase.IDLE || launchPhase == LaunchSimPhase.ARMED || launchPhase == LaunchSimPhase.COMPLETE) {
+            selectedMissileVehicleIndex = vehicleIndex.coerceIn(0, 1)
+        }
     }
 
     fun selectMissileCompartmentCount(count: Int) {
+        isSingleCompartmentMode = false
         selectedMissileCompartmentCount = count.coerceIn(1, 4)
+        activeMissileCompartmentIndex = 1
+    }
+
+    /**
+     * Update 11 Part 3: Selects ONE specific compartment (1..4) on the chosen vehicle (A or B)
+     * so ONLY that single cover opens and animates while the other 3 covers stay completely closed.
+     */
+    fun selectSingleMissileCompartment(bayIndex: Int) {
+        val clamped = bayIndex.coerceIn(1, 4)
+        isSingleCompartmentMode = true
+        selectedSingleCompartment = clamped
+        selectedMissileCompartmentCount = 1
+        activeMissileCompartmentIndex = clamped
+    }
+
+    fun requestSummonUnit(unit: BaseUnitId) {
+        synchronized(unitCommandLock) { pendingSummonUnits.add(unit) }
+    }
+
+    fun requestSummonUnits(units: Collection<BaseUnitId>) {
+        synchronized(unitCommandLock) { pendingSummonUnits.addAll(units) }
+    }
+
+    fun requestSummonAllUnits() {
+        synchronized(unitCommandLock) { pendingSummonAll = true }
+    }
+
+    fun requestDismissUnit(unit: BaseUnitId) {
+        synchronized(unitCommandLock) { pendingDismissUnits.add(unit) }
+    }
+
+    fun requestDismissAllUnits() {
+        synchronized(unitCommandLock) { pendingDismissAll = true }
+    }
+
+    fun triggerPlayerSalute() {
+        pendingPlayerSalute = true
+    }
+
+    fun consumeUnitCommands(
+        onSummonUnits: (List<BaseUnitId>) -> Unit,
+        onSummonAll: () -> Unit,
+        onDismissUnits: (List<BaseUnitId>) -> Unit,
+        onDismissAll: () -> Unit
+    ) {
+        val toSummon: List<BaseUnitId>
+        val doSummonAll: Boolean
+        val toDismiss: List<BaseUnitId>
+        val doDismissAll: Boolean
+        synchronized(unitCommandLock) {
+            toSummon = if (pendingSummonUnits.isNotEmpty()) pendingSummonUnits.toList() else emptyList()
+            pendingSummonUnits.clear()
+            doSummonAll = pendingSummonAll
+            pendingSummonAll = false
+            toDismiss = if (pendingDismissUnits.isNotEmpty()) pendingDismissUnits.toList() else emptyList()
+            pendingDismissUnits.clear()
+            doDismissAll = pendingDismissAll
+            pendingDismissAll = false
+        }
+        if (doDismissAll) onDismissAll()
+        if (toDismiss.isNotEmpty()) onDismissUnits(toDismiss)
+        if (doSummonAll) onSummonAll()
+        if (toSummon.isNotEmpty()) onSummonUnits(toSummon)
     }
 
     // Phase 03 Fictional Maintenance Repair State
@@ -481,9 +604,10 @@ class TpsController {
 
     fun addCameraDrag(dxPixels: Float, dyPixels: Float) {
         if (isMainMenuActive) return
+        val sens = cameraSensitivity.coerceIn(0.45f, 2.2f)
         synchronized(orbitLock) {
-            pendingYawDelta -= dxPixels * 0.22f
-            pendingPitchDelta += dyPixels * 0.18f
+            pendingYawDelta -= dxPixels * 0.22f * sens
+            pendingPitchDelta += dyPixels * 0.18f * sens
         }
     }
 
@@ -571,7 +695,7 @@ class TpsController {
                 vehicleCameraMode = VehicleCameraMode.TPS_CHASE
             }
             activeStation = null
-            playerX = pose[0].coerceIn(-160f, 226f)
+            playerX = pose[0].coerceIn(-162f, 268f)
             playerZ = pose[2].coerceIn(-140f, 320f)
             playerY = sampleFloorY(playerX, playerZ, floorZones).coerceAtLeast(pose[1].coerceIn(0f, 12f))
             playerYawDeg = pose[3]
@@ -581,6 +705,7 @@ class TpsController {
             isGrounded = true
             posture = PlayerPosture.STANDING
             insideBuildingName = findCurrentBuildingName(playerX, playerZ, floorZones)
+            onParadePlatform = isStandingOnParadePlatform(playerX, playerZ, floorZones)
             pendingRestorePose = null
         }
 
@@ -872,11 +997,11 @@ class TpsController {
                 launchCoverOpenDeg = (launchCoverOpenDeg - dt * 75f).coerceAtLeast(0f)
                 launchCradleElevDeg = (launchCradleElevDeg - dt * 45f).coerceAtLeast(0f)
                 launchSupportJackExtend01 = (launchSupportJackExtend01 - dt * 0.9f).coerceAtLeast(0f)
-                launchSupportLiftY = launchSupportJackExtend01 * 0.34f
+                launchSupportLiftY = launchSupportJackExtend01 * 0.38f
                 launchMissileEmergenceY = 0f
                 launchRocketY = 0f
                 launchStageTimer = 0f
-                activeMissileCompartmentIndex = 1
+                activeMissileCompartmentIndex = if (isSingleCompartmentMode) selectedSingleCompartment else 1
             }
             LaunchSimPhase.COUNTDOWN -> {
                 launchCountdownTimer -= dt
@@ -893,7 +1018,7 @@ class TpsController {
                     launchCoverOpenDeg = 0f
                     launchSupportJackExtend01 = 0f
                     launchSupportLiftY = 0f
-                    activeMissileCompartmentIndex = 1
+                    activeMissileCompartmentIndex = if (isSingleCompartmentMode) selectedSingleCompartment else 1
                     launchMissileEmergenceY = 1.4f
                     launchRocketY = 0f
                     launchFlightTime = 0f
@@ -904,13 +1029,13 @@ class TpsController {
             }
             LaunchSimPhase.CAMERA_APPROACH -> {
                 launchStageTimer += dt
-                // Phase 10: Synchronized stabilizer support jacks deploy smoothly to concrete ground & lift carrier slightly
+                // Phase 10 + Update 11: Stylized hydraulic support arms & stabilizer jacks raise the rectangular module slightly
                 val jackT = (launchStageTimer / 1.55f).coerceIn(0f, 1f)
                 launchSupportJackExtend01 = jackT * jackT * (3f - 2f * jackT)
-                launchSupportLiftY = launchSupportJackExtend01 * 0.34f
+                launchSupportLiftY = launchSupportJackExtend01 * 0.38f
                 if (launchStageTimer >= 1.75f) {
                     launchSupportJackExtend01 = 1f
-                    launchSupportLiftY = 0.34f
+                    launchSupportLiftY = 0.38f
                     launchPhase = LaunchSimPhase.VEHICLE_PRESENT
                     launchStageTimer = 0f
                     audioEngine?.playCinematicServoHum()
@@ -919,9 +1044,9 @@ class TpsController {
             LaunchSimPhase.VEHICLE_PRESENT -> {
                 launchStageTimer += dt
                 launchSupportJackExtend01 = 1f
-                launchSupportLiftY = 0.34f
+                launchSupportLiftY = 0.38f
                 val t = (launchStageTimer / 2.55f).coerceIn(0f, 1f)
-                // Smoothstep ease-in-out: Large horizontal 4-compartment cylinder elevates 0° -> 90° and STAYS ATTACHED!
+                // Smoothstep ease-in-out: Rectangular 4-compartment module elevates 0° -> 90° on chosen Vehicle A or B
                 val ease = t * t * (3f - 2f * t)
                 launchCradleElevDeg = ease * 90f
                 launchCoverOpenDeg = 0f
@@ -937,11 +1062,11 @@ class TpsController {
             LaunchSimPhase.COVER_OPENING -> {
                 launchStageTimer += dt
                 launchSupportJackExtend01 = 1f
-                launchSupportLiftY = 0.34f
+                launchSupportLiftY = 0.38f
                 launchCradleElevDeg = 90f
                 val t = (launchStageTimer / 1.35f).coerceIn(0f, 1f)
                 val ease = t * t * (3f - 2f * t)
-                // Hinged upper end cover smoothly swings open 0° -> 108° while cylinder remains stationary
+                // ONLY the active compartment's rectangular hatch swings open 0° -> 108°; the other 3 stay closed!
                 launchCoverOpenDeg = ease * 108f
                 launchMissileEmergenceY = 1.4f
                 launchRocketY = 0f
@@ -956,7 +1081,7 @@ class TpsController {
             LaunchSimPhase.MISSILE_EMERGING -> {
                 launchStageTimer += dt
                 launchSupportJackExtend01 = 1f
-                launchSupportLiftY = 0.34f
+                launchSupportLiftY = 0.38f
                 launchCradleElevDeg = 90f
                 launchCoverOpenDeg = 108f
                 val t = (launchStageTimer / 2.15f).coerceIn(0f, 1f)
@@ -986,7 +1111,7 @@ class TpsController {
             LaunchSimPhase.SEPARATE_PAUSE -> {
                 launchStageTimer += dt
                 launchSupportJackExtend01 = 1f
-                launchSupportLiftY = 0.34f
+                launchSupportLiftY = 0.38f
                 launchCradleElevDeg = 90f
                 launchCoverOpenDeg = 108f
                 launchMissileEmergenceY = 13.35f
@@ -1017,7 +1142,7 @@ class TpsController {
                 launchStageTimer += dt
                 launchFlightTime += dt
                 launchSupportJackExtend01 = 1f
-                launchSupportLiftY = 0.34f
+                launchSupportLiftY = 0.38f
                 launchCradleElevDeg = 90f
                 launchCoverOpenDeg = 108f
                 launchMissileEmergenceY = 13.35f
@@ -1034,10 +1159,12 @@ class TpsController {
                         isPadWash = false
                     )
                 }
-                // Multi-compartment visual sequence: if user selected 2..4, smoothly advance to next compartment!
-                val flightThreshold = if (activeMissileCompartmentIndex < selectedMissileCompartmentCount) 2.65f else 5.8f
+                // Multi-bay mode cycles sequentially 1..selectedMissileCompartmentCount;
+                // Single-bay mode animates ONLY the selected compartment (1..4) and returns cleanly!
+                val hasMoreBays = !isSingleCompartmentMode && activeMissileCompartmentIndex < selectedMissileCompartmentCount
+                val flightThreshold = if (hasMoreBays) 2.65f else 5.8f
                 if (launchFlightTime >= flightThreshold) {
-                    if (activeMissileCompartmentIndex < selectedMissileCompartmentCount) {
+                    if (hasMoreBays) {
                         activeMissileCompartmentIndex++
                         launchPhase = LaunchSimPhase.MISSILE_EMERGING
                         launchStageTimer = 0f
@@ -1054,7 +1181,7 @@ class TpsController {
             }
             LaunchSimPhase.RETURN -> {
                 launchStageTimer += dt
-                // Close cover (0..0.38), lower cylinder back horizontal (0.32..0.80), retract stabilizer jacks (0.72..1.0)
+                // Close cover (0..0.38), lower rectangular module back horizontal (0.32..0.80), retract hydraulic supports (0.72..1.0)
                 val t = (launchStageTimer / 2.25f).coerceIn(0f, 1f)
                 val capT = (t / 0.38f).coerceIn(0f, 1f)
                 val elevT = ((t - 0.32f) / 0.48f).coerceIn(0f, 1f)
@@ -1062,7 +1189,7 @@ class TpsController {
                 launchCoverOpenDeg = (1f - capT) * 108f
                 launchCradleElevDeg = (1f - elevT) * 90f
                 launchSupportJackExtend01 = (1f - jackRetractT)
-                launchSupportLiftY = launchSupportJackExtend01 * 0.34f
+                launchSupportLiftY = launchSupportJackExtend01 * 0.38f
                 if (t >= 1f) {
                     launchCoverOpenDeg = 0f
                     launchCradleElevDeg = 0f
@@ -1070,7 +1197,7 @@ class TpsController {
                     launchSupportLiftY = 0f
                     launchMissileEmergenceY = 0f
                     launchRocketY = 0f
-                    activeMissileCompartmentIndex = 1
+                    activeMissileCompartmentIndex = if (isSingleCompartmentMode) selectedSingleCompartment else 1
                     launchPhase = LaunchSimPhase.COMPLETE
                 }
             }
@@ -1100,10 +1227,11 @@ class TpsController {
         val windX = 0.58f + jx * 0.45f
         val windZ = if (isPadWash) (-0.85f + jz * 0.45f) else (0.22f + jz * 0.42f)
 
+        val (bayOx, bayOz) = activeCompartmentLocalOffsetXZ()
         spawnVisualEffect(
-            x = LAUNCH_HINGE_X + jx * jitterRadius,
+            x = activeLaunchHingeX() + bayOx + jx * jitterRadius,
             y = tailY,
-            z = LAUNCH_HINGE_Z + jz * jitterRadius,
+            z = LAUNCH_HINGE_Z + bayOz + jz * jitterRadius,
             vx = windX,
             vy = downwardSpeed * (0.88f + abs(jx) * 0.24f),
             vz = windZ,
@@ -1270,9 +1398,22 @@ class TpsController {
         if (standUpTimer > 0f) standUpTimer = (standUpTimer - dt).coerceAtLeast(0f)
         if (doorReachTimer > 0f) doorReachTimer = (doorReachTimer - dt).coerceAtLeast(0f)
         if (vehicleTransTimer > 0f) vehicleTransTimer = (vehicleTransTimer - dt).coerceAtLeast(0f)
+        if (saluteTimer > 0f) saluteTimer = (saluteTimer - dt).coerceAtLeast(0f)
+        if (stairClimbHoldTimer > 0f) stairClimbHoldTimer = (stairClimbHoldTimer - dt).coerceAtLeast(0f)
         if (muzzleFlashTimer > 0f) muzzleFlashTimer = (muzzleFlashTimer - dt).coerceAtLeast(0f)
         if (fireCooldown > 0f) fireCooldown = (fireCooldown - dt).coerceAtLeast(0f)
         recoilKick *= exp(-18f * dt)
+        if (pendingPlayerSalute) {
+            saluteTimer = 1.45f
+            if (hypot(joyX, joyY) < 0.25f) {
+                currentSpeedNorm = 0f
+                posture = PlayerPosture.STANDING
+                isAiming = false
+                isSprinting = false
+            }
+            audioEngine?.playSaluteSnap()
+            pendingPlayerSalute = false
+        }
 
         // 1. Discrete posture & weapon toggles
         if (pendingToggleWeapon) {
@@ -1418,8 +1559,8 @@ class TpsController {
             val speed = baseSpeed * inputMag
             val rawNextX = playerX + nx * speed * dt
             val rawNextZ = playerZ + nz * speed * dt
-            // Phase 09: Expand on-foot walkable bounds seamlessly into East Military Airfield (SEC-K) & Extended Desert Road
-            val maxWalkX = if (rawNextZ in -12f..64f) 224f else 162f
+            // Update 11: Expand on-foot walkable bounds seamlessly across Expanded East Airfield (SEC-K) & Northern Industrial Sector
+            val maxWalkX = if (rawNextZ in -62f..68f) 268f else 162f
             val maxWalkZ = if (abs(rawNextX) < 18f) 312f else 155f
             var nextX = rawNextX.coerceIn(-162f, maxWalkX)
             var nextZ = rawNextZ.coerceIn(-142f, maxWalkZ)
@@ -1494,15 +1635,22 @@ class TpsController {
         val instantTurnRate = if (dt > 0.001f) yawDiff / dt else 0f
         lastTurnRateDeg += (instantTurnRate - lastTurnRateDeg) * (1f - exp(-10f * dt))
 
-        // 3. Floor / Interior Stair Elevation & Vertical Jump Physics
+        // 3. Floor / Interior Stair / Parade Platform Elevation & Vertical Jump Physics
         val groundY = sampleFloorY(playerX, playerZ, floorZones)
+        val groundDelta = groundY - prevGroundY
+        if (isGrounded && currentSpeedNorm > 0.08f && abs(groundDelta) > 0.008f) {
+            stairClimbHoldTimer = 0.22f
+            lastClimbAscending = groundDelta > 0f
+        }
+        prevGroundY = groundY
         insideBuildingName = findCurrentBuildingName(playerX, playerZ, floorZones)
+        onParadePlatform = isStandingOnParadePlatform(playerX, playerZ, floorZones)
 
         if (isGrounded) {
-            if (playerY > groundY + 0.35f) {
+            if (playerY > groundY + 0.42f) {
                 isGrounded = false
             } else {
-                playerY += (groundY - playerY) * (1f - exp(-18f * dt))
+                playerY += (groundY - playerY) * (1f - exp(-22f * dt))
                 if (abs(playerY - groundY) < 0.005f) playerY = groundY
             }
         } else {
@@ -1621,6 +1769,7 @@ class TpsController {
                 }
                 nearestNpc != null -> {
                     nearestNpc.triggerManualGreeting()
+                    saluteTimer = 1.25f
                     npcManager.lastSaluteEventText = nearestNpc.greetingLine
                     npcManager.lastSaluteTimestamp = worldTime
                     audioEngine?.playSaluteSnap()
@@ -1629,7 +1778,7 @@ class TpsController {
             pendingInteract = false
         }
 
-        // 5. Phase 03 Player Animation State Machine & Smooth Pose Blending
+        // 5. Phase 03 + Update 11 Player Animation State Machine & Smooth Pose Blending
         val turnLean = (lastTurnRateDeg * 0.14f).coerceIn(-18f, 18f)
         when {
             !isGrounded -> {
@@ -1648,6 +1797,10 @@ class TpsController {
                 animState = PlayerAnimState.STAND_UP
                 HumanoidPose.setStandUp(targetPlayerPose, 1f - standUpTimer / 0.36f, isWeaponEquipped)
             }
+            saluteTimer > 0f && currentSpeedNorm < 0.22f && posture == PlayerPosture.STANDING -> {
+                animState = PlayerAnimState.SALUTING
+                HumanoidPose.setSalute(targetPlayerPose)
+            }
             isReloading -> {
                 animState = PlayerAnimState.RELOADING
                 HumanoidPose.setWeaponReload(targetPlayerPose, 1f - (reloadTimer / 1.65f), posture == PlayerPosture.CROUCHING)
@@ -1664,6 +1817,16 @@ class TpsController {
             posture == PlayerPosture.SITTING -> {
                 animState = PlayerAnimState.SIT
                 HumanoidPose.setSit(targetPlayerPose, worldTime, 0.25f, isWeaponEquipped)
+            }
+            currentSpeedNorm > 0.06f && stairClimbHoldTimer > 0f && posture == PlayerPosture.STANDING -> {
+                animState = PlayerAnimState.CLIMBING_STAIRS
+                HumanoidPose.setStairClimb(
+                    out = targetPlayerPose,
+                    phase = walkCyclePhase,
+                    speedNorm = currentSpeedNorm,
+                    ascending = lastClimbAscending,
+                    holdingWeapon = isWeaponEquipped
+                )
             }
             currentSpeedNorm > 0.06f -> {
                 val fastRun = !isSprinting && posture == PlayerPosture.STANDING && inputMag > 0.78f
@@ -1810,6 +1973,7 @@ class TpsController {
 
     private fun findCurrentBuildingName(px: Float, pz: Float, floorZones: List<EnterableFloorZone>): String? {
         for (zone in floorZones) {
+            if (zone.isOutdoorPlatform) continue
             if (zone.sampleGroundY(px, pz) >= zone.floorY - 0.04f) {
                 return zone.buildingName
             }
@@ -1817,50 +1981,62 @@ class TpsController {
         return null
     }
 
+    private fun isStandingOnParadePlatform(px: Float, pz: Float, floorZones: List<EnterableFloorZone>): Boolean {
+        for (zone in floorZones) {
+            if (zone.isOutdoorPlatform && zone.sampleGroundY(px, pz) >= zone.floorY - 0.08f) {
+                return true
+            }
+        }
+        return false
+    }
+
     private fun computeDesiredCamera(staticColliders: List<AABB>, doors: List<InteractiveDoor>): FloatArray {
-        // 1. Multi-Stage Cinematic External Camera during Fictional Pad 01 Cylinder Elevation, Cover Opening & Missile Emergence/Ascent
+        // 1. Multi-Stage Cinematic External Camera tracking whichever Vehicle (Pad 01 A @ X=82 or Pad 02 B @ X=94) is selected!
+        val padX = activeLaunchPadX()
+        val hingeX = activeLaunchHingeX()
+        val xShift = padX - LAUNCH_PAD_X
         when (launchPhase) {
             LaunchSimPhase.CAMERA_APPROACH -> {
                 val t = (launchStageTimer / 1.75f).coerceIn(0f, 1f)
-                val camX = 64.5f + t * 5.2f
+                val camX = 64.5f + xShift + t * 5.2f
                 val camY = 7.8f - t * 1.2f
                 val camZ = -52.5f - t * 3.0f
-                return floatArrayOf(camX, camY, camZ, LAUNCH_PAD_X, 4.8f, LAUNCH_PAD_Z)
+                return floatArrayOf(camX, camY, camZ, padX, 4.8f, LAUNCH_PAD_Z)
             }
             LaunchSimPhase.VEHICLE_PRESENT -> {
                 val t = (launchStageTimer / 2.55f).coerceIn(0f, 1f)
-                val camX = 69.7f + t * 1.4f
+                val camX = 69.7f + xShift + t * 1.4f
                 val camY = 6.6f + t * 2.8f
                 val camZ = -55.5f - t * 2.2f
-                return floatArrayOf(camX, camY, camZ, LAUNCH_HINGE_X, 6.0f + t * 4.2f, LAUNCH_HINGE_Z + (1f - t) * 2.2f)
+                return floatArrayOf(camX, camY, camZ, hingeX, 6.0f + t * 4.2f, LAUNCH_HINGE_Z + (1f - t) * 2.2f)
             }
             LaunchSimPhase.COVER_OPENING -> {
                 val t = (launchStageTimer / 1.35f).coerceIn(0f, 1f)
-                val camX = 71.1f - t * 0.8f
+                val camX = 71.1f + xShift - t * 0.8f
                 val camY = 9.4f + t * 2.2f
                 val camZ = -57.7f - t * 1.0f
-                return floatArrayOf(camX, camY, camZ, LAUNCH_HINGE_X, 13.8f + t * 1.4f, LAUNCH_HINGE_Z)
+                return floatArrayOf(camX, camY, camZ, hingeX, 13.8f + t * 1.4f, LAUNCH_HINGE_Z)
             }
             LaunchSimPhase.MISSILE_EMERGING -> {
                 val t = (launchStageTimer / 2.15f).coerceIn(0f, 1f)
-                val camX = 70.3f - t * 1.2f
+                val camX = 70.3f + xShift - t * 1.2f
                 val camY = 11.6f + t * 2.0f
                 val camZ = -58.7f + t * 1.2f
-                return floatArrayOf(camX, camY, camZ, LAUNCH_HINGE_X, 14.5f + t * 4.5f, LAUNCH_HINGE_Z)
+                return floatArrayOf(camX, camY, camZ, hingeX, 14.5f + t * 4.5f, LAUNCH_HINGE_Z)
             }
             LaunchSimPhase.SEPARATE_PAUSE -> {
-                val camX = 69.1f
+                val camX = 69.1f + xShift
                 val camY = 13.6f
                 val camZ = -57.5f
                 val tgtY = currentMissileNozzleWorldY() + 4.0f
-                return floatArrayOf(camX, camY, camZ, LAUNCH_HINGE_X, tgtY, LAUNCH_HINGE_Z)
+                return floatArrayOf(camX, camY, camZ, hingeX, tgtY, LAUNCH_HINGE_Z)
             }
             LaunchSimPhase.ASCENT -> {
-                val camX = 69.1f - (launchFlightTime * 1.1f).coerceAtMost(7.5f)
+                val camX = 69.1f + xShift - (launchFlightTime * 1.1f).coerceAtMost(7.5f)
                 val camY = 13.6f + (launchRocketY * 0.10f).coerceAtMost(12f)
                 val camZ = -57.5f + (launchFlightTime * 2.1f).coerceAtMost(12.0f)
                 val tgtY = (currentMissileNozzleWorldY() + 4.0f).coerceAtMost(128f)
-                return floatArrayOf(camX, camY, camZ, LAUNCH_HINGE_X, tgtY, LAUNCH_HINGE_Z)
+                return floatArrayOf(camX, camY, camZ, hingeX, tgtY, LAUNCH_HINGE_Z)
             }
             else -> Unit
         }
@@ -2004,10 +2180,11 @@ class TpsController {
 
     companion object {
         const val LAUNCH_PAD_X = 82f
+        const val LAUNCH_PAD_B_X = 94f
         const val LAUNCH_PAD_Z = -69f
-        // Phase 05 Exact Rear Hinge of the Pad 01 White-Arrow Large Horizontal Cylindrical Object
-        // (13.4m cylinder centered at (82, 3.05, -70.2) -> rear hinge at Z = -70.2 - 6.7 = -76.9)
+        // Exact Rear Hinge of both matching Pad 01 (X=82) and Pad 02 (X=94) Rectangular 4-Compartment Display Vehicles
         const val LAUNCH_HINGE_X = 82f
+        const val LAUNCH_HINGE_B_X = 94f
         const val LAUNCH_HINGE_Y = 3.05f
         const val LAUNCH_HINGE_Z = -76.9f
     }

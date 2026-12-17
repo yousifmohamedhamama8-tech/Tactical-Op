@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
@@ -38,6 +39,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FlightTakeoff
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Map
@@ -69,7 +71,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -77,14 +81,18 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.example.engine.AdvancedGraphicsSettings
 import com.example.engine.CameraMode
 import com.example.engine.GraphicsQuality
+import com.example.engine.HudCustomLayout
 import com.example.engine.SimulationSnapshot
 import com.example.engine.TimeOfDay
 import com.example.engine.WeatherCondition
@@ -97,6 +105,7 @@ import com.example.ui.theme.TacticalSurfaceElevated
 import com.example.ui.theme.TacticalTextPrimary
 import com.example.ui.theme.TacticalTextSecondary
 import com.example.world.BaseSectorsMetadata
+import com.example.world.BaseUnitId
 import com.example.world.FormationPhase
 import com.example.world.NightRoutinePhase
 import com.example.world.SectorZoneInfo
@@ -163,9 +172,23 @@ fun TacticalHudOverlay(
     onTriggerFormation: () -> Unit = {},
     onInspectFormation: () -> Unit = {},
     onSelectMissileCompartments: (Int) -> Unit = {},
-    onSetIntroEnabled: (Boolean) -> Unit = {}
+    onSelectMissileVehicle: (Int) -> Unit = {},
+    onSelectSingleMissileCompartment: (Int) -> Unit = {},
+    onSetIntroEnabled: (Boolean) -> Unit = {},
+    // Update 11: Unit Summoning, Salute, Advanced Graphics & Live HUD Customization
+    onSummonUnits: (Set<BaseUnitId>) -> Unit = {},
+    onSummonAllUnits: () -> Unit = {},
+    onDismissUnits: (Set<BaseUnitId>) -> Unit = {},
+    onDismissAllUnits: () -> Unit = {},
+    onSalute: () -> Unit = {},
+    onUpdateAdvancedGraphics: (AdvancedGraphicsSettings) -> Unit = {},
+    onApplyRecommendedGraphics: () -> Unit = {},
+    onUpdateHudLayout: (HudCustomLayout) -> Unit = {},
+    onResetHudLayout: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
+    val density = LocalDensity.current
+    val hudLayout = uiState.hudLayout
 
     BackHandler(enabled = true) {
         when {
@@ -234,6 +257,9 @@ fun TacticalHudOverlay(
                     !uiState.snapshot.isDrivingVehicle &&
                     uiState.snapshot.activeStationType == null
 
+                if (uiState.snapshot.isAutoDismissRunning && uiState.snapshot.autoDismissCountdownSec > 0) {
+                    AutoDismissCountdownBanner(remainingSec = uiState.snapshot.autoDismissCountdownSec)
+                }
                 if (showNightPill) {
                     NightlyRoutineStatusPill(snapshot = uiState.snapshot)
                 } else if (showFormationPill) {
@@ -243,16 +269,26 @@ fun TacticalHudOverlay(
                 }
                 SaluteNotificationBanner(
                     message = uiState.snapshot.saluteBannerText,
-                    modifier = Modifier.padding(top = if (!showNightPill && !showFormationPill && !showLunchPill) 46.dp else 0.dp)
+                    modifier = Modifier.padding(top = if (!showNightPill && !showFormationPill && !showLunchPill && !uiState.snapshot.isAutoDismissRunning) 46.dp else 0.dp)
                 )
             }
 
-            // 2. TOP-RIGHT: Tactical Action Controls (Commander, Sectors, Settings, Camera Mode, Audio, Reset, Hide HUD)
+            // 2. TOP-RIGHT: Tactical Action Controls (Summon Units, Commander, Map, Settings, Camera Mode, Audio, Reset, Hide HUD, Menu)
             Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.align(Alignment.TopEnd)
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .alpha(hudLayout.buttonAlpha)
             ) {
+                HudActionPill(
+                    icon = Icons.Filled.Groups,
+                    label = strings.u11.btnSummonUnits,
+                    contentDescription = strings.u11.cdSummonUnits,
+                    isActive = uiState.activePanel == HudPanel.SUMMON_UNITS,
+                    testTag = "hud_summon_units_btn",
+                    onClick = { onTogglePanel(HudPanel.SUMMON_UNITS) }
+                )
                 HudActionPill(
                     icon = Icons.Filled.MilitaryTech,
                     label = strings.p9.btnCommander,
@@ -263,11 +299,11 @@ fun TacticalHudOverlay(
                 )
                 HudActionPill(
                     icon = Icons.Filled.Map,
-                    label = strings.btnSectors,
-                    contentDescription = strings.cdSectors,
-                    isActive = uiState.activePanel == HudPanel.SECTORS,
+                    label = strings.u11.btnMap,
+                    contentDescription = strings.u11.cdMap,
+                    isActive = uiState.activePanel == HudPanel.TACTICAL_MAP,
                     testTag = "sectors_button",
-                    onClick = { onTogglePanel(HudPanel.SECTORS) }
+                    onClick = { onTogglePanel(HudPanel.TACTICAL_MAP) }
                 )
                 HudActionPill(
                     icon = Icons.Filled.Tune,
@@ -371,6 +407,8 @@ fun TacticalHudOverlay(
                         onStartLaunch = onStartLaunch,
                         onCancelLaunch = onCancelLaunch,
                         onSelectCompartments = onSelectMissileCompartments,
+                        onSelectMissileVehicle = onSelectMissileVehicle,
+                        onSelectSingleCompartment = onSelectSingleMissileCompartment,
                         onExitStation = onExitStation,
                         onTabSelected = onCommandTabSelected
                     )
@@ -407,12 +445,20 @@ fun TacticalHudOverlay(
                 )
             }
 
-            // 3. BOTTOM-LEFT: Virtual TPS Movement Thumbstick
+            // 3. BOTTOM-LEFT: Virtual TPS Movement Thumbstick (Customizable Position, Scale & Transparency)
             VirtualThumbstick(
                 onMove = onJoystickMove,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
                     .padding(start = 8.dp, bottom = 6.dp)
+                    .offset {
+                        IntOffset(
+                            x = with(density) { hudLayout.joystickOffset.xDp.dp.roundToPx() },
+                            y = with(density) { hudLayout.joystickOffset.yDp.dp.roundToPx() }
+                        )
+                    }
+                    .scale(hudLayout.joystickScale)
+                    .alpha(hudLayout.buttonAlpha)
             )
 
             // 4. BOTTOM-CENTER: Contextual Gate Inspection Card (when near Main Gate) + Unified Interaction Pill + Subtle Hint Strip
@@ -486,51 +532,107 @@ fun TacticalHudOverlay(
                         onToggleCrouch = onToggleCrouch,
                         onToggleSit = onToggleSit,
                         onToggleWeapon = onToggleWeapon,
-                        onToggleSprint = onToggleSprint
+                        onToggleSprint = onToggleSprint,
+                        onSalute = onSalute,
+                        modifier = Modifier
+                            .offset {
+                                IntOffset(
+                                    x = with(density) { hudLayout.actionClusterOffset.xDp.dp.roundToPx() },
+                                    y = with(density) { hudLayout.actionClusterOffset.yDp.dp.roundToPx() }
+                                )
+                            }
+                            .scale(hudLayout.buttonScale)
+                            .alpha(hudLayout.buttonAlpha)
                     )
                 }
 
                 TacticalMinimap(
                     snapshot = snap,
-                    onClick = { onTogglePanel(HudPanel.SECTORS) },
-                    modifier = Modifier.testTag("tactical_minimap")
+                    onClick = { onTogglePanel(HudPanel.TACTICAL_MAP) },
+                    modifier = Modifier
+                        .offset {
+                            IntOffset(
+                                x = with(density) { hudLayout.minimapOffset.xDp.dp.roundToPx() },
+                                y = with(density) { hudLayout.minimapOffset.yDp.dp.roundToPx() }
+                            )
+                        }
+                        .alpha(hudLayout.buttonAlpha)
+                        .testTag("tactical_minimap")
                 )
             }
         }
 
-        // 6. SLIDE-IN SIDE DRAWER: Sectors Fast Travel OR Graphics/Lighting/Weather Settings
+        // 6. SLIDE-IN SECTORS DRAWER (if toggled directly)
         AnimatedVisibility(
-            visible = uiState.activePanel == HudPanel.SECTORS || uiState.activePanel == HudPanel.GRAPHICS,
+            visible = uiState.activePanel == HudPanel.SECTORS,
             enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
             exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
             modifier = Modifier
                 .align(Alignment.CenterEnd)
                 .padding(top = 54.dp, bottom = 6.dp)
         ) {
-            when (uiState.activePanel) {
-                HudPanel.SECTORS -> SectorQuickTravelPanel(
-                    activeSectorId = uiState.snapshot.currentSector.id,
-                    onSelectSector = onSelectSector,
-                    onClose = onClosePanel
-                )
-                HudPanel.GRAPHICS -> GraphicsAndLightingPanel(
-                    uiState = uiState,
-                    onSelectQuality = onSelectQuality,
-                    onSelectTimeOfDay = onSelectTimeOfDay,
-                    onSetAutoTimeProgression = onSetAutoTimeProgression,
-                    onToggleTimePaused = onToggleTimePaused,
-                    onSetManualTimeHours = onSetManualTimeHours,
-                    onResetWorldTime = onResetWorldTime,
-                    onSetWeatherEnabled = onSetWeatherEnabled,
-                    onSetWeatherAuto = onSetWeatherAuto,
-                    onSelectWeatherCondition = onSelectWeatherCondition,
-                    onSetWeatherIntensity = onSetWeatherIntensity,
-                    onSelectLanguage = onSelectLanguage,
-                    onSetIntroEnabled = onSetIntroEnabled,
-                    onClose = onClosePanel
-                )
-                else -> Unit
-            }
+            SectorQuickTravelPanel(
+                activeSectorId = uiState.snapshot.currentSector.id,
+                onSelectSector = onSelectSector,
+                onClose = onClosePanel
+            )
+        }
+
+        // 6B. UPDATE 11: REDESIGNED 3-TAB MODERN MILITARY SETTINGS MODAL
+        if (uiState.activePanel == HudPanel.GRAPHICS) {
+            RedesignedSettingsModal(
+                uiState = uiState,
+                onSelectQuality = onSelectQuality,
+                onUpdateAdvancedGraphics = onUpdateAdvancedGraphics,
+                onApplyRecommendedGraphics = onApplyRecommendedGraphics,
+                onSelectTimeOfDay = onSelectTimeOfDay,
+                onSetAutoTimeProgression = onSetAutoTimeProgression,
+                onToggleTimePaused = onToggleTimePaused,
+                onSetManualTimeHours = onSetManualTimeHours,
+                onResetWorldTime = onResetWorldTime,
+                onSetWeatherEnabled = onSetWeatherEnabled,
+                onSetWeatherAuto = onSetWeatherAuto,
+                onSelectWeatherCondition = onSelectWeatherCondition,
+                onSetWeatherIntensity = onSetWeatherIntensity,
+                onSelectLanguage = onSelectLanguage,
+                onToggleAudioMute = onToggleAudioMute,
+                onSetIntroEnabled = onSetIntroEnabled,
+                onUpdateHudLayout = onUpdateHudLayout,
+                onResetHudLayout = onResetHudLayout,
+                onOpenHudCustomizer = { onTogglePanel(HudPanel.HUD_CUSTOMIZER) },
+                onClose = onClosePanel
+            )
+        }
+
+        // 6C. UPDATE 11: COMMANDER UNIT SUMMONING & DISMISSAL PANEL
+        if (uiState.activePanel == HudPanel.SUMMON_UNITS) {
+            CommanderSummonPanel(
+                snapshot = uiState.snapshot,
+                onSummonSelected = onSummonUnits,
+                onSummonAll = onSummonAllUnits,
+                onDismissSelected = onDismissUnits,
+                onDismissAll = onDismissAllUnits,
+                onClose = onClosePanel
+            )
+        }
+
+        // 6D. UPDATE 11: ENLARGED ANIMATED POP-UP TACTICAL MAP
+        if (uiState.activePanel == HudPanel.TACTICAL_MAP) {
+            TacticalMapPopup(
+                snapshot = uiState.snapshot,
+                onSelectSector = onSelectSector,
+                onClose = onClosePanel
+            )
+        }
+
+        // 6E. UPDATE 11: LIVE INTERACTIVE HUD LAYOUT CUSTOMIZER
+        if (uiState.activePanel == HudPanel.HUD_CUSTOMIZER) {
+            HudLayoutCustomizerOverlay(
+                initialLayout = uiState.hudLayout,
+                onSaveLayout = onUpdateHudLayout,
+                onResetDefaults = onResetHudLayout,
+                onClose = onClosePanel
+            )
         }
 
         // 7. COMMANDER MODE LIVE OVERVIEW OVERLAY

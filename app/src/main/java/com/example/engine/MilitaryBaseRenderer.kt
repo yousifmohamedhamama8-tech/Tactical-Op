@@ -21,6 +21,7 @@ import com.example.world.EnterableFloorZone
 import com.example.world.FormationPhase
 import com.example.world.GateBarrierMeshes
 import com.example.world.GateTrafficAndInspectionSystem
+import com.example.world.IndustrialAndAirfieldExpansionBuilder
 import com.example.world.InteractiveDoor
 import com.example.world.InteractiveStation
 import com.example.world.LogisticsAndVegetationBuilder
@@ -65,15 +66,18 @@ class MilitaryBaseRenderer(
 ) : GLSurfaceView.Renderer {
 
     @Volatile var graphicsQuality = GraphicsQuality.HIGH
+    @Volatile var advancedGraphics = AdvancedGraphicsSettings()
     @Volatile var timeOfDay = TimeOfDay.MORNING
     @Volatile var appLanguage = AppLanguage.ENGLISH
     @Volatile private var currentNightFactor = 0f
     @Volatile private var currentWeatherSample = weatherController.sample()
+    @Volatile private var dynamicResScaleCurrent = 1.0f
 
     private val shaders = ShaderLibrary()
     private val textures = ProceduralTextures()
     private val cockpitAtlas = CockpitInstrumentAtlas()
     private val controlRoomScreens = ControlRoomScreenRenderer()
+    private val signageSystem = BaseSignageSystem()
     private val frustum = Frustum()
     private var lastControlScreenCheckSec = -10f
     private var lastControlScreenLang = AppLanguage.ENGLISH
@@ -183,6 +187,29 @@ class MilitaryBaseRenderer(
         staticChunks.add(AirfieldZoneBuilder.buildAirfieldChunk(worldColliders))
         staticChunks.add(LogisticsAndVegetationBuilder.buildSupplyStorageAndVegetationChunk(worldColliders, interactiveDoors, enterableFloorZones))
 
+        // 1B. Update 11 Part 3 Additive Expansion: Enterable Weapons Factory, Missile Production & Storage,
+        //     Tall Radio Tower + HQ Roof Antennas, and Expanded Airfield (Control Tower, Runway 09/27, Hangar, Aircraft)
+        staticChunks.add(
+            IndustrialAndAirfieldExpansionBuilder.buildIndustrialAndCommsChunk(
+                colliders = worldColliders,
+                doors = interactiveDoors,
+                floorZones = enterableFloorZones,
+                screenMounts = BuildingInteriorsBuilder.controlRoomMonitors
+            )
+        )
+        staticChunks.add(
+            IndustrialAndAirfieldExpansionBuilder.buildExpandedAirfieldChunk(
+                colliders = worldColliders,
+                doors = interactiveDoors,
+                floorZones = enterableFloorZones,
+                screenMounts = BuildingInteriorsBuilder.controlRoomMonitors
+            )
+        )
+
+        // 1C. Update 11 Part 2 Bilingual Exterior Building Name Signs & Base Directional Signs
+        signageSystem.init(appContext, appLanguage)
+        signageSystem.getHardwareChunk()?.let { staticChunks.add(it) }
+
         // 2. Natural Desert Mountain, Mesa, Rock & Arid Vegetation Surroundings outside perimeter
         staticChunks.addAll(NaturalSurroundingsBuilder.buildAllQuadrants())
 
@@ -198,7 +225,7 @@ class MilitaryBaseRenderer(
             addBox(0f, -0.06f, 0f, 0.22f, 0.12f, 0.22f, MaterialType.TERRAIN_GROUND, 0.78f, 0.66f, 0.46f, 0f, 1f, skipBottom = false)
         }.buildAndUpload()
 
-        // 3B. Phase 07 Dynamic 3D Control Room Information Screens bound to exact registered monitor mounts
+        // 3B. Phase 07 + Update 11 Dynamic 3D Control Room & Facility Information Screens
         controlRoomScreens.init(appContext, BuildingInteriorsBuilder.controlRoomMonitors)
 
         // 4. Populate all 9 Drivable Military Vehicles (6 Upgraded + 3 Tracked Tanks) + Living Base Personnel
@@ -297,6 +324,7 @@ class MilitaryBaseRenderer(
         elapsedSeconds += dt
 
         val quality = graphicsQuality
+        val advGfx = advancedGraphics
         // Phase 09 Exact 15-min Day / 15-min Night Cycle (weather is strictly independent and never alters clock!)
         worldTimeController.update(dt)
         weatherController.update(dt)
@@ -310,8 +338,17 @@ class MilitaryBaseRenderer(
         val isLunchRoutine = lighting.isLunchRoutineWindow
         val isMorningFormation = lighting.isMorningFormationWindow
 
-        if (quality.shadowsEnabled && quality.shadowMapSize != currentShadowSize) {
-            rebuildShadowMap(quality.shadowMapSize)
+        val targetShadowSize = advGfx.shadowMapSize
+        if (advGfx.shadowsEnabled && targetShadowSize != currentShadowSize) {
+            rebuildShadowMap(targetShadowSize)
+        }
+        // Adaptive LOD scale when dynamic resolution is active and frame time rises above target budget
+        val targetFrameSec = 1f / advGfx.targetFps.coerceIn(30, 120).toFloat()
+        if (advGfx.dynamicResolution) {
+            val pressure = if (dt > targetFrameSec * 1.18f) -0.02f else if (dt < targetFrameSec * 0.90f) 0.01f else 0f
+            dynamicResScaleCurrent = (dynamicResScaleCurrent + pressure).coerceIn(0.68f, advGfx.resolutionScale)
+        } else {
+            dynamicResScaleCurrent = advGfx.resolutionScale
         }
 
         // 1. Update Animated Doors, Airfield Flight Ops, Gate Traffic & Inspection, Player/Vehicle Controller & NPCs
@@ -371,6 +408,28 @@ class MilitaryBaseRenderer(
             }
             controller.pendingDismountTroops = false
         }
+
+        // Update 11 Part 1: Process dedicated Commander Unit Summon / Dismiss commands on GL thread
+        controller.consumeUnitCommands(
+            onSummonUnits = { units ->
+                npcManager.morningFormation.summonUnits(units, npcManager.soldiers)
+                audioEngine.playNotificationChime()
+            },
+            onSummonAll = {
+                npcManager.morningFormation.summonAllUnits(npcManager.soldiers)
+                audioEngine.playNotificationChime()
+            },
+            onDismissUnits = { units ->
+                for (u in units) {
+                    npcManager.morningFormation.dismissUnit(u, npcManager.soldiers)
+                }
+                audioEngine.playConsoleBeep()
+            },
+            onDismissAll = {
+                npcManager.morningFormation.dismissAllUnits(npcManager.soldiers)
+                audioEngine.playConsoleBeep()
+            }
+        )
 
         controller.update(
             dt = dt,
@@ -526,7 +585,7 @@ class MilitaryBaseRenderer(
         var visibleNpcs = 0
 
         // 4. Shadow Map Pass
-        val useShadows = quality.shadowsEnabled && shadowFboValid
+        val useShadows = advGfx.shadowsEnabled && shadowFboValid
         if (useShadows) {
             GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, shadowFbo)
             GLES30.glViewport(0, 0, currentShadowSize, currentShadowSize)
@@ -543,7 +602,7 @@ class MilitaryBaseRenderer(
                 if (chunk.bounds.distanceSqToPoint(focusX, 0f, focusZ) > shadowMaxDistSq) continue
                 for (mesh in chunk.meshes) {
                     if (!mesh.material.castsShadow) continue
-                    if (mesh.lodTier == LodTier.DETAIL && !quality.pcfShadows) continue
+                    if (mesh.lodTier == LodTier.DETAIL && !advGfx.pcfShadows) continue
                     mesh.draw()
                     drawCalls++
                 }
@@ -645,8 +704,10 @@ class MilitaryBaseRenderer(
         GLES30.glUniformMatrix4fv(shaders.uPbrModel, 1, false, identityMatrix, 0)
         GLES30.glUniformMatrix4fv(shaders.uPbrMvp, 1, false, viewProjMatrix, 0)
 
-        val maxDistSq = quality.maxDrawDistance * quality.maxDrawDistance
-        val detailDistSq = quality.detailLodDistance * quality.detailLodDistance
+        val effDrawDist = advGfx.maxDrawDistance * (0.85f + 0.15f * dynamicResScaleCurrent)
+        val effDetailDist = advGfx.detailLodDistance * (0.78f + 0.22f * dynamicResScaleCurrent)
+        val maxDistSq = effDrawDist * effDrawDist
+        val detailDistSq = effDetailDist * effDetailDist
         var boundMaterial: MaterialType? = null
 
         for (chunk in staticChunks) {
@@ -845,7 +906,16 @@ class MilitaryBaseRenderer(
                     logisticsEquipActive = logisticsManager.activeMovingCount(LogisticsFleetType.EQUIPMENT_SUPPLY),
                     logisticsDeliveriesCompleted = logisticsManager.totalDeliveriesCompleted,
                     nightSpotlightsActive = nightSecurity.isNightSecurityActive,
-                    activeSpotlightCount = nightSecurity.activeSpotlightCount()
+                    activeSpotlightCount = nightSecurity.activeSpotlightCount(),
+                    unitSummonSummaries = npcManager.morningFormation.getUnitSummariesSnapshot(npcManager.soldiers),
+                    autoDismissCountdownSec = kotlin.math.ceil(npcManager.morningFormation.autoDismissRemainingSec.toDouble()).toInt().coerceAtLeast(0),
+                    isAutoDismissRunning = npcManager.morningFormation.isAutoDismissCountdownRunning,
+                    onParadePlatform = controller.onParadePlatform,
+                    selectedMissileVehicleIndex = controller.selectedMissileVehicleIndex,
+                    selectedSingleCompartment = controller.selectedSingleCompartment,
+                    isSingleCompartmentMode = controller.isSingleCompartmentMode,
+                    trafficRecoveryCount = logisticsManager.totalTrafficRecoveries,
+                    missileTransferShuttleTrips = logisticsManager.missileTransferShuttles.sumOf { it.tripsCompleted }
                 )
             )
         }
@@ -944,15 +1014,13 @@ class MilitaryBaseRenderer(
         }
 
         // B. 66 Animated Living Base Personnel with Frustum Culling + Distance LOD + Menu Optimization
-        val npcMaxDist = when (quality) {
-            GraphicsQuality.LOW -> 135f
-            GraphicsQuality.MEDIUM -> 185f
-            GraphicsQuality.HIGH -> 240f
-        }
-        val baseLodDist = when (quality) {
-            GraphicsQuality.LOW -> 44f
-            GraphicsQuality.MEDIUM -> 62f
-            GraphicsQuality.HIGH -> 78f
+        val advGfx = advancedGraphics
+        val npcMaxDist = advGfx.viewDistance.npcDrawDist * (0.85f + 0.15f * dynamicResScaleCurrent)
+        val baseLodDist = when (advGfx.viewDistance) {
+            ViewDistanceSetting.NEAR -> 44f
+            ViewDistanceSetting.MEDIUM -> 62f
+            ViewDistanceSetting.FAR -> 78f
+            ViewDistanceSetting.ULTRA -> 96f
         }
         val npcLodDist = if (isMenuMode) baseLodDist * 0.85f else baseLodDist
         val npcMaxDistSq = npcMaxDist * npcMaxDist
@@ -1392,8 +1460,8 @@ class MilitaryBaseRenderer(
                 }
             }
 
-            // F5. Phase 10 Persistent Logistics Convoys (3 Fleets x 5 Vehicles = 15 active persistent trucks/transports!)
-            for (lVeh in logisticsManager.vehicles) {
+            // F5. Phase 10 + Update 11 Persistent Logistics Convoys (15 Base Fleet Vehicles + 2 Missile Facility Transfer Shuttles = 17!)
+            for (lVeh in logisticsManager.allRenderableVehicles()) {
                 val cat = lVeh.renderCategory
                 val meshSet = p3.vehicles[cat] ?: continue
                 val dx = lVeh.x - controller.camPosX
@@ -1438,55 +1506,117 @@ class MilitaryBaseRenderer(
             }
         }
 
-        // G. Phase 06 + Phase 10 Fictional 4-Compartment Cinematic Missile Visuals + Stabilizer Support Jacks on Pad 01:
-        // 1. 4 Hydraulic Stabilizer Support Jacks deploy cleanly to ground (Y=0) & lift the launch canister smoothly
-        // 2. Large Dark-Olive 4-Compartment Cylindrical Canister ALWAYS STAYS ATTACHED TO THE VEHICLE (elevates 0°->90°)
-        // 3. Hinged Upper Cover opens cleanly (0°->108°) once vertical
-        // 4. Separate Fictional Missile emerges smoothly from active compartment (1..4), ignites flame & ascends skyward!
+        // G. Update 11 Part 3 DUAL MATCHING 4-Compartment Fictional Missile Display Vehicles (Pad 01 Vehicle A & Pad 02 Vehicle B):
+        // - BOTH vehicles share the identical redesigned rectangular 4-compartment housing, hydraulic lift arms,
+        //   4 independent hinged compartment covers/hatches, and upgraded fictional missile display models.
+        // - Selecting Vehicle A (0) or Vehicle B (1) and Compartment (1..4) animates ONLY that vehicle's chosen bay
+        //   while the other 3 hatches AND the second vehicle remain 100% closed and stationary!
         if (p3 != null) {
-            val hingeX = TpsController.LAUNCH_HINGE_X
-            val hingeY = TpsController.LAUNCH_HINGE_Y + controller.launchSupportLiftY
-            val hingeZ = TpsController.LAUNCH_HINGE_Z
-            val elevDeg = controller.launchCradleElevDeg
-            val pitchFromVertical = 90f - elevDeg
+            val padXs = floatArrayOf(TpsController.LAUNCH_PAD_X, TpsController.LAUNCH_PAD_B_X)
+            for (vehIdx in 0..1) {
+                val padX = padXs[vehIdx]
+                val elevDeg = controller.cradleElevDegFor(vehIdx)
+                val liftY = controller.supportLiftYFor(vehIdx)
+                val jackExt = controller.supportJackExtendFor(vehIdx)
+                val hingeY = TpsController.LAUNCH_HINGE_Y + liftY
+                val hingeZ = TpsController.LAUNCH_HINGE_Z
+                val pitchFromVertical = 90f - elevDeg
 
-            // 0. Pad 01 Hydraulic Stabilizer Support Jacks (extend downward smoothly from chassis to solid concrete Y=0)
-            val jackRetractLiftY = (1f - controller.launchSupportJackExtend01) * 0.62f
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, hingeX, jackRetractLiftY, hingeZ + 5.4f)
-            drawDynamicChunk(p3.simSupportJacks, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
-
-            // 1. Stationary/Elevating 4-Compartment Main Launch Cylinder (permanently attached at rear carrier hinge!)
-            Matrix.setIdentityM(torsoMatrix, 0)
-            Matrix.translateM(torsoMatrix, 0, hingeX, hingeY, hingeZ)
-            Matrix.rotateM(torsoMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
-            drawDynamicChunk(p3.simMainCylinder, torsoMatrix, shadowPass).let { draws += it.first; tris += it.second }
-
-            // 2. Hinged Cylindrical Top Cover (mounted on cylinder's top rear hinge at (0, 12.90, -1.05))
-            System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
-            Matrix.translateM(modelMatrix, 0, 0f, 12.90f, -1.05f)
-            Matrix.rotateM(modelMatrix, 0, -controller.launchCoverOpenDeg, 1f, 0f, 0f)
-            drawDynamicChunk(p3.simCylinderCap, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
-
-            // 3. Separate Fictional Missile emerging from active compartment (1..4) & ascending skyward
-            if (controller.isMissileVisibleInCanister) {
-                val (compOffX, compOffZ) = controller.activeCompartmentLocalOffsetXZ()
-                val nozzleY = controller.currentMissileNozzleWorldY()
+                // 0. Hydraulic Stabilizer Outrigger Support Jacks (extend smoothly to concrete Y=0)
+                val jackRetractLiftY = (1f - jackExt) * 0.62f
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, hingeX + compOffX, nozzleY, hingeZ + compOffZ)
-                drawDynamicChunk(p3.simMissile, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                Matrix.translateM(modelMatrix, 0, padX, jackRetractLiftY, hingeZ + 5.4f)
+                drawDynamicChunk(p3.simSupportJacks, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-                // Glowing propulsion flame strictly below the missile's rear exhaust nozzle during launch
-                if (!shadowPass && (controller.launchPhase == LaunchSimPhase.ASCENT || controller.launchPhase == LaunchSimPhase.SEPARATE_PAUSE)) {
-                    val isFullBurn = controller.launchPhase == LaunchSimPhase.ASCENT
-                    val pulse = 0.88f + 0.22f * abs(sin(elapsedSeconds * 34f))
-                    val flameScaleY = if (isFullBurn) (0.95f + pulse * 0.42f) else 0.36f
-                    val flameScaleXZ = if (isFullBurn) pulse else 0.58f
-                    Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, hingeX + compOffX, nozzleY, hingeZ + compOffZ)
-                    Matrix.scaleM(modelMatrix, 0, flameScaleXZ, flameScaleY, flameScaleXZ)
-                    drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                // 0B. Stylized Fictional Hydraulic Support Lift Arms beneath the rectangular housing
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, padX, 1.38f + liftY * 0.85f, hingeZ + 5.4f)
+                Matrix.scaleM(modelMatrix, 0, 1f, 0.72f + jackExt * 0.42f, 1f)
+                drawDynamicChunk(p3.simHydraulicLiftArms, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+                // 1. Redesigned Rectangular 4-Compartment Display Housing (always permanently mounted on vehicle)
+                Matrix.setIdentityM(torsoMatrix, 0)
+                Matrix.translateM(torsoMatrix, 0, padX, hingeY, hingeZ)
+                Matrix.rotateM(torsoMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
+                drawDynamicChunk(p3.simMainCylinder, torsoMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+                // 2. FOUR Independent Rectangular Hinged Compartment Covers (Bays 1..4)!
+                // Each bay's cover rotates independently via controller.hatchOpenDegFor(vehIdx, bayIdx)
+                for (bayIdx in 1..4) {
+                    val (bx, bz) = controller.compartmentLocalOffsetXZ(bayIdx)
+                    val openDeg = controller.hatchOpenDegFor(vehIdx, bayIdx)
+                    System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+                    // Hinge line sits at the -Z rear edge of each rectangular bay (bz - 0.42m)
+                    Matrix.translateM(modelMatrix, 0, bx, 12.92f, bz - 0.42f)
+                    Matrix.rotateM(modelMatrix, 0, -openDeg, 1f, 0f, 0f)
+                    drawDynamicChunk(p3.simCylinderCap, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
                 }
+
+                // 3. Separate Fictional Missile Display Model emerging ONLY from the chosen vehicle & active bay
+                if (vehIdx == controller.selectedMissileVehicleIndex && controller.isMissileVisibleInCanister) {
+                    val (compOffX, compOffZ) = controller.activeCompartmentLocalOffsetXZ()
+                    val nozzleY = controller.currentMissileNozzleWorldY()
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, padX + compOffX, nozzleY, hingeZ + compOffZ)
+                    drawDynamicChunk(p3.simMissile, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+                    if (!shadowPass && (controller.launchPhase == LaunchSimPhase.ASCENT || controller.launchPhase == LaunchSimPhase.SEPARATE_PAUSE)) {
+                        val isFullBurn = controller.launchPhase == LaunchSimPhase.ASCENT
+                        val pulse = 0.88f + 0.22f * abs(sin(elapsedSeconds * 34f))
+                        val flameScaleY = if (isFullBurn) (0.95f + pulse * 0.42f) else 0.36f
+                        val flameScaleXZ = if (isFullBurn) pulse else 0.58f
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, padX + compOffX, nozzleY, hingeZ + compOffZ)
+                        Matrix.scaleM(modelMatrix, 0, flameScaleXZ, flameScaleY, flameScaleXZ)
+                        drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+                }
+            }
+
+            // G1B. Update 11 Part 3 Animated Weapons Factory Robotic Arms & Moving Production Conveyors
+            val distWeapons = hypot(controller.camPosX + 22f, controller.camPosZ + 82f)
+            if (distWeapons < 78f) {
+                for ((idx, anchor) in IndustrialAndAirfieldExpansionBuilder.WEAPONS_ROBOT_ANCHORS.withIndex()) {
+                    val (ax, ay, az) = anchor
+                    val yawOsc = sin(elapsedSeconds * 1.15f + idx * 1.6f) * 32f
+                    val pitchOsc = sin(elapsedSeconds * 2.3f + idx * 1.1f) * 12f
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, ax, ay, az)
+                    Matrix.rotateM(modelMatrix, 0, yawOsc, 0f, 1f, 0f)
+                    Matrix.rotateM(modelMatrix, 0, pitchOsc, 1f, 0f, 0f)
+                    drawDynamicChunk(p3.factoryRobotArm, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                }
+                val spanW = IndustrialAndAirfieldExpansionBuilder.WEAPONS_CONVEYOR_X_MAX - IndustrialAndAirfieldExpansionBuilder.WEAPONS_CONVEYOR_X_MIN
+                for (cIdx in 0..3) {
+                    val frac = ((elapsedSeconds * 0.085f + cIdx * 0.25f) % 1f)
+                    val cx = IndustrialAndAirfieldExpansionBuilder.WEAPONS_CONVEYOR_X_MIN + frac * spanW
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, cx, IndustrialAndAirfieldExpansionBuilder.WEAPONS_CONVEYOR_Y, IndustrialAndAirfieldExpansionBuilder.WEAPONS_CONVEYOR_Z)
+                    drawDynamicChunk(p3.factoryConveyorCrate, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                }
+            }
+            val distMissileProd = hypot(controller.camPosX - 12f, controller.camPosZ + 70f)
+            if (distMissileProd < 78f) {
+                val spanM = IndustrialAndAirfieldExpansionBuilder.MISSILE_CONVEYOR_X_MAX - IndustrialAndAirfieldExpansionBuilder.MISSILE_CONVEYOR_X_MIN
+                for (cIdx in 0..2) {
+                    val frac = ((elapsedSeconds * 0.068f + cIdx * 0.333f) % 1f)
+                    val cx = IndustrialAndAirfieldExpansionBuilder.MISSILE_CONVEYOR_X_MIN + frac * spanM
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, cx, IndustrialAndAirfieldExpansionBuilder.MISSILE_CONVEYOR_Y, IndustrialAndAirfieldExpansionBuilder.MISSILE_CONVEYOR_Z)
+                    Matrix.scaleM(modelMatrix, 0, 1.35f, 1.15f, 1.25f)
+                    drawDynamicChunk(p3.factoryConveyorCrate, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                }
+            }
+        }
+
+        // G1C. Update 11 Part 2 Bilingual 3D Exterior Building Signs & Directional Roadside Signs (1 batched draw call!)
+        if (!shadowPass) {
+            signageSystem.updateLanguageIfNeeded(appLanguage)
+            signageSystem.getSignFaceBatch()?.let { (texId, signMesh) ->
+                val nightF = currentNightFactor.coerceIn(0f, 1f)
+                val signEmissive = 0.28f * (1f - nightF) + 0.72f * nightF
+                drawCustomTexturedMesh(texId, signMesh, identityMatrix, signEmissive)
+                    .let { draws += it.first; tris += it.second }
             }
         }
 

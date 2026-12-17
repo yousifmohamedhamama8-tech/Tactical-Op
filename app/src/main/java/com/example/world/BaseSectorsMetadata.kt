@@ -140,8 +140,41 @@ object BaseSectorsMetadata {
             spawnX = 166f,
             spawnZ = 24f,
             spawnYawDeg = 90f,
-            minX = 144f, minZ = -12f, maxX = 228f, maxZ = 66f,
+            minX = 144f, minZ = -52f, maxX = 268f, maxZ = 66f,
             colorArgb = 0xFF4CA6D9
+        ),
+        SectorZoneInfo(
+            id = "weapons_factory",
+            code = "SEC-L",
+            nameResId = R.string.zone_weapons_factory,
+            shortLabel = "FACTORY",
+            spawnX = -22f,
+            spawnZ = -65f,
+            spawnYawDeg = 180f,
+            minX = -38f, minZ = -96f, maxX = -6f, maxZ = -64f,
+            colorArgb = 0xFFE6A13C
+        ),
+        SectorZoneInfo(
+            id = "missile_production",
+            code = "SEC-M",
+            nameResId = R.string.zone_missile_production,
+            shortLabel = "MSL PROD",
+            spawnX = 12f,
+            spawnZ = -56f,
+            spawnYawDeg = 180f,
+            minX = -4f, minZ = -84f, maxX = 30f, maxZ = -56f,
+            colorArgb = 0xFFE86E42
+        ),
+        SectorZoneInfo(
+            id = "missile_storage",
+            code = "SEC-N",
+            nameResId = R.string.zone_missile_storage,
+            shortLabel = "MSL STOR",
+            spawnX = 12f,
+            spawnZ = -86f,
+            spawnYawDeg = 180f,
+            minX = -4f, minZ = -112f, maxX = 30f, maxZ = -84f,
+            colorArgb = 0xFFD95B48
         ),
         SectorZoneInfo(
             id = "perimeter",
