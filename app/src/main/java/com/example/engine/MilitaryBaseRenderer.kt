@@ -23,8 +23,13 @@ import com.example.world.GateBarrierMeshes
 import com.example.world.GateTrafficAndInspectionSystem
 import com.example.world.InteractiveDoor
 import com.example.world.InteractiveStation
+import com.example.world.LogisticsAndVegetationBuilder
+import com.example.world.LogisticsFleetType
+import com.example.world.LogisticsTrafficManager
+import com.example.world.LogisticsVehicleState
 import com.example.world.LunchRoutinePhase
 import com.example.world.NaturalSurroundingsBuilder
+import com.example.world.NightSecuritySystem
 import com.example.world.NpcRole
 import com.example.world.NpcSoldierManager
 import java.nio.ByteBuffer
@@ -82,6 +87,8 @@ class MilitaryBaseRenderer(
     private val npcManager = NpcSoldierManager()
     val airfieldActivity = AirfieldActivityManager()
     val gateTraffic = GateTrafficAndInspectionSystem()
+    val logisticsManager = LogisticsTrafficManager()
+    val nightSecurity = NightSecuritySystem()
     private var dynamicProps: DynamicPropMeshes? = null
     private var phase3Meshes: Phase3DynamicMeshes? = null
     private var airfieldMeshes: AirfieldMeshes? = null
@@ -110,6 +117,7 @@ class MilitaryBaseRenderer(
     private val identityMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
     private val torsoMatrix = FloatArray(16)
     private val vehicleMatrix = FloatArray(16)
+    private val binnacleMatrix = FloatArray(16)
     private val modelMatrix = FloatArray(16)
     private val mvpMatrix = FloatArray(16)
     private val lightViewMatrix = FloatArray(16)
@@ -173,6 +181,7 @@ class MilitaryBaseRenderer(
         staticChunks.add(BaseSpecializedZonesBuilder.buildTrainingAreaChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(BaseSpecializedZonesBuilder.buildSupportFacilitiesChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(AirfieldZoneBuilder.buildAirfieldChunk(worldColliders))
+        staticChunks.add(LogisticsAndVegetationBuilder.buildSupplyStorageAndVegetationChunk(worldColliders, interactiveDoors, enterableFloorZones))
 
         // 2. Natural Desert Mountain, Mesa, Rock & Arid Vegetation Surroundings outside perimeter
         staticChunks.addAll(NaturalSurroundingsBuilder.buildAllQuadrants())
@@ -311,12 +320,21 @@ class MilitaryBaseRenderer(
         }
         val clockLabel = worldTimeController.formattedClock24()
         airfieldActivity.update(dt)
+        logisticsManager.update(
+            dt = dt,
+            playerX = controller.playerX,
+            playerZ = controller.playerZ,
+            playerVehicles = vehicleManager.vehicles
+        )
+        nightSecurity.update(dt, lighting.nightFactor)
         gateTraffic.update(
             dt = dt,
             clockLabel = clockLabel,
             playerX = controller.playerX,
             playerZ = controller.playerZ,
-            drivableVehicles = vehicleManager.vehicles
+            drivableVehicles = vehicleManager.vehicles,
+            logisticsEntryBusy = logisticsManager.hasVehicleNearEntryGate(),
+            logisticsExitBusy = logisticsManager.hasVehicleNearExitGate()
         )
 
         // Process pending Phase 09 Commander / Vehicle Troop Transport / Gate Inspection / Formation orders on GL thread
@@ -366,7 +384,7 @@ class MilitaryBaseRenderer(
             audioEngine = audioEngine,
             isNightTime = isNightRoutine
         )
-        val isMenuMode = controller.isMainMenuActive
+        val isMenuMode = controller.isMainMenuActive || controller.isIntroCinematicActive
 
         // Ambient nighttime vehicle lighting: illuminate key parked security/patrol vehicles at night without overriding occupied vehicles
         for (veh in vehicleManager.vehicles) {
@@ -457,6 +475,10 @@ class MilitaryBaseRenderer(
                 cockpitFactor = if (inCockpit) 1f else 0f
             )
         }
+        audioEngine.setPhase10Atmosphere(
+            logisticsLoading = if (!isMenuMode && logisticsManager.anyLoadingActivityNearPlayer) 0.72f else 0f,
+            nightSecurity = if (nightSecurity.isNightSecurityActive) nightSecurity.spotlightIntensity * 0.65f else 0f
+        )
 
         // 2. Setup Projection, View & Frustum (tighter near plane 0.10m in cockpit view so dashboard & steering wheel never clip!)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
@@ -593,6 +615,26 @@ class MilitaryBaseRenderer(
         } else {
             GLES30.glUniform1i(shaders.uPbrHeadlightActive, 0)
             GLES30.glUniform1f(shaders.uPbrHeadlightIntensity, 0f)
+        }
+
+        // Phase 10: Real-Time Sweeping Night Security Spotlight Illumination (up to 2 nearest active watchtower/HQ/Gate beams)
+        val nearestSpots = nightSecurity.getNearestActiveSpotlights(
+            refX = if (isMenuMode) controller.camTargetX else controller.playerX,
+            refZ = if (isMenuMode) controller.camTargetZ else controller.playerZ,
+            maxCount = 2
+        )
+        if (nearestSpots.isNotEmpty() && nightSecurity.spotlightIntensity > 0.02f) {
+            val s0 = nearestSpots[0]
+            val s1 = nearestSpots.getOrNull(1) ?: s0
+            GLES30.glUniform1i(shaders.uPbrSecSpotActive, nearestSpots.size.coerceAtMost(2))
+            GLES30.glUniform3f(shaders.uPbrSecSpotPos0, s0.mountX, s0.mountY, s0.mountZ)
+            GLES30.glUniform3f(shaders.uPbrSecSpotDir0, s0.dirX, s0.dirY, s0.dirZ)
+            GLES30.glUniform3f(shaders.uPbrSecSpotPos1, s1.mountX, s1.mountY, s1.mountZ)
+            GLES30.glUniform3f(shaders.uPbrSecSpotDir1, s1.dirX, s1.dirY, s1.dirZ)
+            GLES30.glUniform1f(shaders.uPbrSecSpotIntensity, nightSecurity.spotlightIntensity * 1.65f)
+        } else {
+            GLES30.glUniform1i(shaders.uPbrSecSpotActive, 0)
+            GLES30.glUniform1f(shaders.uPbrSecSpotIntensity, 0f)
         }
 
         GLES30.glActiveTexture(GLES30.GL_TEXTURE1)
@@ -793,7 +835,17 @@ class MilitaryBaseRenderer(
                     pendingGateInspection = gateTraffic.pendingInspection,
                     recentIncomingGateLogs = gateTraffic.recentIncomingLogs(),
                     recentOutgoingGateLogs = gateTraffic.recentOutgoingLogs(),
-                    nearMainGateCheckpoint = nearGate
+                    nearMainGateCheckpoint = nearGate,
+                    selectedMissileCompartmentCount = controller.selectedMissileCompartmentCount,
+                    activeMissileCompartmentIndex = controller.activeMissileCompartmentIndex,
+                    launchSupportLiftY = controller.launchSupportLiftY,
+                    logisticsTotalVehicles = logisticsManager.vehicles.size,
+                    logisticsSupplyActive = logisticsManager.activeMovingCount(LogisticsFleetType.SUPPLY_FOOD),
+                    logisticsTroopActive = logisticsManager.activeMovingCount(LogisticsFleetType.SOLDIER_TRANSPORT),
+                    logisticsEquipActive = logisticsManager.activeMovingCount(LogisticsFleetType.EQUIPMENT_SUPPLY),
+                    logisticsDeliveriesCompleted = logisticsManager.totalDeliveriesCompleted,
+                    nightSpotlightsActive = nightSecurity.isNightSecurityActive,
+                    activeSpotlightCount = nightSecurity.activeSpotlightCount()
                 )
             )
         }
@@ -866,10 +918,11 @@ class MilitaryBaseRenderer(
         var tris = 0
         var visibleNpcs = 0
 
-        // A. Articulated Third-Person Player (hidden in first-person cockpit view AND during live Main Menu panorama)
-        val isMenuMode = controller.isMainMenuActive
+        // A. Articulated Third-Person Player (hidden in first-person cockpit, inside enclosed armored tanks/APC, & during menu/intro)
+        val isMenuMode = controller.isMainMenuActive || controller.isIntroCinematicActive
         val inCockpit = !isMenuMode && (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
-        if (!isMenuMode && (!inCockpit || shadowPass)) {
+        val enclosedInArmor = controller.activeVehicle?.category?.driverEnclosedInArmor == true
+        if (!isMenuMode && !enclosedInArmor && (!inCockpit || shadowPass)) {
             val playerHoldingWeapon = controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
             val playerStowedWeapon = !controller.isWeaponEquipped && controller.activeVehicle == null && controller.activeStation == null
             drawHumanoid(
@@ -980,18 +1033,27 @@ class MilitaryBaseRenderer(
                     if (pdx * pdx + pdz * pdz > 88f * 88f) continue
                 }
 
-                // Vehicle transform with smooth suspension pitch (accel/brake) and body roll (turning)
+                // Vehicle transform with smooth suspension heave, pitch (accel/brake) and body roll (turning)
                 Matrix.setIdentityM(vehicleMatrix, 0)
-                Matrix.translateM(vehicleMatrix, 0, veh.x, 0f, veh.z)
+                Matrix.translateM(vehicleMatrix, 0, veh.x, veh.suspensionHeaveY, veh.z)
                 Matrix.rotateM(vehicleMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
                 Matrix.rotateM(vehicleMatrix, 0, veh.suspensionPitchDeg, 1f, 0f, 0f)
                 Matrix.rotateM(vehicleMatrix, 0, veh.suspensionRollDeg, 0f, 0f, 1f)
 
                 if (isCockpitVeh && !shadowPass) {
-                    // Render detailed 3D interior cabin (recessed physical dashboard, mirrors, pedals, A-pillars, hood)
+                    // Render detailed 3D interior cabin (mirrors, pedals, A-pillars, hood)
                     drawDynamicChunk(meshSet.cockpitInterior, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
 
-                    // Phase 09: Render the ACTUAL movable 3D Driver Seat mesh shifted by per-vehicle seat offsets!
+                    // Phase 10: Ergonomic 15-degree tilted physical 3D dashboard binnacle & cluster transform!
+                    val dxBase = veh.category.seatLocalX
+                    val dyBase = veh.category.seatLocalY + CockpitDashboardLayout.BINNACLE_Y_OFFSET
+                    val dzBinnacle = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET
+                    System.arraycopy(vehicleMatrix, 0, binnacleMatrix, 0, 16)
+                    Matrix.translateM(binnacleMatrix, 0, dxBase, dyBase, dzBinnacle)
+                    Matrix.rotateM(binnacleMatrix, 0, CockpitDashboardLayout.DASHBOARD_TILT_DEG, 1f, 0f, 0f)
+                    drawDynamicChunk(meshSet.dashboardBinnacle, binnacleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+
+                    // Phase 09+10: Render the ACTUAL movable 3D Driver Seat mesh shifted by per-vehicle seat offsets!
                     System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
                     Matrix.translateM(
                         modelMatrix, 0,
@@ -1013,14 +1075,7 @@ class MilitaryBaseRenderer(
                     Matrix.rotateM(modelMatrix, 0, -veh.steerAngleDeg * 5.2f, 0f, 0f, 1f)
                     drawDynamicChunk(meshSet.steeringWheel, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
 
-                    // Phase 07: High-Resolution Physical 3D Dashboard Dial Faces + Smoothly Damped Needles + Millimeter Indicator Lamps
-                    val dxBase = veh.category.seatLocalX
-                    val dyBase = veh.category.seatLocalY + CockpitDashboardLayout.BINNACLE_Y_OFFSET
-                    val dzDial = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET + CockpitDashboardLayout.DIAL_FACE_Z_FRONT
-                    val dzNeedle = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET + CockpitDashboardLayout.NEEDLE_Z_FRONT
-                    val dzLed = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET + CockpitDashboardLayout.LED_Z_FRONT
-
-                    // Balanced daytime readability + subtle, non-blinding nighttime cockpit instrument backlighting
+                    // Phase 07+10: High-Resolution Physical 3D Dashboard Dial Faces + Needles + LEDs aligned cleanly inside tilted binnacle!
                     val nightF = currentNightFactor.coerceIn(0f, 1f)
                     val dialEmissive = 0.44f * (1f - nightF) + 0.36f * nightF
                     val radioEmissive = 0.34f * (1f - nightF) + 0.28f * nightF
@@ -1033,11 +1088,11 @@ class MilitaryBaseRenderer(
                             widthM: Float,
                             heightM: Float,
                             dial: CockpitInstrumentAtlas.DialTexture,
-                            zPos: Float = dzDial,
+                            zLocalOff: Float = CockpitDashboardLayout.DIAL_FACE_Z_FRONT,
                             emissive: Float = dialEmissive
                         ) {
-                            System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
-                            Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, zPos)
+                            System.arraycopy(binnacleMatrix, 0, modelMatrix, 0, 16)
+                            Matrix.translateM(modelMatrix, 0, localXOff, localYOff, zLocalOff)
                             Matrix.scaleM(modelMatrix, 0, widthM, heightM, 1f)
                             drawCustomTexturedMesh(cockpitAtlas.getTextureId(dial), dialQuad, modelMatrix, emissive)
                                 .let { draws += it.first; tris += it.second }
@@ -1059,7 +1114,7 @@ class MilitaryBaseRenderer(
                             dial = CockpitInstrumentAtlas.DialTexture.CENTER_BEZEL
                         )
 
-                        // Center Console Ruggedized Military Radio Panel (replaces old solid cyan rectangle!)
+                        // Center Console Ruggedized Military Radio Panel
                         val dashZ = veh.category.seatLocalZ + 0.72f
                         System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
                         Matrix.translateM(
@@ -1079,10 +1134,9 @@ class MilitaryBaseRenderer(
 
                     fun drawPhysicalDialNeedle(localXOff: Float, localYOff: Float, normFrac: Float, needleScale: Float) {
                         val f = normFrac.coerceIn(0f, 1f)
-                        // Clockwise sweep from bottom-left (-130°) through 12 o'clock (0°) to bottom-right (+130°)
                         val sweepDeg = -130f + f * 260f
-                        System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
-                        Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, dzNeedle)
+                        System.arraycopy(binnacleMatrix, 0, modelMatrix, 0, 16)
+                        Matrix.translateM(modelMatrix, 0, localXOff, localYOff, CockpitDashboardLayout.NEEDLE_Z_FRONT)
                         Matrix.rotateM(modelMatrix, 0, sweepDeg, 0f, 0f, 1f)
                         Matrix.scaleM(modelMatrix, 0, needleScale, needleScale, 1f)
                         drawDynamicChunk(p3.gaugeNeedle, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
@@ -1095,20 +1149,20 @@ class MilitaryBaseRenderer(
                         scaleX: Float = 1.0f,
                         scaleY: Float = 1.0f
                     ) {
-                        System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
-                        Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, dzLed)
+                        System.arraycopy(binnacleMatrix, 0, modelMatrix, 0, 16)
+                        Matrix.translateM(modelMatrix, 0, localXOff, localYOff, CockpitDashboardLayout.LED_Z_FRONT)
                         Matrix.scaleM(modelMatrix, 0, scaleX, scaleY, 1.0f)
                         drawDynamicChunk(ledChunk, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                     }
 
-                    // 5 Smoothly Damped Real Rotating 3D Needles (Speedo 0..120, RPM 0..6, Fuel E..F, Temp C..H, Battery 10..16V)
+                    // 5 Smoothly Damped Real Rotating 3D Needles
                     drawPhysicalDialNeedle(CockpitDashboardLayout.SPEEDO_DX, CockpitDashboardLayout.SPEEDO_DY, veh.smoothSpeedFrac, CockpitDashboardLayout.SPEEDO_RADIUS * 0.80f)
                     drawPhysicalDialNeedle(CockpitDashboardLayout.RPM_DX, CockpitDashboardLayout.RPM_DY, veh.smoothRpmFrac, CockpitDashboardLayout.RPM_RADIUS * 0.80f)
                     drawPhysicalDialNeedle(CockpitDashboardLayout.FUEL_DX, CockpitDashboardLayout.FUEL_DY, veh.smoothFuelFrac, CockpitDashboardLayout.FUEL_RADIUS * 0.78f)
                     drawPhysicalDialNeedle(CockpitDashboardLayout.TEMP_DX, CockpitDashboardLayout.TEMP_DY, veh.smoothTempFrac, CockpitDashboardLayout.TEMP_RADIUS * 0.78f)
                     drawPhysicalDialNeedle(CockpitDashboardLayout.BATT_DX, CockpitDashboardLayout.BATT_DY, veh.smoothBattFrac, CockpitDashboardLayout.BATT_RADIUS * 0.78f)
 
-                    // Top Physical Indicator Row (Turn Signals, Headlights, Brake, System Warning — millimeter-scale!)
+                    // Top Physical Indicator Row
                     if (veh.leftTurnSignalOn && blinkOn) {
                         drawPhysicalLed(CockpitDashboardLayout.LED_LEFT_TURN_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedAmber, 0.95f, 0.95f)
                     }
@@ -1125,7 +1179,7 @@ class MilitaryBaseRenderer(
                         drawPhysicalLed(CockpitDashboardLayout.LED_WARN_DX, CockpitDashboardLayout.LED_WARN_DY, p3.dashLedRed, 1.05f, 0.85f)
                     }
 
-                    // Active Gear Illuminated Physical Indicator Pip (R = Amber, N = Cyan, D = Green)
+                    // Active Gear Illuminated Physical Indicator Pip
                     when {
                         veh.isReversing -> drawPhysicalLed(CockpitDashboardLayout.GEAR_R_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedAmber, 1.35f, 0.80f)
                         abs(veh.speedMps) > 0.25f -> drawPhysicalLed(CockpitDashboardLayout.GEAR_D_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedGreen, 1.35f, 0.80f)
@@ -1154,7 +1208,7 @@ class MilitaryBaseRenderer(
                     }
                 }
 
-                // Render each individually mounted wheel with steering (front axles) and forward spin
+                // Render each individually mounted wheel / differential tank road wheel + animated moving tank track pads!
                 if (!isCockpitVeh || shadowPass) {
                     for (wm in veh.wheelMounts) {
                         Matrix.setIdentityM(modelMatrix, 0)
@@ -1164,8 +1218,35 @@ class MilitaryBaseRenderer(
                         if (wm.isSteerable) {
                             Matrix.rotateM(modelMatrix, 0, veh.steerAngleDeg, 0f, 1f, 0f)
                         }
-                        Matrix.rotateM(modelMatrix, 0, veh.wheelSpinDeg, 1f, 0f, 0f)
+                        val spinDeg = if (veh.category.isTracked) {
+                            if (wm.localX >= 0f) veh.leftWheelSpinDeg else veh.rightWheelSpinDeg
+                        } else {
+                            veh.wheelSpinDeg
+                        }
+                        Matrix.rotateM(modelMatrix, 0, spinDeg, 1f, 0f, 0f)
                         drawDynamicChunk(meshSet.wheel, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                    }
+
+                    // Phase 10: Animated Moving Tank Track Pads cycling smoothly around left & right track runs!
+                    if (veh.category.isTracked && !shadowPass && dx * dx + dz * dz < 110f * 110f) {
+                        val trackHalfL = veh.category.halfLength * 0.80f
+                        val trackSpan = trackHalfL * 2f
+                        val trackX = veh.category.halfWidth - 0.30f
+                        val topY = veh.category.wheelRadius * 2f + 0.10f
+                        val padSpacing = 0.68f
+                        val padCount = (trackSpan / padSpacing).toInt().coerceIn(5, 10)
+                        for (side in intArrayOf(-1, 1)) {
+                            val travel = if (side > 0) veh.leftTrackTravelM else veh.rightTrackTravelM
+                            val phaseOff = ((travel % padSpacing) + padSpacing) % padSpacing
+                            for (p in 0 until padCount) {
+                                val zTop = -trackHalfL + ((p * padSpacing + phaseOff) % trackSpan)
+                                Matrix.setIdentityM(modelMatrix, 0)
+                                Matrix.translateM(modelMatrix, 0, veh.x, 0f, veh.z)
+                                Matrix.rotateM(modelMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
+                                Matrix.translateM(modelMatrix, 0, side * trackX, topY, zTop)
+                                drawDynamicChunk(p3.tankTrackPad, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                            }
+                        }
                     }
                 }
             }
@@ -1310,20 +1391,72 @@ class MilitaryBaseRenderer(
                     }
                 }
             }
+
+            // F5. Phase 10 Persistent Logistics Convoys (3 Fleets x 5 Vehicles = 15 active persistent trucks/transports!)
+            for (lVeh in logisticsManager.vehicles) {
+                val cat = lVeh.renderCategory
+                val meshSet = p3.vehicles[cat] ?: continue
+                val dx = lVeh.x - controller.camPosX
+                val dz = lVeh.z - controller.camPosZ
+                if (!shadowPass && dx * dx + dz * dz > 280f * 280f) continue
+                if (shadowPass && dx * dx + dz * dz > 95f * 95f) continue
+
+                Matrix.setIdentityM(vehicleMatrix, 0)
+                Matrix.translateM(vehicleMatrix, 0, lVeh.x, 0f, lVeh.z)
+                Matrix.rotateM(vehicleMatrix, 0, lVeh.yawDeg, 0f, 1f, 0f)
+                drawDynamicChunk(meshSet.chassis, vehicleMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+                if (!shadowPass) {
+                    val nightLights = currentNightFactor > 0.25f || currentWeatherSample.rainIntensity > 0.2f
+                    drawDynamicChunk(if (nightLights) meshSet.headlightsOn else meshSet.headlightsOff, vehicleMatrix, shadowPass = false)
+                        .let { draws += it.first; tris += it.second }
+                    val isStopped = lVeh.speedMps < 0.2f
+                    drawDynamicChunk(if (isStopped) meshSet.brakeLightsOn else if (nightLights) meshSet.tailLightsOn else meshSet.brakeLightsOff, vehicleMatrix, shadowPass = false)
+                        .let { draws += it.first; tris += it.second }
+
+                    // Animated cargo crate moving cleanly beside the truck rear during LOADING_UNLOADING!
+                    if (lVeh.state == LogisticsVehicleState.LOADING_UNLOADING && lVeh.fleet != LogisticsFleetType.SOLDIER_TRANSPORT) {
+                        val liftWave = sin(lVeh.cargoLoadFraction * PI.toFloat()).coerceIn(0f, 1f)
+                        System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
+                        Matrix.translateM(modelMatrix, 0, 0f, 0.35f + liftWave * 0.92f, -(cat.halfLength + 1.15f - lVeh.cargoLoadFraction * 0.85f))
+                        drawDynamicChunk(p3.cargoCrateProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+                }
+
+                val xOff = cat.halfWidth * 0.88f
+                val zOff = cat.halfLength * 0.62f
+                for (wx in floatArrayOf(-xOff, xOff)) {
+                    for (wz in floatArrayOf(zOff, -zOff)) {
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, lVeh.x, 0f, lVeh.z)
+                        Matrix.rotateM(modelMatrix, 0, lVeh.yawDeg, 0f, 1f, 0f)
+                        Matrix.translateM(modelMatrix, 0, wx, cat.wheelRadius, wz)
+                        Matrix.rotateM(modelMatrix, 0, lVeh.wheelSpinDeg, 1f, 0f, 0f)
+                        drawDynamicChunk(meshSet.wheel, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                    }
+                }
+            }
         }
 
-        // G. Phase 06 Cinematic Missile Visuals on Pad 01 Carrier:
-        // 1. Large Dark-Olive Cylindrical Canister ALWAYS STAYS ATTACHED TO THE VEHICLE (elevates 0°->90°, NEVER flies away!)
-        // 2. Hinged Upper Cover opens cleanly (0°->108°) once vertical
-        // 3. Separate Fictional Missile emerges smoothly out of the open tube, ignites propulsion flame & ascends skyward!
+        // G. Phase 06 + Phase 10 Fictional 4-Compartment Cinematic Missile Visuals + Stabilizer Support Jacks on Pad 01:
+        // 1. 4 Hydraulic Stabilizer Support Jacks deploy cleanly to ground (Y=0) & lift the launch canister smoothly
+        // 2. Large Dark-Olive 4-Compartment Cylindrical Canister ALWAYS STAYS ATTACHED TO THE VEHICLE (elevates 0°->90°)
+        // 3. Hinged Upper Cover opens cleanly (0°->108°) once vertical
+        // 4. Separate Fictional Missile emerges smoothly from active compartment (1..4), ignites flame & ascends skyward!
         if (p3 != null) {
             val hingeX = TpsController.LAUNCH_HINGE_X
-            val hingeY = TpsController.LAUNCH_HINGE_Y
+            val hingeY = TpsController.LAUNCH_HINGE_Y + controller.launchSupportLiftY
             val hingeZ = TpsController.LAUNCH_HINGE_Z
             val elevDeg = controller.launchCradleElevDeg
             val pitchFromVertical = 90f - elevDeg
 
-            // 1. Stationary/Elevating Main Launch Tube Cylinder (permanently attached at rear carrier hinge!)
+            // 0. Pad 01 Hydraulic Stabilizer Support Jacks (extend downward smoothly from chassis to solid concrete Y=0)
+            val jackRetractLiftY = (1f - controller.launchSupportJackExtend01) * 0.62f
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, hingeX, jackRetractLiftY, hingeZ + 5.4f)
+            drawDynamicChunk(p3.simSupportJacks, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+            // 1. Stationary/Elevating 4-Compartment Main Launch Cylinder (permanently attached at rear carrier hinge!)
             Matrix.setIdentityM(torsoMatrix, 0)
             Matrix.translateM(torsoMatrix, 0, hingeX, hingeY, hingeZ)
             Matrix.rotateM(torsoMatrix, 0, pitchFromVertical, 1f, 0f, 0f)
@@ -1335,11 +1468,12 @@ class MilitaryBaseRenderer(
             Matrix.rotateM(modelMatrix, 0, -controller.launchCoverOpenDeg, 1f, 0f, 0f)
             drawDynamicChunk(p3.simCylinderCap, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-            // 3. Separate Fictional Missile emerging from open tube & ascending skyward
+            // 3. Separate Fictional Missile emerging from active compartment (1..4) & ascending skyward
             if (controller.isMissileVisibleInCanister) {
+                val (compOffX, compOffZ) = controller.activeCompartmentLocalOffsetXZ()
                 val nozzleY = controller.currentMissileNozzleWorldY()
                 Matrix.setIdentityM(modelMatrix, 0)
-                Matrix.translateM(modelMatrix, 0, hingeX, nozzleY, hingeZ)
+                Matrix.translateM(modelMatrix, 0, hingeX + compOffX, nozzleY, hingeZ + compOffZ)
                 drawDynamicChunk(p3.simMissile, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
                 // Glowing propulsion flame strictly below the missile's rear exhaust nozzle during launch
@@ -1349,7 +1483,7 @@ class MilitaryBaseRenderer(
                     val flameScaleY = if (isFullBurn) (0.95f + pulse * 0.42f) else 0.36f
                     val flameScaleXZ = if (isFullBurn) pulse else 0.58f
                     Matrix.setIdentityM(modelMatrix, 0)
-                    Matrix.translateM(modelMatrix, 0, hingeX, nozzleY, hingeZ)
+                    Matrix.translateM(modelMatrix, 0, hingeX + compOffX, nozzleY, hingeZ + compOffZ)
                     Matrix.scaleM(modelMatrix, 0, flameScaleXZ, flameScaleY, flameScaleXZ)
                     drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                 }
@@ -1468,6 +1602,38 @@ class MilitaryBaseRenderer(
                     Matrix.rotateM(vehicleMatrix, 0, veh.yawDeg, 0f, 1f, 0f)
                     Matrix.rotateM(vehicleMatrix, 0, veh.suspensionPitchDeg, 1f, 0f, 0f)
                     drawDynamicChunk(meshSet.headlightBeams, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                }
+            }
+
+            // 2a-ii. Phase 10 Rotating Perimeter Night Security Spotlight Cones + Night Patrol Guard Flashlights
+            if (nightSecurity.isNightSecurityActive) {
+                val spotAlpha = (0.042f + 0.088f * nightSecurity.spotlightIntensity).coerceIn(0.03f, 0.14f)
+                GLES30.glUniform1f(shaders.uPbrAlpha, spotAlpha)
+                for (spot in nightSecurity.spotlights) {
+                    val dx = spot.mountX - controller.camPosX
+                    val dz = spot.mountZ - controller.camPosZ
+                    if (dx * dx + dz * dz > 260f * 260f) continue
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, spot.mountX, spot.mountY, spot.mountZ)
+                    Matrix.rotateM(modelMatrix, 0, spot.currentYawDeg, 0f, 1f, 0f)
+                    Matrix.rotateM(modelMatrix, 0, spot.currentPitchDownDeg, 1f, 0f, 0f)
+                    Matrix.scaleM(modelMatrix, 0, 1.35f, 1.35f, 34f)
+                    drawDynamicChunk(p3.spotlightCone, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                }
+                // Compact forward hand-held tactical flashlight cones on active night security patrols
+                val flashAlpha = (0.055f + 0.095f * nightSecurity.spotlightIntensity).coerceIn(0.04f, 0.16f)
+                GLES30.glUniform1f(shaders.uPbrAlpha, flashAlpha)
+                for (npc in npcManager.soldiers) {
+                    if (!npc.carriesFlashlightAtNight) continue
+                    val dx = npc.x - controller.camPosX
+                    val dz = npc.z - controller.camPosZ
+                    if (dx * dx + dz * dz > 110f * 110f) continue
+                    Matrix.setIdentityM(modelMatrix, 0)
+                    Matrix.translateM(modelMatrix, 0, npc.x, npc.y + 1.24f, npc.z)
+                    Matrix.rotateM(modelMatrix, 0, npc.yawDeg, 0f, 1f, 0f)
+                    Matrix.rotateM(modelMatrix, 0, 12f, 1f, 0f, 0f)
+                    Matrix.scaleM(modelMatrix, 0, 0.26f, 0.26f, 8.5f)
+                    drawDynamicChunk(p3.spotlightCone, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                 }
             }
 

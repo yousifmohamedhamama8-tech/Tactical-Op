@@ -80,6 +80,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.engine.CameraMode
@@ -160,7 +161,9 @@ fun TacticalHudOverlay(
     onApproveGate: () -> Unit = {},
     onDenyGate: () -> Unit = {},
     onTriggerFormation: () -> Unit = {},
-    onInspectFormation: () -> Unit = {}
+    onInspectFormation: () -> Unit = {},
+    onSelectMissileCompartments: (Int) -> Unit = {},
+    onSetIntroEnabled: (Boolean) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
 
@@ -367,6 +370,7 @@ fun TacticalHudOverlay(
                         onArmLaunch = onArmLaunch,
                         onStartLaunch = onStartLaunch,
                         onCancelLaunch = onCancelLaunch,
+                        onSelectCompartments = onSelectMissileCompartments,
                         onExitStation = onExitStation,
                         onTabSelected = onCommandTabSelected
                     )
@@ -522,6 +526,7 @@ fun TacticalHudOverlay(
                     onSelectWeatherCondition = onSelectWeatherCondition,
                     onSetWeatherIntensity = onSetWeatherIntensity,
                     onSelectLanguage = onSelectLanguage,
+                    onSetIntroEnabled = onSetIntroEnabled,
                     onClose = onClosePanel
                 )
                 else -> Unit
@@ -979,6 +984,7 @@ private fun GraphicsAndLightingPanel(
     onSelectWeatherCondition: (WeatherCondition) -> Unit,
     onSetWeatherIntensity: (Float) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
+    onSetIntroEnabled: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -1108,6 +1114,51 @@ private fun GraphicsAndLightingPanel(
                                     )
                                 }
                             }
+                        }
+                    }
+                }
+
+                // Phase 10: Startup Intro Animation ON/OFF Toggle (Persisted)
+                item {
+                    Surface(
+                        color = Color(0x66121A17),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.7f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 10.dp, vertical = 4.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.p10.settingIntroLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TacticalTextPrimary
+                                )
+                                Text(
+                                    text = strings.p10.settingIntroSubtitle,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TacticalTextSecondary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Switch(
+                                checked = uiState.introCinematicEnabled,
+                                onCheckedChange = onSetIntroEnabled,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color(0xFF121714),
+                                    checkedTrackColor = DesertGold,
+                                    uncheckedThumbColor = TacticalTextSecondary,
+                                    uncheckedTrackColor = Color(0xFF1E2623)
+                                ),
+                                modifier = Modifier.testTag("hud_intro_toggle")
+                            )
                         }
                     }
                 }

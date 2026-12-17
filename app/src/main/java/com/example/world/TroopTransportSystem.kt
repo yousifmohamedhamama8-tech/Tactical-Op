@@ -42,26 +42,29 @@ class TroopTransportCoordinator {
     private val targetPose = HumanoidPose()
     private val pushScratch = FloatArray(2)
 
+    // Track smooth boarding transition progress [0..1] per soldier
+    private val boardingProgress = HashMap<String, Float>()
+
     fun seatLayoutFor(category: VehicleCategory): List<TransportSeatSlot> = when (category) {
         VehicleCategory.PERSONNEL_CARRIER -> listOf(
-            // 6 interior facing bench slots inside APC-8 rear passenger compartment
-            TransportSeatSlot(0, -0.78f, 0.86f, 0.15f, 90f),
-            TransportSeatSlot(1, -0.78f, 0.86f, -0.75f, 90f),
-            TransportSeatSlot(2, -0.78f, 0.86f, -1.65f, 90f),
-            TransportSeatSlot(3, 0.78f, 0.86f, 0.15f, -90f),
-            TransportSeatSlot(4, 0.78f, 0.86f, -0.75f, -90f),
-            TransportSeatSlot(5, 0.78f, 0.86f, -1.65f, -90f)
+            // Phase 10: 6 interior facing bench slots strictly inside APC-8 hull (head top 1.88m < 2.12m roof!)
+            TransportSeatSlot(0, -0.76f, 0.54f, 0.15f, 90f),
+            TransportSeatSlot(1, -0.76f, 0.54f, -0.75f, 90f),
+            TransportSeatSlot(2, -0.76f, 0.54f, -1.65f, 90f),
+            TransportSeatSlot(3, 0.76f, 0.54f, 0.15f, -90f),
+            TransportSeatSlot(4, 0.76f, 0.54f, -0.75f, -90f),
+            TransportSeatSlot(5, 0.76f, 0.54f, -1.65f, -90f)
         )
         VehicleCategory.TRANSPORT_TRUCK -> listOf(
-            // 8 rear troop bench slots inside M-600 open-back cargo canopy
-            TransportSeatSlot(0, -0.84f, 1.02f, 0.10f, 90f),
-            TransportSeatSlot(1, -0.84f, 1.02f, -0.82f, 90f),
-            TransportSeatSlot(2, -0.84f, 1.02f, -1.74f, 90f),
-            TransportSeatSlot(3, -0.84f, 1.02f, -2.66f, 90f),
-            TransportSeatSlot(4, 0.84f, 1.02f, 0.10f, -90f),
-            TransportSeatSlot(5, 0.84f, 1.02f, -0.82f, -90f),
-            TransportSeatSlot(6, 0.84f, 1.02f, -1.74f, -90f),
-            TransportSeatSlot(7, 0.84f, 1.02f, -2.66f, -90f)
+            // Phase 10: 8 rear troop bench slots strictly inside M-600 cargo canopy (head top 2.14m < 2.86m hoops!)
+            TransportSeatSlot(0, -0.78f, 0.78f, 0.05f, 90f),
+            TransportSeatSlot(1, -0.78f, 0.78f, -0.85f, 90f),
+            TransportSeatSlot(2, -0.78f, 0.78f, -1.75f, 90f),
+            TransportSeatSlot(3, -0.78f, 0.78f, -2.65f, 90f),
+            TransportSeatSlot(4, 0.78f, 0.78f, 0.05f, -90f),
+            TransportSeatSlot(5, 0.78f, 0.78f, -0.85f, -90f),
+            TransportSeatSlot(6, 0.78f, 0.78f, -1.75f, -90f),
+            TransportSeatSlot(7, 0.78f, 0.78f, -2.65f, -90f)
         )
         else -> emptyList()
     }
@@ -215,21 +218,30 @@ class TroopTransportCoordinator {
                 }
 
                 PassengerTransportState.BOARDING -> {
-                    // Snap smoothly into assigned unique interior compartment seat
+                    // Phase 10: Smooth step-in boarding animation from rear ramp/tailgate to assigned interior bench
+                    val p = ((boardingProgress[soldierId] ?: 0f) + clampedDt * 2.4f).coerceIn(0f, 1f)
+                    boardingProgress[soldierId] = p
+                    val ease = p * p * (3f - 2f * p)
+                    val (entX, _, entZ) = veh.localToWorld(0f, 0.05f, -(veh.category.halfLength + 0.65f))
                     val (sx, sy, sz) = veh.localToWorld(slot.localX, slot.localY, slot.localZ)
-                    npc.x = sx
-                    npc.y = sy
-                    npc.z = sz
-                    npc.yawDeg = (veh.yawDeg + slot.localFacingYawDeg) % 360f
-                    npc.isCurrentlyMoving = false
-                    npc.transportState = PassengerTransportState.SEATED
+                    npc.x = entX + (sx - entX) * ease
+                    npc.y = 0.05f + (sy + veh.suspensionHeaveY - 0.05f) * ease
+                    npc.z = entZ + (sz - entZ) * ease
+                    npc.yawDeg = lerpAngle(npc.yawDeg, (veh.yawDeg + slot.localFacingYawDeg) % 360f, ease)
+                    npc.isCurrentlyMoving = p < 0.9f
+                    HumanoidPose.setVehicleTransition(targetPose, ease)
+                    npc.pose.blendTowards(targetPose, 1f - exp(-12f * clampedDt))
+                    if (p >= 1f) {
+                        boardingProgress.remove(soldierId)
+                        npc.transportState = PassengerTransportState.SEATED
+                    }
                 }
 
                 PassengerTransportState.SEATED -> {
-                    // Lock soldier cleanly inside vehicle compartment seat while riding
+                    // Lock soldier cleanly inside vehicle compartment seat synced with chassis heave
                     val (sx, sy, sz) = veh.localToWorld(slot.localX, slot.localY, slot.localZ)
                     npc.x = sx
-                    npc.y = sy
+                    npc.y = sy + veh.suspensionHeaveY
                     npc.z = sz
                     npc.yawDeg = (veh.yawDeg + slot.localFacingYawDeg) % 360f
                     npc.isCurrentlyMoving = false
@@ -239,6 +251,7 @@ class TroopTransportCoordinator {
 
                 PassengerTransportState.DISMOUNTING,
                 PassengerTransportState.NONE -> {
+                    boardingProgress.remove(soldierId)
                     toCleanup.add(soldierId)
                 }
             }
@@ -263,7 +276,9 @@ class TroopTransportCoordinator {
         NpcRole.TRAIN_GROUP_B,
         NpcRole.TRAIN_GROUP_C_RANGE,
         NpcRole.COURTYARD_RESTING,
-        NpcRole.AIRFIELD_CREW_WAITING -> true
+        NpcRole.AIRFIELD_CREW_WAITING,
+        NpcRole.TROOP_WAITING_SOLDIER,
+        NpcRole.BASE_RUNNER -> true
         else -> false
     }
 

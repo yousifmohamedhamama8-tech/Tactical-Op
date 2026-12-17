@@ -46,6 +46,12 @@ class ShaderLibrary {
     var uPbrHeadlightDir = -1
     var uPbrHeadlightIntensity = -1
     var uPbrRainWetness = -1
+    var uPbrSecSpotActive = -1
+    var uPbrSecSpotPos0 = -1
+    var uPbrSecSpotDir0 = -1
+    var uPbrSecSpotPos1 = -1
+    var uPbrSecSpotDir1 = -1
+    var uPbrSecSpotIntensity = -1
 
     // Shadow Uniforms
     var uShadowLightMvp = -1
@@ -99,6 +105,12 @@ class ShaderLibrary {
         uPbrHeadlightDir = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightDir")
         uPbrHeadlightIntensity = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightIntensity")
         uPbrRainWetness = GLES30.glGetUniformLocation(pbrProgram, "uRainWetness")
+        uPbrSecSpotActive = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotActive")
+        uPbrSecSpotPos0 = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotPos0")
+        uPbrSecSpotDir0 = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotDir0")
+        uPbrSecSpotPos1 = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotPos1")
+        uPbrSecSpotDir1 = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotDir1")
+        uPbrSecSpotIntensity = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotIntensity")
 
         uShadowLightMvp = GLES30.glGetUniformLocation(shadowProgram, "uLightMVP")
 
@@ -385,6 +397,12 @@ class ShaderLibrary {
             uniform vec3 uHeadlightDir;
             uniform float uHeadlightIntensity;
             uniform float uRainWetness;
+            uniform int uSecSpotActive;
+            uniform vec3 uSecSpotPos0;
+            uniform vec3 uSecSpotDir0;
+            uniform vec3 uSecSpotPos1;
+            uniform vec3 uSecSpotDir1;
+            uniform float uSecSpotIntensity;
 
             const float PI = 3.14159265359;
 
@@ -411,6 +429,25 @@ class ShaderLibrary {
                 float specTerm = pow(max(dot(N, H), 0.0), specPow) * (1.0 - rough * 0.7) * 0.35;
                 vec3 beamColor = vec3(1.0, 0.94, 0.78) * uHeadlightIntensity;
                 return (kD * albedo / PI + F0 * specTerm) * beamColor * NdotL * cone * atten * 3.8;
+            }
+
+            vec3 evalSecuritySpotlight(vec3 lightPos, vec3 spotDir, vec3 fragPos, vec3 N, vec3 albedo, vec3 kD) {
+                vec3 toFrag = fragPos - lightPos;
+                float dist = length(toFrag);
+                if (dist > 68.0 || dist < 1.2) return vec3(0.0);
+                vec3 dirToFrag = toFrag / dist;
+                float cosAngle = dot(dirToFrag, normalize(spotDir));
+                float cone = smoothstep(0.84, 0.965, cosAngle);
+                if (cone <= 0.001) return vec3(0.0);
+
+                vec3 L = -dirToFrag;
+                // Facing-normal occlusion guard so beams never bleed through rear walls of solid buildings
+                float rawNdotL = dot(N, L);
+                if (rawNdotL <= 0.06) return vec3(0.0);
+                float rangeFade = clamp(1.0 - dist / 68.0, 0.0, 1.0);
+                float atten = (rangeFade * rangeFade) / (1.0 + 0.012 * dist + 0.0014 * dist * dist);
+                vec3 beamCol = vec3(0.92, 0.96, 1.0) * uSecSpotIntensity * 2.85;
+                return (kD * albedo / PI) * beamCol * rawNdotL * cone * atten;
             }
 
             float DistributionGGX(vec3 N, vec3 H, float roughness) {
@@ -554,6 +591,12 @@ class ShaderLibrary {
                     vec3 sDir = normalize(uHeadlightDir);
                     vehicleLight += evalHeadlightBeam(uHeadlightPosL, sDir, vWorldPos, N, V, albedo, kD, rough, F0);
                     vehicleLight += evalHeadlightBeam(uHeadlightPosR, sDir, vWorldPos, N, V, albedo, kD, rough, F0);
+                }
+                if (uSecSpotActive >= 1 && uSecSpotIntensity > 0.01) {
+                    vehicleLight += evalSecuritySpotlight(uSecSpotPos0, uSecSpotDir0, vWorldPos, N, albedo, kD);
+                    if (uSecSpotActive >= 2) {
+                        vehicleLight += evalSecuritySpotlight(uSecSpotPos1, uSecSpotDir1, vWorldPos, N, albedo, kD);
+                    }
                 }
 
                 vec3 color = directLight + vehicleLight + ambientDiffuse + ambientSpec + emissive;

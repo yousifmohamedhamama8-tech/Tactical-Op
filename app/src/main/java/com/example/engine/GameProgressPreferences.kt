@@ -15,7 +15,8 @@ data class SavedGameProgress(
     val playerYawDeg: Float = 180f,
     val sectorId: String = "main_entrance",
     val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
-    val isAudioMuted: Boolean = false
+    val isAudioMuted: Boolean = false,
+    val introCinematicEnabled: Boolean = true
 )
 
 object GameProgressPreferences {
@@ -28,6 +29,7 @@ object GameProgressPreferences {
     private const val KEY_SECTOR_ID = "iron_base_sector_id"
     private const val KEY_QUALITY = "iron_base_graphics_quality"
     private const val KEY_AUDIO_MUTED = "iron_base_audio_muted"
+    private const val KEY_INTRO_ENABLED = "iron_base_intro_cinematic_enabled"
 
     fun load(context: Context): SavedGameProgress {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -40,6 +42,7 @@ object GameProgressPreferences {
         val qualityName = prefs.getString(KEY_QUALITY, GraphicsQuality.HIGH.name)
         val quality = GraphicsQuality.entries.firstOrNull { it.name == qualityName } ?: GraphicsQuality.HIGH
         val muted = prefs.getBoolean(KEY_AUDIO_MUTED, false)
+        val introEnabled = prefs.getBoolean(KEY_INTRO_ENABLED, true)
         return SavedGameProgress(
             hasSavedSession = hasSaved,
             playerX = px,
@@ -48,7 +51,8 @@ object GameProgressPreferences {
             playerYawDeg = yaw,
             sectorId = sectorId,
             graphicsQuality = quality,
-            isAudioMuted = muted
+            isAudioMuted = muted,
+            introCinematicEnabled = introEnabled
         )
     }
 
@@ -60,7 +64,8 @@ object GameProgressPreferences {
         playerYawDeg: Float,
         sectorId: String,
         graphicsQuality: GraphicsQuality,
-        isAudioMuted: Boolean
+        isAudioMuted: Boolean,
+        introCinematicEnabled: Boolean = true
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         prefs.edit()
@@ -72,19 +77,24 @@ object GameProgressPreferences {
             .putString(KEY_SECTOR_ID, sectorId)
             .putString(KEY_QUALITY, graphicsQuality.name)
             .putBoolean(KEY_AUDIO_MUTED, isAudioMuted)
+            .putBoolean(KEY_INTRO_ENABLED, introCinematicEnabled)
             .apply()
     }
 
     fun saveSettingsOnly(
         context: Context,
         graphicsQuality: GraphicsQuality,
-        isAudioMuted: Boolean
+        isAudioMuted: Boolean,
+        introCinematicEnabled: Boolean? = null
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
+        val editor = prefs.edit()
             .putString(KEY_QUALITY, graphicsQuality.name)
             .putBoolean(KEY_AUDIO_MUTED, isAudioMuted)
-            .apply()
+        if (introCinematicEnabled != null) {
+            editor.putBoolean(KEY_INTRO_ENABLED, introCinematicEnabled)
+        }
+        editor.apply()
     }
 }
 
@@ -102,10 +112,11 @@ data class SeatAdjustment(
     )
 
     companion object {
-        const val MIN_FORE_AFT = -0.14f
-        const val MAX_FORE_AFT = 0.12f
-        const val MIN_HEIGHT = -0.08f
-        const val MAX_HEIGHT = 0.10f
+        // Phase 10: Expanded driver seat range (notably farther back from steering wheel & wider vertical height)
+        const val MIN_FORE_AFT = -0.32f
+        const val MAX_FORE_AFT = 0.16f
+        const val MIN_HEIGHT = -0.14f
+        const val MAX_HEIGHT = 0.16f
     }
 }
 

@@ -99,6 +99,7 @@ fun UpgradedMissileCommandOverlay(
     onArmLaunch: () -> Unit,
     onStartLaunch: () -> Unit,
     onCancelLaunch: () -> Unit,
+    onSelectCompartments: (Int) -> Unit = {},
     onExitStation: () -> Unit,
     onTabSelected: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -164,7 +165,7 @@ fun UpgradedMissileCommandOverlay(
                             }
                             LaunchSimPhase.MISSILE_EMERGING, LaunchSimPhase.SEPARATE_PAUSE, LaunchSimPhase.ASCENT -> {
                                 Text(
-                                    text = "${strings.altitudePrefix} ${snapshot.launchAltitudeMeters}${strings.metersUnit}",
+                                    text = "${strings.p10.missileCompartmentBannerFmt} ${snapshot.activeMissileCompartmentIndex}/${snapshot.selectedMissileCompartmentCount}  ·  ${strings.altitudePrefix} ${snapshot.launchAltitudeMeters}${strings.metersUnit}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = TacticalCyan
@@ -364,6 +365,46 @@ fun UpgradedMissileCommandOverlay(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth()
                     ) {
+                        // Phase 10: Fictional 4-Compartment Launch Count Selector (1, 2, 3, or 4 sequential bays)
+                        if (snapshot.launchPhase == LaunchSimPhase.IDLE ||
+                            snapshot.launchPhase == LaunchSimPhase.COMPLETE ||
+                            snapshot.launchPhase == LaunchSimPhase.ARMED
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = strings.p10.missileCompartmentsLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TacticalCyan
+                                )
+                                for (bayCount in 1..4) {
+                                    val selected = snapshot.selectedMissileCompartmentCount == bayCount
+                                    Surface(
+                                        color = if (selected) TacticalCyan else Color(0x66121A17),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, if (selected) TacticalCyan else TacticalBorder),
+                                        modifier = Modifier
+                                            .size(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable { onSelectCompartments(bayCount) }
+                                            .testTag("missile_comp_btn_$bayCount")
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Text(
+                                                text = "$bayCount",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                color = if (selected) Color(0xFF0A1412) else TacticalTextPrimary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         when (snapshot.launchPhase) {
                             LaunchSimPhase.IDLE, LaunchSimPhase.COMPLETE -> {
                                 Surface(

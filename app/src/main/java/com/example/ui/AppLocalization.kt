@@ -266,6 +266,30 @@ data class Phase09Strings(
     val cmdTotalBoardedLabel: String
 )
 
+/**
+ * Phase 10 localized UI strings (Cinematic Intro, Intro Setting Toggle, 4-Compartment Missile Display,
+ * 3 Persistent Logistics Fleets, Supply Storage & Night Security Spotlights).
+ */
+data class Phase10Strings(
+    val introStudioPresents: String,
+    val introLiveFeedBadge: String,
+    val introTagline: String,
+    val introSkipBtn: String,
+    val cdIntroSkip: String,
+    val settingIntroLabel: String,
+    val settingIntroSubtitle: String,
+    val missileCompartmentsLabel: String,
+    val missileCompartmentBannerFmt: String,
+    val cmdLogisticsTitle: String,
+    val cmdLogisticsSupplyLabel: String,
+    val cmdLogisticsTroopLabel: String,
+    val cmdLogisticsEquipLabel: String,
+    val cmdLogisticsDeliveriesLabel: String,
+    val cmdNightSpotlightsTitle: String,
+    val cmdNightSpotlightsOn: String,
+    val cmdNightSpotlightsOff: String
+)
+
 data class LocalizedStrings(
     val language: AppLanguage,
     // Top HUD & Navigation
@@ -506,6 +530,7 @@ data class LocalizedStrings(
     val schedSlot5: String,
     val p6: Phase06Strings,
     val p9: Phase09Strings,
+    val p10: Phase10Strings,
     val menu: MainMenuStrings
 ) {
     // Delegating Phase 06 getters (keeps primary constructor compact under JVM 255-slot limit)
@@ -1312,6 +1337,25 @@ data class LocalizedStrings(
                 cmdTransportBadge = "TROOPS",
                 cmdTotalBoardedLabel = "TROOPS ABOARD VEHICLES"
             ),
+            p10 = Phase10Strings(
+                introStudioPresents = "A TACTICAL 3D SIMULATION BY",
+                introLiveFeedBadge = "LIVE 3D INSTALLATION COMMAND",
+                introTagline = "COMMAND · LOGISTICS · NIGHT SECURITY · LIVING MILITARY BASE",
+                introSkipBtn = "SKIP",
+                cdIntroSkip = "Skip startup intro animation",
+                settingIntroLabel = "Startup Intro Animation",
+                settingIntroSubtitle = "Play cinematic base intro when launching game",
+                missileCompartmentsLabel = "BAYS",
+                missileCompartmentBannerFmt = "BAY",
+                cmdLogisticsTitle = "LOGISTICS CONVOYS (3 FLEETS · 15 VEHICLES)",
+                cmdLogisticsSupplyLabel = "Supply & Food",
+                cmdLogisticsTroopLabel = "Troop Transport",
+                cmdLogisticsEquipLabel = "Equipment Cargo",
+                cmdLogisticsDeliveriesLabel = "Deliveries",
+                cmdNightSpotlightsTitle = "NIGHT SECURITY SPOTLIGHTS",
+                cmdNightSpotlightsOn = "SWEEPING",
+                cmdNightSpotlightsOff = "DAYTIME STANDBY"
+            ),
             menu = MainMenuStrings(
                 gameTitle = "IRON BASE",
                 gameSubtitleAr = null,
@@ -1341,13 +1385,13 @@ data class LocalizedStrings(
                 aboutTagline = "LIVE 3D MILITARY BASE SIMULATION",
                 aboutStudioLabel = "DEVELOPER",
                 aboutStudioValue = "FALCON GAMES",
-                aboutDescription = "Command a living 3D military installation in landscape view with 11 sectors including a Military Airfield, 9 drivable vehicles and tracked tanks with adjustable 3D seats, troop transport, dynamic weather, active gate traffic, and an exact 30-minute day-night cycle.",
-                aboutFeature1 = "11 Sectors Including Military Airfield & Desert Approach",
-                aboutFeature2 = "Morning Formations, Troop Transport & Gate Traffic",
-                aboutFeature3 = "9 Drivable Vehicles & Tanks + Adjustable 3D Cockpit Seat",
-                aboutFeature4 = "15m Day / 15m Night Cycle & Dynamic Weather System",
+                aboutDescription = "Command a living 3D military installation in landscape view with 11 sectors, Supply Storage, 3 persistent logistics convoys (15 vehicles), 90 soldiers, rotating night security spotlights, 9 drivable vehicles and tracked tanks, dynamic weather, and an exact 30-minute day-night cycle.",
+                aboutFeature1 = "3 Persistent Logistics Fleets (15 Vehicles) & Supply Storage",
+                aboutFeature2 = "90 Active Soldiers, Night Patrols & Rotating Spotlights",
+                aboutFeature3 = "Upgraded Tanks, Tilted 3D Dashboard & Expanded Seat Adjust",
+                aboutFeature4 = "4-Compartment Fictional Launcher & Cinematic Startup Intro",
                 aboutVersionLabel = "BUILD",
-                aboutVersionValue = "IRON BASE · PHASE 09"
+                aboutVersionValue = "IRON BASE · PHASE 10"
             )
         )
 
@@ -1738,6 +1782,25 @@ data class LocalizedStrings(
                 cmdTransportBadge = "جنود",
                 cmdTotalBoardedLabel = "الجنود داخل المركبات"
             ),
+            p10 = Phase10Strings(
+                introStudioPresents = "محاكاة عسكرية ثلاثية الأبعاد من",
+                introLiveFeedBadge = "قيادة القاعدة العسكرية الحية",
+                introTagline = "القيادة · الإمداد والتموين · الأمن الليلي · قاعدة عسكرية نابضة بالحياة",
+                introSkipBtn = "تخطي",
+                cdIntroSkip = "تخطي العرض السينمائي الافتتاحي",
+                settingIntroLabel = "العرض السينمائي عند التشغيل",
+                settingIntroSubtitle = "تشغيل مشهد المقدمة ثلاثي الأبعاد عند فتح اللعبة",
+                missileCompartmentsLabel = "الحجرات",
+                missileCompartmentBannerFmt = "حجرة",
+                cmdLogisticsTitle = "قوافل الإمداد (٣ أساطيل · ١٥ مركبة)",
+                cmdLogisticsSupplyLabel = "التموين والغذاء",
+                cmdLogisticsTroopLabel = "نقل الجنود",
+                cmdLogisticsEquipLabel = "المعدات والإمداد",
+                cmdLogisticsDeliveriesLabel = "التسليمات",
+                cmdNightSpotlightsTitle = "كشافات الأمن الليلي الدوّارة",
+                cmdNightSpotlightsOn = "مسح نشط",
+                cmdNightSpotlightsOff = "استعداد نهاري"
+            ),
             menu = MainMenuStrings(
                 gameTitle = "IRON BASE",
                 gameSubtitleAr = "القاعدة الحديدية",
@@ -1767,13 +1830,13 @@ data class LocalizedStrings(
                 aboutTagline = "محاكاة قاعدة عسكرية ثلاثية الأبعاد حية",
                 aboutStudioLabel = "الاستوديو المطوّر",
                 aboutStudioValue = "FALCON GAMES",
-                aboutDescription = "تولّ قيادة قاعدة عسكرية ثلاثية الأبعاد حية بالوضع الأفقي عبر ١١ قطاعاً تشمل المطار العسكري، و٩ مركبات ودبابات بمقعد سائق ثلاثي الأبعاد قابل للتعديل، ونقل الجنود، والطقس الديناميكي، وحركة البوابة الرئيسية، ودورة نهار وليل دقيقة مدتها ٣٠ دقيقة.",
-                aboutFeature1 = "١١ قطاعاً تشمل المطار العسكري والطريق الصحراوي",
-                aboutFeature2 = "الطابور الصباحي ونقل الجنود وتفتيش البوابة الرئيسية",
-                aboutFeature3 = "٩ مركبات ودبابات + مقعد سائق ثلاثي الأبعاد قابل للتعديل",
-                aboutFeature4 = "دورة ١٥ دقيقة نهار / ١٥ دقيقة ليل + نظام طقس ديناميكي",
+                aboutDescription = "تولّ قيادة قاعدة عسكرية ثلاثية الأبعاد حية بالوضع الأفقي مع ١١ قطاعاً ومخزن تموين و٣ أساطيل إمداد دائمة (١٥ مركبة) و٩٠ جندياً وكشافات أمن ليلي دوّارة و٩ مركبات ودبابات قابلة للقيادة وطقس ديناميكي ودورة نهار وليل ٣٠ دقيقة.",
+                aboutFeature1 = "٣ أساطيل إمداد دائمة (١٥ مركبة) ومخزن تموين وغذاء",
+                aboutFeature2 = "٩٠ جندياً ودوريات ليلية وكشافات أمنية دوّارة",
+                aboutFeature3 = "دبابات محسّنة ولوحة عدادات مائلة ومقعد سائق أوسع",
+                aboutFeature4 = "منصة عرض ٤ حجرات وعرض افتتاحي سينمائي قابل للتخطي",
                 aboutVersionLabel = "الإصدار",
-                aboutVersionValue = "IRON BASE · المرحلة ٠٩"
+                aboutVersionValue = "IRON BASE · المرحلة ١٠"
             )
         )
 

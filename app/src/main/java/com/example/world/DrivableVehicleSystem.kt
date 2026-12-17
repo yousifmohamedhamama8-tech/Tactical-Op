@@ -23,14 +23,18 @@ enum class VehicleCategory(
     val seatLocalY: Float,
     val seatLocalZ: Float,
     val isTracked: Boolean = false,
-    val passengerCapacity: Int = 0
+    val passengerCapacity: Int = 0,
+    // Phase 10: Calibrated seated character floor Y & cab roof inner ceiling so drivers NEVER clip outside body
+    val driverBodyFloorLocalY: Float = 0.65f,
+    val cabRoofInnerY: Float = 2.30f,
+    val driverEnclosedInArmor: Boolean = false
 ) {
     TRANSPORT_TRUCK(
         displayName = "M-600 Troop Cargo Truck",
         shortCode = "M-600",
-        maxForwardSpeed = 16.5f,
-        maxReverseSpeed = 6.0f,
-        accelRate = 7.2f,
+        maxForwardSpeed = 19.5f,
+        maxReverseSpeed = 6.5f,
+        accelRate = 6.8f,
         brakeRate = 16.0f,
         turnRateDeg = 54f,
         halfWidth = 1.28f,
@@ -40,14 +44,16 @@ enum class VehicleCategory(
         seatLocalY = 1.18f,
         seatLocalZ = 1.65f,
         isTracked = false,
-        passengerCapacity = 8
+        passengerCapacity = 8,
+        driverBodyFloorLocalY = 0.96f,
+        cabRoofInnerY = 2.54f
     ),
     UTILITY_4X4(
         displayName = "V-44 Tactical Utility 4x4",
         shortCode = "V-44",
-        maxForwardSpeed = 20.5f,
-        maxReverseSpeed = 7.5f,
-        accelRate = 10.5f,
+        maxForwardSpeed = 24.0f,
+        maxReverseSpeed = 8.0f,
+        accelRate = 9.5f,
         brakeRate = 20.0f,
         turnRateDeg = 68f,
         halfWidth = 1.08f,
@@ -55,14 +61,16 @@ enum class VehicleCategory(
         wheelRadius = 0.44f,
         seatLocalX = -0.38f,
         seatLocalY = 0.88f,
-        seatLocalZ = 0.45f
+        seatLocalZ = 0.45f,
+        driverBodyFloorLocalY = 0.66f,
+        cabRoofInnerY = 2.18f
     ),
     PERSONNEL_CARRIER(
         displayName = "APC-8 Personnel Carrier",
         shortCode = "APC-8",
-        maxForwardSpeed = 15.0f,
-        maxReverseSpeed = 5.5f,
-        accelRate = 6.5f,
+        maxForwardSpeed = 17.5f,
+        maxReverseSpeed = 6.0f,
+        accelRate = 6.2f,
         brakeRate = 15.0f,
         turnRateDeg = 48f,
         halfWidth = 1.42f,
@@ -72,14 +80,17 @@ enum class VehicleCategory(
         seatLocalY = 1.24f,
         seatLocalZ = 1.35f,
         isTracked = false,
-        passengerCapacity = 6
+        passengerCapacity = 6,
+        driverBodyFloorLocalY = 0.62f,
+        cabRoofInnerY = 2.12f,
+        driverEnclosedInArmor = true
     ),
     MAINTENANCE_TRUCK(
         displayName = "MV-20 Field Recovery Truck",
         shortCode = "MV-20",
-        maxForwardSpeed = 15.5f,
-        maxReverseSpeed = 5.8f,
-        accelRate = 6.8f,
+        maxForwardSpeed = 18.0f,
+        maxReverseSpeed = 6.2f,
+        accelRate = 6.5f,
         brakeRate = 16.0f,
         turnRateDeg = 52f,
         halfWidth = 1.25f,
@@ -87,29 +98,33 @@ enum class VehicleCategory(
         wheelRadius = 0.52f,
         seatLocalX = -0.44f,
         seatLocalY = 1.15f,
-        seatLocalZ = 1.45f
+        seatLocalZ = 1.45f,
+        driverBodyFloorLocalY = 0.90f,
+        cabRoofInnerY = 2.46f
     ),
     HEAVY_HAULER(
         displayName = "HT-10 Heavy Logistics Hauler",
         shortCode = "HT-10",
-        maxForwardSpeed = 13.5f,
-        maxReverseSpeed = 4.8f,
-        accelRate = 5.4f,
-        brakeRate = 13.5f,
+        maxForwardSpeed = 16.0f,
+        maxReverseSpeed = 5.2f,
+        accelRate = 5.2f,
+        brakeRate = 14.0f,
         turnRateDeg = 42f,
         halfWidth = 1.46f,
         halfLength = 4.10f,
         wheelRadius = 0.60f,
         seatLocalX = -0.48f,
         seatLocalY = 1.32f,
-        seatLocalZ = 2.25f
+        seatLocalZ = 2.25f,
+        driverBodyFloorLocalY = 1.12f,
+        cabRoofInnerY = 2.86f
     ),
     SUPPORT_VAN(
         displayName = "SV-9 Mobile Comms Support",
         shortCode = "SV-9",
-        maxForwardSpeed = 18.0f,
-        maxReverseSpeed = 6.8f,
-        accelRate = 8.4f,
+        maxForwardSpeed = 21.0f,
+        maxReverseSpeed = 7.2f,
+        accelRate = 8.0f,
         brakeRate = 18.0f,
         turnRateDeg = 60f,
         halfWidth = 1.14f,
@@ -117,56 +132,67 @@ enum class VehicleCategory(
         wheelRadius = 0.46f,
         seatLocalX = -0.40f,
         seatLocalY = 0.98f,
-        seatLocalZ = 0.95f
+        seatLocalZ = 0.95f,
+        driverBodyFloorLocalY = 0.72f,
+        cabRoofInnerY = 2.28f
     ),
-    // Phase 09: 3 Visually Distinct Fictional Military Tracked Tanks (Non-combat administrative simulation)
+    // Phase 09 + Phase 10: 3 Fully Functional Tracked Military Tanks (Non-combat administrative simulation)
     MBT_FALCON(
         displayName = "F-90 Falcon Main Tank",
         shortCode = "F-90",
-        maxForwardSpeed = 13.8f,
-        maxReverseSpeed = 5.0f,
-        accelRate = 5.8f,
-        brakeRate = 14.5f,
-        turnRateDeg = 46f,
+        maxForwardSpeed = 15.2f,
+        maxReverseSpeed = 5.6f,
+        accelRate = 5.6f,
+        brakeRate = 15.0f,
+        turnRateDeg = 48f,
         halfWidth = 1.62f,
         halfLength = 3.65f,
         wheelRadius = 0.44f,
         seatLocalX = 0.0f,
         seatLocalY = 1.04f,
         seatLocalZ = 1.85f,
-        isTracked = true
+        isTracked = true,
+        driverBodyFloorLocalY = 0.30f,
+        cabRoofInnerY = 1.50f,
+        driverEnclosedInArmor = true
     ),
     LT_JACKAL(
         displayName = "J-24 Jackal Recon Tank",
         shortCode = "J-24",
-        maxForwardSpeed = 16.8f,
-        maxReverseSpeed = 6.2f,
-        accelRate = 7.6f,
-        brakeRate = 17.0f,
-        turnRateDeg = 58f,
+        maxForwardSpeed = 18.4f,
+        maxReverseSpeed = 6.8f,
+        accelRate = 7.2f,
+        brakeRate = 17.5f,
+        turnRateDeg = 60f,
         halfWidth = 1.38f,
         halfLength = 2.95f,
         wheelRadius = 0.38f,
         seatLocalX = -0.30f,
         seatLocalY = 0.96f,
         seatLocalZ = 1.45f,
-        isTracked = true
+        isTracked = true,
+        driverBodyFloorLocalY = 0.28f,
+        cabRoofInnerY = 1.44f,
+        driverEnclosedInArmor = true
     ),
     HBT_TITAN(
         displayName = "T-12 Titan Heavy Tank",
         shortCode = "T-12",
-        maxForwardSpeed = 11.8f,
-        maxReverseSpeed = 4.4f,
-        accelRate = 4.9f,
-        brakeRate = 13.5f,
-        turnRateDeg = 40f,
+        maxForwardSpeed = 13.0f,
+        maxReverseSpeed = 4.8f,
+        accelRate = 4.8f,
+        brakeRate = 14.0f,
+        turnRateDeg = 42f,
         halfWidth = 1.72f,
         halfLength = 3.95f,
         wheelRadius = 0.48f,
         seatLocalX = 0.0f,
         seatLocalY = 1.12f,
         seatLocalZ = 2.02f,
-        isTracked = true
+        isTracked = true,
+        driverBodyFloorLocalY = 0.34f,
+        cabRoofInnerY = 1.62f,
+        driverEnclosedInArmor = true
     )
 }
 
@@ -209,9 +235,18 @@ class DrivableVehicle(
     @Volatile var smoothTempFrac: Float = 0.46f
     @Volatile var smoothBattFrac: Float = 0.63f
 
-    // Phase 09: Adjustable 3D Driver Seat Offsets (clamped to safe ergonomic bounds per vehicle)
+    // Phase 09 + 10: Adjustable 3D Driver Seat Offsets (clamped to expanded safe bounds per vehicle)
     @Volatile var seatForeAftOffset: Float = 0f
     @Volatile var seatHeightOffset: Float = 0f
+
+    // Phase 10: Smooth throttle response, terrain suspension heave, & differential tank track animation
+    @Volatile var smoothThrottle: Float = 0f
+    @Volatile var suspensionHeaveY: Float = 0f
+    @Volatile var leftTrackTravelM: Float = 0f
+    @Volatile var rightTrackTravelM: Float = 0f
+    @Volatile var leftWheelSpinDeg: Float = 0f
+    @Volatile var rightWheelSpinDeg: Float = 0f
+    private var terrainWavePhase: Float = 0f
 
     private val pushScratch = FloatArray(2)
 
@@ -270,16 +305,32 @@ class DrivableVehicle(
         )
 
     /**
-     * Phase 06/09 Interior Cockpit Driver Eye Position (world coordinates).
-     * Dynamically tracks the adjustable 3D driver seat within safe physical limits so the
-     * camera never clips into the steering wheel, dashboard, or roof framing.
+     * Phase 10: Calibrated seated driver character body world coordinates.
+     * Guarantees the driver's head and limbs remain strictly INSIDE the cabin/roof envelope
+     * and move rigidly with vehicle suspension without forward jerking on throttle press.
      */
-    fun cockpitEyeWorldPos(): Triple<Float, Float, Float> =
-        localToWorld(
+    fun driverBodyWorldPos(): Triple<Float, Float, Float> {
+        val clampedBodyFloorY = (category.driverBodyFloorLocalY + seatHeightOffset * 0.55f)
+            .coerceAtMost(category.cabRoofInnerY - 1.44f)
+        val bodyZ = category.seatLocalZ + seatForeAftOffset * 0.65f
+        val (wx, wy, wz) = localToWorld(category.seatLocalX, clampedBodyFloorY, bodyZ)
+        return Triple(wx, wy + suspensionHeaveY, wz)
+    }
+
+    /**
+     * Phase 06/09/10 Interior Cockpit Driver Eye Position (world coordinates).
+     * Tracks the expanded adjustable 3D driver seat & subtle chassis heave cleanly inside cab bounds.
+     */
+    fun cockpitEyeWorldPos(): Triple<Float, Float, Float> {
+        val eyeY = (category.seatLocalY + 0.66f + seatHeightOffset)
+            .coerceAtMost(category.cabRoofInnerY - 0.14f)
+        val (wx, wy, wz) = localToWorld(
             category.seatLocalX,
-            category.seatLocalY + 0.66f + seatHeightOffset,
+            eyeY,
             category.seatLocalZ + 0.02f + seatForeAftOffset
         )
+        return Triple(wx, wy + suspensionHeaveY, wz)
+    }
 
     /**
      * Returns left headlight world pos, right headlight world pos, and downward-angled forward beam direction.
@@ -332,7 +383,11 @@ class DrivableVehicle(
         val prevSpeed = speedMps
         isBraking = brakeInput > 0.1f || (reverseInput > 0.1f && speedMps > 0.4f)
 
-        // 1. Longitudinal Acceleration, Braking, Reverse & Natural Rolling Drag
+        // Phase 10: Smooth throttle engagement so acceleration builds organically with zero lurch/jerk
+        val throttleAlpha = 1f - exp(-5.8f * dt)
+        smoothThrottle += (throttleInput - smoothThrottle) * throttleAlpha
+
+        // 1. Longitudinal Acceleration, Braking, Reverse & Realistic Momentum / Rolling Coasting
         when {
             brakeInput > 0.1f -> {
                 val decel = category.brakeRate * brakeInput * dt
@@ -343,7 +398,11 @@ class DrivableVehicle(
                 }
             }
             throttleInput > 0.05f -> {
-                speedMps = (speedMps + category.accelRate * throttleInput * dt)
+                // Progressive torque curve: strong low-end pull tapering smoothly toward top speed
+                val speedFrac = (speedMps.coerceAtLeast(0f) / category.maxForwardSpeed).coerceIn(0f, 1f)
+                val torqueScale = 1.05f - 0.35f * speedFrac
+                val effectiveThrottle = smoothThrottle.coerceAtLeast(throttleInput * 0.45f)
+                speedMps = (speedMps + category.accelRate * torqueScale * effectiveThrottle * dt)
                     .coerceAtMost(category.maxForwardSpeed)
             }
             reverseInput > 0.05f -> {
@@ -352,25 +411,39 @@ class DrivableVehicle(
                     .coerceAtLeast(-category.maxReverseSpeed)
             }
             else -> {
-                // Smooth coasting rolling friction
-                val drag = exp(-2.4f * dt)
-                speedMps *= drag
-                if (abs(speedMps) < 0.06f) speedMps = 0f
+                // Phase 10: Realistic vehicle momentum & natural rolling deceleration (does NOT stop abruptly!)
+                val aeroCoeff = if (category.isTracked) 0.92f else 0.46f
+                val rollingFriction = if (category.isTracked) 0.85f else 0.48f
+                speedMps *= exp(-aeroCoeff * dt)
+                val sign = if (speedMps >= 0f) 1f else -1f
+                val reduced = abs(speedMps) - rollingFriction * dt
+                speedMps = if (reduced <= 0.04f) 0f else sign * reduced
             }
         }
         isReversing = speedMps < -0.15f
 
-        // 2. Smooth Visual Front-Wheel Steering & Yaw Turning
+        // 2. Smooth Visual Front-Wheel Steering, Tracked Neutral-Steer Pivot Turning & Yaw Integration
         val targetSteer = -steerInput * 28f // +yaw in OpenGL turns left (-X into +Z), so right steer = -yaw
         steerAngleDeg += (targetSteer - steerAngleDeg) * (1f - exp(-10f * dt))
 
         val absSpeed = abs(speedMps)
-        if (absSpeed > 0.12f) {
+        var yawRateRadPerSec = 0f
+        if (category.isTracked) {
+            // Tracked armored vehicles support authentic neutral-steer pivot turning even at 0 m/s!
+            if (abs(steerInput) > 0.04f) {
+                val dirSign = if (speedMps < -0.15f) -1f else 1f
+                val pivotFactor = if (absSpeed < 0.8f) 0.78f else (0.78f + (absSpeed / category.maxForwardSpeed) * 0.22f)
+                val dYaw = (-steerInput) * category.turnRateDeg * pivotFactor * dirSign * dt
+                yawDeg = (yawDeg + dYaw) % 360f
+                yawRateRadPerSec = (dYaw / dt.coerceAtLeast(0.004f)) * (PI / 180.0).toFloat()
+            }
+        } else if (absSpeed > 0.10f) {
             val dirSign = if (speedMps >= 0f) 1f else -1f
-            val speedFactor = (absSpeed / 5.5f).coerceIn(0.18f, 1.0f)
-            val highSpeedDamp = (1f - (absSpeed / (category.maxForwardSpeed * 1.9f))).coerceIn(0.55f, 1.0f)
+            val speedFactor = (absSpeed / 5.2f).coerceIn(0.20f, 1.0f)
+            val highSpeedDamp = (1f - (absSpeed / (category.maxForwardSpeed * 1.9f))).coerceIn(0.58f, 1.0f)
             val dYaw = (-steerInput) * category.turnRateDeg * speedFactor * highSpeedDamp * dirSign * dt
             yawDeg = (yawDeg + dYaw) % 360f
+            yawRateRadPerSec = (dYaw / dt.coerceAtLeast(0.004f)) * (PI / 180.0).toFloat()
         }
 
         // 3. Integrate World Position + Dual-Bumper Circle-vs-AABB Collision Resolution
@@ -380,14 +453,14 @@ class DrivableVehicle(
 
         val rawNextX = x + fwdX * speedMps * dt
         val rawNextZ = z + fwdZ * speedMps * dt
-        // Phase 09: Expand drivable area seamlessly into East Military Airfield (SEC-K) & Extended Desert Approach Road
+        // Expand drivable area seamlessly into East Military Airfield (SEC-K) & Extended Desert Approach Road
         val maxX = if (rawNextZ in -12f..64f) 222f else 154f
         val maxZ = if (abs(rawNextX) < 16f) 308f else 148f
         var nextX = rawNextX.coerceIn(-154f, maxX)
         var nextZ = rawNextZ.coerceIn(-134f, maxZ)
 
         val bumperOffset = (category.halfLength - category.halfWidth * 0.85f).coerceAtLeast(0.6f)
-        val hullRadius = category.halfWidth + 0.12f
+        val hullRadius = category.halfWidth + 0.08f
         var collided = false
 
         for (iter in 0 until 2) {
@@ -429,35 +502,47 @@ class DrivableVehicle(
         }
 
         if (collided) {
-            // Minor condition wear on heavy impact (never disables vehicle)
             if (abs(prevSpeed) > 3.5f) {
                 conditionPercent = (conditionPercent - (abs(prevSpeed) * 0.28f).coerceAtMost(3.5f)).coerceAtLeast(35f)
             }
-            // Dampen impact velocity smoothly so collisions feel heavy and realistic
             speedMps *= 0.35f
         }
 
         x = nextX
         z = nextZ
 
-        // 4. Wheel Rotation, Dashboard Telemetry (RPM, Fuel, Temp, Battery) & Suspension Feedback
+        // 4. Wheel & Differential Track Rotation, Dashboard Telemetry & Smooth Suspension Feedback
         val wheelCircumference = (2.0 * PI * category.wheelRadius).toFloat().coerceAtLeast(1f)
         wheelSpinDeg = (wheelSpinDeg + (speedMps * dt / wheelCircumference) * 360f) % 360f
+        if (category.isTracked) {
+            // Left track (-X) accelerates on right turn (-yawRate); right track (+X) accelerates on left turn (+yawRate)
+            val halfTrackSpan = category.halfWidth * 0.85f
+            val leftVel = speedMps - yawRateRadPerSec * halfTrackSpan
+            val rightVel = speedMps + yawRateRadPerSec * halfTrackSpan
+            leftTrackTravelM += leftVel * dt
+            rightTrackTravelM += rightVel * dt
+            leftWheelSpinDeg = (leftWheelSpinDeg + (leftVel * dt / wheelCircumference) * 360f) % 360f
+            rightWheelSpinDeg = (rightWheelSpinDeg + (rightVel * dt / wheelCircumference) * 360f) % 360f
+        } else {
+            leftWheelSpinDeg = wheelSpinDeg
+            rightWheelSpinDeg = wheelSpinDeg
+        }
 
         val speedRatio = (abs(speedMps) / category.maxForwardSpeed).coerceIn(0f, 1f)
-        val targetRpm = (0.16f + speedRatio * 0.62f + (throttleInput + reverseInput * 0.7f) * 0.24f).coerceIn(0.14f, 0.98f)
+        val turnLoad = if (category.isTracked && abs(steerInput) > 0.1f) 0.20f else 0f
+        val targetRpm = (0.16f + speedRatio * 0.62f + (smoothThrottle + reverseInput * 0.7f + turnLoad) * 0.24f).coerceIn(0.14f, 0.98f)
         rpmNorm += (targetRpm - rpmNorm) * (1f - exp(-7.5f * dt))
 
         // Gentle realistic fuel burn & thermal load while operating
-        if (abs(speedMps) > 0.2f || throttleInput > 0.05f) {
+        if (abs(speedMps) > 0.2f || throttleInput > 0.05f || turnLoad > 0.05f) {
             fuelPercent = (fuelPercent - dt * (0.015f + throttleInput * 0.035f)).coerceAtLeast(12f)
         }
-        val targetTemp = 78f + speedRatio * 12f + throttleInput * 5f + (if (conditionPercent < 65f) 7f else 0f)
+        val targetTemp = 78f + speedRatio * 12f + smoothThrottle * 5f + (if (conditionPercent < 65f) 7f else 0f)
         engineTempC += (targetTemp - engineTempC) * (1f - exp(-0.35f * dt))
         val targetVolts = if (headlightsOn) 13.5f else 14.0f
         batteryVolts += (targetVolts - batteryVolts) * (1f - exp(-2.0f * dt))
 
-        // Phase 07: Exponentially damped needle targets so physical 3D gauge needles sweep smoothly without jumps
+        // Exponentially damped needle targets so physical 3D gauge needles sweep smoothly without jumps
         val targetSpeedFrac = (exactSpeedKmh() / 120f).coerceIn(0f, 1f)
         val targetRpmFrac = rpmNorm.coerceIn(0f, 1f)
         val targetFuelFrac = (fuelPercent / 100f).coerceIn(0f, 1f)
@@ -472,12 +557,19 @@ class DrivableVehicle(
         smoothTempFrac += (targetTempFrac - smoothTempFrac) * slowNeedleAlpha
         smoothBattFrac += (targetBattFrac - smoothBattFrac) * slowNeedleAlpha
 
-        val longAccel = ((speedMps - prevSpeed) / dt.coerceAtLeast(0.005f)).coerceIn(-14f, 14f)
-        val targetPitch = (-longAccel * 0.22f).coerceIn(-2.8f, 2.8f)
-        val targetRoll = (steerInput * (speedMps / category.maxForwardSpeed) * 3.2f).coerceIn(-3.5f, 3.5f)
-        val suspAlpha = 1f - exp(-9f * dt)
+        // Smooth, restrained chassis suspension pitch, roll & terrain micro-heave (zero driver jerk!)
+        val longAccel = ((speedMps - prevSpeed) / dt.coerceAtLeast(0.008f)).coerceIn(-10f, 10f)
+        val pitchGain = if (category.isTracked) 0.14f else 0.16f
+        val targetPitch = (-longAccel * pitchGain).coerceIn(-1.9f, 1.9f)
+        val rollGain = if (category.isTracked) 1.4f else 2.6f
+        val targetRoll = (steerInput * (speedMps / category.maxForwardSpeed) * rollGain).coerceIn(-2.8f, 2.8f)
+        terrainWavePhase += abs(speedMps) * dt * 1.15f
+        val heaveAmp = (speedRatio * (if (category.isTracked) 0.022f else 0.016f)).coerceIn(0f, 0.026f)
+        val targetHeave = sin(terrainWavePhase) * heaveAmp
+        val suspAlpha = 1f - exp(-6.8f * dt)
         suspensionPitchDeg += (targetPitch - suspensionPitchDeg) * suspAlpha
         suspensionRollDeg += (targetRoll - suspensionRollDeg) * suspAlpha
+        suspensionHeaveY += (targetHeave - suspensionHeaveY) * suspAlpha
     }
 
     /**
@@ -569,12 +661,12 @@ class DrivableVehicleManager {
             )
         )
 
-        // 5. HT-10 Heavy Logistics Hauler — Motor Pool North Staging Lane
+        // 5. HT-10 Heavy Logistics Hauler — Motor Pool North Staging Lane (wide open clearance)
         vehicles.add(
             DrivableVehicle(
                 id = "veh_heavy_hauler",
                 category = VehicleCategory.HEAVY_HAULER,
-                x = 75.5f, z = -31.0f, yawDeg = -90f,
+                x = 71.0f, z = -34.8f, yawDeg = -90f,
                 wheelMounts = sixWheelMounts(xOff = 1.34f, yOff = 0.60f, zFront = 2.65f, zMid = -1.15f, zRear = -2.65f)
             )
         )
@@ -589,33 +681,34 @@ class DrivableVehicleManager {
             )
         )
 
-        // === PHASE 09: 3 FICTIONAL MILITARY TRACKED TANKS (Parked in open Motor Pool / Armor Apron) ===
-        // 7. F-90 Falcon Main Tank — Motor Pool Armor Staging Lane
+        // === PHASE 09 + PHASE 10: 3 FULLY DRIVABLE TRACKED TANKS (Collision-free Motor Pool Armor Staging Row) ===
+        // Positioned at Z = -34.8 (between North Cross Ave Z=-38 and Hangar north wall Z=-29) with > 8m spacing!
+        // 7. F-90 Falcon Main Tank
         vehicles.add(
             DrivableVehicle(
                 id = "veh_tank_falcon",
                 category = VehicleCategory.MBT_FALCON,
-                x = 97.5f, z = -31.0f, yawDeg = -90f,
+                x = 86.0f, z = -34.8f, yawDeg = -90f,
                 wheelMounts = trackedRoadWheelMounts(xOff = 1.38f, yOff = 0.44f, countPerSide = 6, spanHalfZ = 2.65f)
             )
         )
 
-        // 8. J-24 Jackal Recon Tank — Motor Pool Rapid Response Bay
+        // 8. J-24 Jackal Recon Tank
         vehicles.add(
             DrivableVehicle(
                 id = "veh_tank_jackal",
                 category = VehicleCategory.LT_JACKAL,
-                x = 110.5f, z = -31.0f, yawDeg = -90f,
+                x = 101.0f, z = -34.8f, yawDeg = -90f,
                 wheelMounts = trackedRoadWheelMounts(xOff = 1.18f, yOff = 0.38f, countPerSide = 5, spanHalfZ = 2.10f)
             )
         )
 
-        // 9. T-12 Titan Heavy Tank — East Patrol Staging Apron
+        // 9. T-12 Titan Heavy Tank
         vehicles.add(
             DrivableVehicle(
                 id = "veh_tank_titan",
                 category = VehicleCategory.HBT_TITAN,
-                x = 112.0f, z = 22.0f, yawDeg = 180f,
+                x = 116.0f, z = -34.8f, yawDeg = -90f,
                 wheelMounts = trackedRoadWheelMounts(xOff = 1.48f, yOff = 0.48f, countPerSide = 6, spanHalfZ = 2.95f)
             )
         )

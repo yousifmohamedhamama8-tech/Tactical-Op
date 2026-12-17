@@ -91,6 +91,8 @@ class MorningFormationCoordinator {
         return true
     }
 
+    fun getAssignedSlotsSnapshot(): List<FormationSlot> = assignedSlots.values.toList()
+
     fun isFormationParticipant(npc: NpcSoldier): Boolean {
         if (npc.transportState != PassengerTransportState.NONE) return false
         return when (npc.role) {
@@ -100,7 +102,9 @@ class MorningFormationCoordinator {
             NpcRole.TRAIN_GROUP_B_LEADER,
             NpcRole.TRAIN_GROUP_C_RANGE,
             NpcRole.TRAIN_GROUP_C_LEADER,
-            NpcRole.BASE_PATROL -> true
+            NpcRole.BASE_PATROL,
+            NpcRole.TROOP_WAITING_SOLDIER,
+            NpcRole.BASE_RUNNER -> true
             else -> false
         }
     }
@@ -287,34 +291,58 @@ class MorningFormationCoordinator {
         }
         val troops = eligible.filterNot { leaders.contains(it) }
 
-        // 3 Battalion center X columns matching the existing Parade Ground yellow/white drill lines!
-        val battalionCenters = floatArrayOf(-20f, 0f, 20f)
+        // Phase 10 Organized Parade Formation:
+        // 3 compact, gap-free platoon blocks centered on the Central Parade Ground (X = -16, 0, +16)
+        // facing North (yaw = 180f) toward the Reviewing Stand (Z = 6.2) with exact uniform 2.05m x 2.00m spacing.
+        val platoonCenters = floatArrayOf(-16.0f, 0.0f, 16.0f)
         for ((idx, leader) in leaders.take(3).withIndex()) {
             assignedSlots[leader.id] = FormationSlot(
                 battalionIndex = idx,
-                x = battalionCenters[idx],
-                z = 15.8f,
+                x = platoonCenters[idx],
+                z = 14.4f,
                 yawDeg = 180f, // Facing North toward Reviewing Stand (Z = 6.2)
                 isLeaderSlot = true
             )
         }
 
-        // Neatly spaced rows (Z = 19.5, 22.8, 26.1, 29.4, 32.7), 3 soldiers per battalion row
-        val maxTroops = troops.take(27)
-        for ((idx, soldier) in maxTroops.withIndex()) {
-            val battalion = idx % 3
-            val localIdx = idx / 3
-            val col = localIdx % 3
-            val row = localIdx / 3
-            val sx = battalionCenters[battalion] + (col - 1) * 3.0f
-            val sz = 19.5f + row * 3.1f
-            assignedSlots[soldier.id] = FormationSlot(
-                battalionIndex = battalion,
-                x = sx,
-                z = sz,
-                yawDeg = 180f,
-                isLeaderSlot = false
-            )
+        // Fill each platoon block sequentially row-by-row (4 columns per platoon x up to 4 rows = 48 max troops)
+        // so there are ZERO random empty gaps inside any row or block!
+        val colsPerPlatoon = 4
+        val colSpacingM = 2.05f
+        val rowSpacingM = 2.00f
+        val baseRowZ = 17.6f
+        val maxTroops = troops.take(48)
+        val perPlatoonCounts = IntArray(3)
+        // Balanced distribution across the 3 platoons without holes
+        val basePerPlatoon = maxTroops.size / 3
+        val remainder = maxTroops.size % 3
+        for (p in 0..2) {
+            perPlatoonCounts[p] = basePerPlatoon + if (p < remainder) 1 else 0
+        }
+
+        var cursor = 0
+        for (platoon in 0..2) {
+            val count = perPlatoonCounts[platoon]
+            val centerX = platoonCenters[platoon]
+            for (localIdx in 0 until count) {
+                if (cursor >= maxTroops.size) break
+                val soldier = maxTroops[cursor++]
+                val row = localIdx / colsPerPlatoon
+                val col = localIdx % colsPerPlatoon
+                // Center partial last row cleanly so the block looks crisp and military!
+                val rowStart = row * colsPerPlatoon
+                val itemsInRow = (count - rowStart).coerceIn(1, colsPerPlatoon)
+                val halfSpan = (itemsInRow - 1) * 0.5f
+                val sx = centerX + (col - halfSpan) * colSpacingM
+                val sz = baseRowZ + row * rowSpacingM
+                assignedSlots[soldier.id] = FormationSlot(
+                    battalionIndex = platoon,
+                    x = sx,
+                    z = sz,
+                    yawDeg = 180f,
+                    isLeaderSlot = false
+                )
+            }
         }
         expectedCount = assignedSlots.size
     }

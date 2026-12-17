@@ -53,9 +53,10 @@ object BaseNavigationGraph {
         NavNode("medical_approach", 64f, 56.8f),       // 24
         NavNode("canteen_road", 102f, 48f),            // 25
         NavNode("canteen_approach", 102f, 56.8f),      // 26
-        // 27..28: North Perimeter Strategic Roads
+        // 27..29: North Perimeter Strategic Roads & Phase 10 Supply Storage Approach
         NavNode("airdef_road", -72f, -44f),            // 27
-        NavNode("missile_road", 70f, -44f)             // 28
+        NavNode("missile_road", 70f, -44f),            // 28
+        NavNode("supply_storage_road", 34f, 54f)       // 29
     )
 
     private val adjacency: Array<IntArray> = Array(nodes.size) { IntArray(0) }.apply {
@@ -64,12 +65,11 @@ object BaseNavigationGraph {
             if (!adjLists[a].contains(b)) adjLists[a].add(b)
             if (!adjLists[b].contains(a)) adjLists[b].add(a)
         }
-        // Barracks internal safe corridors
+        // Barracks internal safe orthogonal corridors (strictly via courtyard center Z=3.0, zero wall-grazing shortcuts!)
         link(0, 1)
         link(1, 2); link(1, 3); link(1, 4)
         link(4, 5); link(4, 10)
         link(5, 6); link(5, 7)
-        link(3, 9); link(7, 10)
         // West Spine
         link(8, 9); link(9, 10); link(10, 11)
         // Training Roads (via South Cross Avenue Z=48 -> Training Spine X=-86)
@@ -87,6 +87,7 @@ object BaseNavigationGraph {
         link(21, 24); link(23, 24)
         link(23, 25); link(25, 26)
         link(24, 25)
+        link(21, 29); link(18, 29)
         for (i in nodes.indices) {
             this[i] = adjLists[i].toIntArray()
         }
@@ -222,7 +223,8 @@ object BaseNavigationGraph {
         doors: List<InteractiveDoor>,
         vehicles: List<DrivableVehicle> = emptyList(),
         arrivalRadius: Float = 0.36f,
-        npcCollisionRadius: Float = 0.34f
+        npcCollisionRadius: Float = 0.34f,
+        doorwayFunnelMode: Boolean = false
     ): Boolean {
         val dx = tx - npc.x
         val dz = tz - npc.z
@@ -236,9 +238,13 @@ object BaseNavigationGraph {
         var dirX = dx / dist
         var dirZ = dz / dist
 
-        // Soft NPC-to-NPC separation (skip sleeping/seated stationary bodies so aisles remain smooth)
+        // Soft NPC-to-NPC separation (attenuated in doorway funnel mode so queuing soldiers stay strictly centered
+        // on the doorway axis and NEVER get pushed sideways into barracks front walls)
         var sepX = 0f
         var sepZ = 0f
+        val sepRadiusSq = if (doorwayFunnelMode) 0.25f else 0.64f
+        val sepMaxDist = if (doorwayFunnelMode) 0.50f else 0.80f
+        val sepWeight = if (doorwayFunnelMode) 0.12f else 0.50f
         for (other in soldiers) {
             if (other === npc) continue
             if (other.nightState == NpcNightState.SLEEPING_IN_BED) continue
@@ -247,9 +253,9 @@ object BaseNavigationGraph {
             val ox = npc.x - other.x
             val oz = npc.z - other.z
             val dSq = ox * ox + oz * oz
-            if (dSq in 0.0001f..0.64f) {
+            if (dSq in 0.0001f..sepRadiusSq) {
                 val d = kotlin.math.sqrt(dSq)
-                val push = (0.80f - d) * 0.72f
+                val push = (sepMaxDist - d) * 0.72f
                 sepX += (ox / d) * push
                 sepZ += (oz / d) * push
             }
@@ -260,8 +266,8 @@ object BaseNavigationGraph {
             sepX *= scale
             sepZ *= scale
         }
-        dirX += sepX * 0.50f
-        dirZ += sepZ * 0.50f
+        dirX += sepX * sepWeight
+        dirZ += sepZ * sepWeight
         val dLen = hypot(dirX, dirZ).coerceAtLeast(0.001f)
         dirX /= dLen
         dirZ /= dLen
@@ -342,10 +348,15 @@ object BaseNavigationGraph {
         colliders: List<AABB>,
         doors: List<InteractiveDoor>,
         vehicles: List<DrivableVehicle> = emptyList(),
-        arrivalRadius: Float = 0.42f
+        arrivalRadius: Float = 0.42f,
+        doorwayFunnelMode: Boolean = false
     ): Boolean {
         val next = npc.routeQueue.firstOrNull() ?: return true
-        val effectiveArrival = if (npc.routeQueue.size > 1) maxOf(arrivalRadius, 1.35f) else arrivalRadius
+        val effectiveArrival = if (npc.routeQueue.size > 1) {
+            if (doorwayFunnelMode) maxOf(arrivalRadius, 0.55f) else maxOf(arrivalRadius, 1.35f)
+        } else {
+            arrivalRadius
+        }
         val arrived = moveNpcWithFullCollision(
             npc = npc,
             tx = next.first,
@@ -356,7 +367,8 @@ object BaseNavigationGraph {
             colliders = colliders,
             doors = doors,
             vehicles = vehicles,
-            arrivalRadius = effectiveArrival
+            arrivalRadius = effectiveArrival,
+            doorwayFunnelMode = doorwayFunnelMode
         )
         if (arrived) {
             npc.routeQueue.removeFirstOrNull()

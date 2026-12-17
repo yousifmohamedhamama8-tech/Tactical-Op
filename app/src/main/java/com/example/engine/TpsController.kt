@@ -210,7 +210,18 @@ data class SimulationSnapshot(
     val pendingGateInspection: GateInspectionRecord? = null,
     val recentIncomingGateLogs: List<GateInspectionRecord> = emptyList(),
     val recentOutgoingGateLogs: List<GateInspectionRecord> = emptyList(),
-    val nearMainGateCheckpoint: Boolean = false
+    val nearMainGateCheckpoint: Boolean = false,
+    // Phase 10: 4-Compartment Fictional Missile Selector, Logistics Fleets, Night Spotlights & Intro State
+    val selectedMissileCompartmentCount: Int = 1,
+    val activeMissileCompartmentIndex: Int = 1,
+    val launchSupportLiftY: Float = 0f,
+    val logisticsTotalVehicles: Int = 0,
+    val logisticsSupplyActive: Int = 0,
+    val logisticsTroopActive: Int = 0,
+    val logisticsEquipActive: Int = 0,
+    val logisticsDeliveriesCompleted: Int = 0,
+    val nightSpotlightsActive: Boolean = false,
+    val activeSpotlightCount: Int = 0
 )
 
 /**
@@ -296,7 +307,7 @@ class TpsController {
     private var savedBeforeStationZ = 0f
     private var savedBeforeStationYaw = 180f
 
-    // Phase 06 Fictional Cinematic Visual Sequence (Cylinder Stays Attached -> Cover Opens -> Separate Missile Emerges & Ascends)
+    // Phase 06 + Phase 10 Fictional Cinematic Visual Sequence (4-Compartment Display + Stabilizer Support Lift)
     @Volatile var launchPhase = LaunchSimPhase.IDLE; private set
     @Volatile var launchCountdownTimer = 0f; private set
     @Volatile var launchRocketY = 0f; private set
@@ -305,6 +316,11 @@ class TpsController {
     @Volatile var launchCoverOpenDeg = 0f; private set
     @Volatile var launchMissileEmergenceY = 0f; private set
     @Volatile var launchStageTimer = 0f; private set
+    // Phase 10: Purely fictional visual sequence count (1..4) across the 4 display compartments + synchronized support lift
+    @Volatile var selectedMissileCompartmentCount: Int = 1; private set
+    @Volatile var activeMissileCompartmentIndex: Int = 1; private set
+    @Volatile var launchSupportLiftY: Float = 0f; private set
+    @Volatile var launchSupportJackExtend01: Float = 0f; private set
     private var lastCountdownBeepInt = 6
     private var launchSmokeAccum = 0f
     @Volatile private var pendingArmLaunch = false
@@ -321,7 +337,21 @@ class TpsController {
      * Exact world-space height of the separate fictional missile's tail nozzle during emergence & ascent.
      */
     fun currentMissileNozzleWorldY(): Float =
-        LAUNCH_HINGE_Y + launchMissileEmergenceY + launchRocketY
+        LAUNCH_HINGE_Y + launchSupportLiftY + launchMissileEmergenceY + launchRocketY
+
+    /**
+     * Lateral (X, Z) offset inside the 4-compartment cylindrical launcher for the active fictional bay (1..4).
+     */
+    fun activeCompartmentLocalOffsetXZ(): Pair<Float, Float> = when (activeMissileCompartmentIndex) {
+        1 -> -0.34f to -0.34f
+        2 -> 0.34f to -0.34f
+        3 -> -0.34f to 0.34f
+        else -> 0.34f to 0.34f
+    }
+
+    fun selectMissileCompartmentCount(count: Int) {
+        selectedMissileCompartmentCount = count.coerceIn(1, 4)
+    }
 
     // Phase 03 Fictional Maintenance Repair State
     @Volatile var maintRepairActive = false; private set
@@ -343,14 +373,17 @@ class TpsController {
     @Volatile var cameraPitchDeg = 13.5f; private set
     @Volatile var cameraMode = CameraMode.TPS_FOLLOW
 
-    // IRON BASE Live 3D Main Menu Cinematic Camera state (paused & zero-overhead during gameplay)
+    // IRON BASE Live 3D Main Menu + Phase 10 Startup Intro Cinematic Camera state
     @Volatile var isMainMenuActive = false; private set
+    @Volatile var isIntroCinematicActive = false; private set
+    @Volatile var introCinematicElapsedSec = 0f; private set
     @Volatile var isMenuRtlLayout = false
     val mainMenuCameraRig = MainMenuCameraRig()
     private var menuCameraSnapPending = false
     @Volatile private var pendingSnapToGameplayCamera = false
     @Volatile private var pendingRestorePose: FloatArray? = null
     @Volatile private var pendingNewGameReset = false
+    private var wasBrakingHardLastFrame = false
 
     // Smoothed camera world position and look target
     var camPosX = 0f; private set
@@ -381,13 +414,33 @@ class TpsController {
 
     private val pushScratch = FloatArray(2)
 
-    // --- IRON BASE Main Menu & Session Lifecycle Controls ---
+    // --- IRON BASE Startup Intro, Main Menu & Session Lifecycle Controls ---
+    fun enterIntroCinematicMode() {
+        isIntroCinematicActive = true
+        isMainMenuActive = true
+        introCinematicElapsedSec = 0f
+        menuCameraSnapPending = true
+        clearActiveInputs()
+    }
+
+    fun finishIntroToMainMenu() {
+        isIntroCinematicActive = false
+        isMainMenuActive = true
+        mainMenuCameraRig.reset()
+        menuCameraSnapPending = false // Smoothly blend from final intro pose into Main Menu sweep
+        clearActiveInputs()
+    }
+
     fun enterMainMenuMode(snapImmediately: Boolean = true) {
+        isIntroCinematicActive = false
         isMainMenuActive = true
         if (snapImmediately) {
             menuCameraSnapPending = true
         }
-        // Clear any live gameplay inputs so player/vehicles remain completely calm in background
+        clearActiveInputs()
+    }
+
+    private fun clearActiveInputs() {
         joyX = 0f
         joyY = 0f
         isFireHeld = false
@@ -403,6 +456,7 @@ class TpsController {
     }
 
     fun enterGameplayFromMenu() {
+        isIntroCinematicActive = false
         isMainMenuActive = false
         pendingSnapToGameplayCamera = true
         synchronized(orbitLock) {
@@ -569,7 +623,7 @@ class TpsController {
             pendingNewGameReset = false
         }
 
-        // 0C. IRON BASE Live 3D Main Menu Mode: drive smooth cinematic camera & pause gameplay input
+        // 0C. IRON BASE Live 3D Intro Cinematic & Main Menu Mode
         if (isMainMenuActive) {
             currentInteractionPrompt = null
             audioEngine?.setVehicleEngineState(active = false, speedNorm = 0f, throttle = 0f)
@@ -577,8 +631,14 @@ class TpsController {
                 pendingYawDelta = 0f
                 pendingPitchDelta = 0f
             }
-            mainMenuCameraRig.advance(dt)
-            val menuPose = mainMenuCameraRig.currentPose(isMenuRtlLayout, staticColliders)
+            val menuPose = if (isIntroCinematicActive) {
+                introCinematicElapsedSec = (introCinematicElapsedSec + dt).coerceAtMost(MainMenuCameraRig.INTRO_DURATION_SEC)
+                val progress = (introCinematicElapsedSec / MainMenuCameraRig.INTRO_DURATION_SEC).coerceIn(0f, 1f)
+                MainMenuCameraRig.evaluateIntroPose(progress, isMenuRtlLayout, staticColliders)
+            } else {
+                mainMenuCameraRig.advance(dt)
+                mainMenuCameraRig.currentPose(isMenuRtlLayout, staticColliders)
+            }
             if (menuCameraSnapPending) {
                 camPosX = menuPose.camX
                 camPosY = menuPose.camY
@@ -588,7 +648,7 @@ class TpsController {
                 camTargetZ = menuPose.targetZ
                 menuCameraSnapPending = false
             } else {
-                val smooth = 1f - exp(-2.4f * dt)
+                val smooth = 1f - exp(-(if (isIntroCinematicActive) 5.5f else 2.4f) * dt)
                 camPosX += (menuPose.camX - camPosX) * smooth
                 camPosY += (menuPose.camY - camPosY) * smooth
                 camPosZ += (menuPose.camZ - camPosZ) * smooth
@@ -811,9 +871,12 @@ class TpsController {
             LaunchSimPhase.IDLE, LaunchSimPhase.ARMED, LaunchSimPhase.COMPLETE -> {
                 launchCoverOpenDeg = (launchCoverOpenDeg - dt * 75f).coerceAtLeast(0f)
                 launchCradleElevDeg = (launchCradleElevDeg - dt * 45f).coerceAtLeast(0f)
+                launchSupportJackExtend01 = (launchSupportJackExtend01 - dt * 0.9f).coerceAtLeast(0f)
+                launchSupportLiftY = launchSupportJackExtend01 * 0.34f
                 launchMissileEmergenceY = 0f
                 launchRocketY = 0f
                 launchStageTimer = 0f
+                activeMissileCompartmentIndex = 1
             }
             LaunchSimPhase.COUNTDOWN -> {
                 launchCountdownTimer -= dt
@@ -828,6 +891,9 @@ class TpsController {
                     launchStageTimer = 0f
                     launchCradleElevDeg = 0f
                     launchCoverOpenDeg = 0f
+                    launchSupportJackExtend01 = 0f
+                    launchSupportLiftY = 0f
+                    activeMissileCompartmentIndex = 1
                     launchMissileEmergenceY = 1.4f
                     launchRocketY = 0f
                     launchFlightTime = 0f
@@ -838,7 +904,13 @@ class TpsController {
             }
             LaunchSimPhase.CAMERA_APPROACH -> {
                 launchStageTimer += dt
+                // Phase 10: Synchronized stabilizer support jacks deploy smoothly to concrete ground & lift carrier slightly
+                val jackT = (launchStageTimer / 1.55f).coerceIn(0f, 1f)
+                launchSupportJackExtend01 = jackT * jackT * (3f - 2f * jackT)
+                launchSupportLiftY = launchSupportJackExtend01 * 0.34f
                 if (launchStageTimer >= 1.75f) {
+                    launchSupportJackExtend01 = 1f
+                    launchSupportLiftY = 0.34f
                     launchPhase = LaunchSimPhase.VEHICLE_PRESENT
                     launchStageTimer = 0f
                     audioEngine?.playCinematicServoHum()
@@ -846,8 +918,10 @@ class TpsController {
             }
             LaunchSimPhase.VEHICLE_PRESENT -> {
                 launchStageTimer += dt
+                launchSupportJackExtend01 = 1f
+                launchSupportLiftY = 0.34f
                 val t = (launchStageTimer / 2.55f).coerceIn(0f, 1f)
-                // Smoothstep ease-in-out: Large horizontal cylinder elevates 0° -> 90° and STAYS ATTACHED!
+                // Smoothstep ease-in-out: Large horizontal 4-compartment cylinder elevates 0° -> 90° and STAYS ATTACHED!
                 val ease = t * t * (3f - 2f * t)
                 launchCradleElevDeg = ease * 90f
                 launchCoverOpenDeg = 0f
@@ -862,6 +936,8 @@ class TpsController {
             }
             LaunchSimPhase.COVER_OPENING -> {
                 launchStageTimer += dt
+                launchSupportJackExtend01 = 1f
+                launchSupportLiftY = 0.34f
                 launchCradleElevDeg = 90f
                 val t = (launchStageTimer / 1.35f).coerceIn(0f, 1f)
                 val ease = t * t * (3f - 2f * t)
@@ -879,17 +955,18 @@ class TpsController {
             }
             LaunchSimPhase.MISSILE_EMERGING -> {
                 launchStageTimer += dt
+                launchSupportJackExtend01 = 1f
+                launchSupportLiftY = 0.34f
                 launchCradleElevDeg = 90f
                 launchCoverOpenDeg = 108f
                 val t = (launchStageTimer / 2.15f).coerceIn(0f, 1f)
-                // Smooth emergence: separate fictional missile rises vertically from inside canister (1.4m -> 13.35m)
                 val ease = t * t * (3f - 2f * t)
                 launchMissileEmergenceY = 1.4f + ease * 11.95f
                 launchRocketY = 0f
                 launchSmokeAccum += dt
                 if (launchSmokeAccum >= 0.14f) {
                     launchSmokeAccum = 0f
-                    val mouthExhaustY = (LAUNCH_HINGE_Y + 12.85f).coerceAtMost(currentMissileNozzleWorldY() - 0.15f)
+                    val mouthExhaustY = (LAUNCH_HINGE_Y + launchSupportLiftY + 12.85f).coerceAtMost(currentMissileNozzleWorldY() - 0.15f)
                     spawnTrailingExhaustPuff(
                         tailY = mouthExhaustY.coerceAtLeast(LAUNCH_HINGE_Y + 0.8f),
                         downwardSpeed = -1.6f,
@@ -908,10 +985,11 @@ class TpsController {
             }
             LaunchSimPhase.SEPARATE_PAUSE -> {
                 launchStageTimer += dt
+                launchSupportJackExtend01 = 1f
+                launchSupportLiftY = 0.34f
                 launchCradleElevDeg = 90f
                 launchCoverOpenDeg = 108f
                 launchMissileEmergenceY = 13.35f
-                // Brief cinematic ignition & separation hover (+1.8m clear of open cylinder mouth)
                 val riseT = (launchStageTimer / 0.85f).coerceIn(0f, 1f)
                 val easeOut = 1f - (1f - riseT) * (1f - riseT)
                 launchRocketY = easeOut * 1.8f
@@ -938,7 +1016,8 @@ class TpsController {
             LaunchSimPhase.ASCENT -> {
                 launchStageTimer += dt
                 launchFlightTime += dt
-                // Cylinder STAYS vertical & attached on Pad 01 while ONLY the separate fictional missile ascends!
+                launchSupportJackExtend01 = 1f
+                launchSupportLiftY = 0.34f
                 launchCradleElevDeg = 90f
                 launchCoverOpenDeg = 108f
                 launchMissileEmergenceY = 13.35f
@@ -946,7 +1025,6 @@ class TpsController {
                 launchSmokeAccum += dt
                 if (launchSmokeAccum >= 0.045f && launchFlightTime < 5.2f) {
                     launchSmokeAccum = 0f
-                    // Strictly behind (below) the ascending missile tail nozzle — never orbiting!
                     val tailY = (currentMissileNozzleWorldY() - 1.45f).coerceAtLeast(LAUNCH_HINGE_Y + 12.2f)
                     spawnTrailingExhaustPuff(
                         tailY = tailY,
@@ -956,24 +1034,43 @@ class TpsController {
                         isPadWash = false
                     )
                 }
-                if (launchFlightTime >= 5.8f) {
-                    launchPhase = LaunchSimPhase.RETURN
-                    launchStageTimer = 0f
+                // Multi-compartment visual sequence: if user selected 2..4, smoothly advance to next compartment!
+                val flightThreshold = if (activeMissileCompartmentIndex < selectedMissileCompartmentCount) 2.65f else 5.8f
+                if (launchFlightTime >= flightThreshold) {
+                    if (activeMissileCompartmentIndex < selectedMissileCompartmentCount) {
+                        activeMissileCompartmentIndex++
+                        launchPhase = LaunchSimPhase.MISSILE_EMERGING
+                        launchStageTimer = 0f
+                        launchFlightTime = 0f
+                        launchMissileEmergenceY = 1.4f
+                        launchRocketY = 0f
+                        launchSmokeAccum = 0f
+                        audioEngine?.playNotificationChime()
+                    } else {
+                        launchPhase = LaunchSimPhase.RETURN
+                        launchStageTimer = 0f
+                    }
                 }
             }
             LaunchSimPhase.RETURN -> {
                 launchStageTimer += dt
-                // Close cover first (0..0.42), then smoothly lower cylinder back horizontal (0.35..1.0)
-                val t = (launchStageTimer / 1.85f).coerceIn(0f, 1f)
-                val capT = (t / 0.42f).coerceIn(0f, 1f)
-                val elevT = ((t - 0.35f) / 0.65f).coerceIn(0f, 1f)
+                // Close cover (0..0.38), lower cylinder back horizontal (0.32..0.80), retract stabilizer jacks (0.72..1.0)
+                val t = (launchStageTimer / 2.25f).coerceIn(0f, 1f)
+                val capT = (t / 0.38f).coerceIn(0f, 1f)
+                val elevT = ((t - 0.32f) / 0.48f).coerceIn(0f, 1f)
+                val jackRetractT = ((t - 0.72f) / 0.28f).coerceIn(0f, 1f)
                 launchCoverOpenDeg = (1f - capT) * 108f
                 launchCradleElevDeg = (1f - elevT) * 90f
+                launchSupportJackExtend01 = (1f - jackRetractT)
+                launchSupportLiftY = launchSupportJackExtend01 * 0.34f
                 if (t >= 1f) {
                     launchCoverOpenDeg = 0f
                     launchCradleElevDeg = 0f
+                    launchSupportJackExtend01 = 0f
+                    launchSupportLiftY = 0f
                     launchMissileEmergenceY = 0f
                     launchRocketY = 0f
+                    activeMissileCompartmentIndex = 1
                     launchPhase = LaunchSimPhase.COMPLETE
                 }
             }
@@ -1095,8 +1192,8 @@ class TpsController {
             otherVehicles = vehicleManager.vehicles
         )
 
-        // Sync player position seamlessly inside vehicle driver cab
-        val (seatX, seatY, seatZ) = vehicle.driverSeatWorldPos()
+        // Sync player body strictly INSIDE calibrated vehicle driver cabin (zero roof/door clipping, zero throttle jerk!)
+        val (seatX, seatY, seatZ) = vehicle.driverBodyWorldPos()
         playerX = seatX
         playerY = seatY
         playerZ = seatZ
@@ -1120,11 +1217,16 @@ class TpsController {
         }
         playerPose.blendTowards(targetPlayerPose, 1f - exp(-12f * dt))
 
-        // Engine audio feedback
+        // Engine & air-brake audio feedback
+        val brakingHard = vehicle.isBraking && abs(vehicle.speedMps) > 4.2f
+        if (brakingHard && !wasBrakingHardLastFrame) {
+            audioEngine?.playVehicleBrakeHiss()
+        }
+        wasBrakingHardLastFrame = brakingHard
         audioEngine?.setVehicleEngineState(
             active = true,
             speedNorm = currentSpeedNorm,
-            throttle = (vehThrottle + vehReverse * 0.7f).coerceIn(0f, 1f)
+            throttle = (vehicle.smoothThrottle + vehReverse * 0.7f + if (vehicle.category.isTracked && abs(vehSteer) > 0.1f) 0.22f else 0f).coerceIn(0f, 1f)
         )
 
         // Exit vehicle cleanly (always resets driving view default to TPS_CHASE)
@@ -1791,13 +1893,17 @@ class TpsController {
             }
 
             val focusX = veh.x
-            val focusY = veh.category.seatLocalY + 1.25f
+            val focusY = if (veh.category.isTracked) 2.25f else (veh.category.seatLocalY + 1.25f)
             val focusZ = veh.z
-            val desiredDist = (veh.category.halfLength * 2.2f + 2.8f).coerceIn(7.8f, 11.4f)
+            val desiredDist = if (veh.category.isTracked) {
+                (veh.category.halfLength * 2.45f + 3.4f).coerceIn(9.8f, 13.0f)
+            } else {
+                (veh.category.halfLength * 2.2f + 2.8f).coerceIn(7.8f, 11.4f)
+            }
             val cosP = cos(pitchRad).toFloat()
             val sinP = sin(pitchRad).toFloat()
             val ox = -fwdX * cosP * desiredDist
-            val oy = sinP * desiredDist + 1.15f
+            val oy = sinP * desiredDist + (if (veh.category.isTracked) 1.55f else 1.15f)
             val oz = -fwdZ * cosP * desiredDist
 
             var hitFrac = 1.0f
@@ -1806,11 +1912,11 @@ class TpsController {
                 val t = box.rayIntersectSegment(focusX, focusY, focusZ, ox, oy, oz, pad = 0.35f)
                 if (t < hitFrac) hitFrac = t
             }
-            hitFrac = (hitFrac * 0.92f).coerceIn(0.32f, 1.0f)
+            hitFrac = (hitFrac * 0.92f).coerceIn(0.38f, 1.0f)
             val cx = focusX + ox * hitFrac
-            val cy = (focusY + oy * hitFrac).coerceAtLeast(1.4f)
+            val cy = (focusY + oy * hitFrac).coerceAtLeast(1.6f)
             val cz = focusZ + oz * hitFrac
-            return floatArrayOf(cx, cy, cz, focusX + fwdX * 3.0f, focusY + 0.25f, focusZ + fwdZ * 3.0f)
+            return floatArrayOf(cx, cy, cz, focusX + fwdX * 3.2f, focusY + 0.25f, focusZ + fwdZ * 3.2f)
         }
 
         // 3. Interactive Station Framing (slightly closer over-the-shoulder view of console / maintenance bay)

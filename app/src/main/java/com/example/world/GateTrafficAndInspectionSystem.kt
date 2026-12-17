@@ -243,7 +243,9 @@ class GateTrafficAndInspectionSystem {
         clockLabel: String,
         playerX: Float,
         playerZ: Float,
-        drivableVehicles: List<DrivableVehicle>
+        drivableVehicles: List<DrivableVehicle>,
+        logisticsEntryBusy: Boolean = false,
+        logisticsExitBusy: Boolean = false
     ) {
         val clampedDt = dt.coerceIn(0f, 0.1f)
 
@@ -272,11 +274,11 @@ class GateTrafficAndInspectionSystem {
             outgoingSpawnCooldown = 19.0f
         }
 
-        // 2. Check Vehicle Clearance Sensors for Entry & Exit Lanes (includes player + all drivable vehicles!)
-        var entryLaneOccupiedInGate = false
-        var exitLaneOccupiedInGate = false
-        var playerApproachingEntry = false
-        var playerApproachingExit = false
+        // 2. Check Vehicle Clearance Sensors for Entry & Exit Lanes (includes player + all drivable + logistics vehicles!)
+        var entryLaneOccupiedInGate = logisticsEntryBusy
+        var exitLaneOccupiedInGate = logisticsExitBusy
+        var playerApproachingEntry = logisticsEntryBusy
+        var playerApproachingExit = logisticsExitBusy
 
         // Player on foot or driving near Main Gate gets automatic smooth barrier opening
         if (playerZ in (BARRIER_CLEARANCE_Z_MIN - 2f)..(BARRIER_CLEARANCE_Z_MAX + 2f) && abs(playerX) < 7.8f) {

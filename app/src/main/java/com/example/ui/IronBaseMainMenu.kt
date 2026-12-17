@@ -151,6 +151,7 @@ fun IronBaseMainMenuOverlay(
     onSetWeatherIntensity: (Float) -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleAudioMute: () -> Unit,
+    onSetIntroEnabled: (Boolean) -> Unit = {},
     onExitApp: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -251,6 +252,7 @@ fun IronBaseMainMenuOverlay(
                                 onSelectWeatherCondition = onSelectWeatherCondition,
                                 onSetWeatherIntensity = onSetWeatherIntensity,
                                 onToggleAudioMute = onToggleAudioMute,
+                                onSetIntroEnabled = onSetIntroEnabled,
                                 onClose = { activeSubPage = MainMenuSubPage.NONE }
                             )
                             MainMenuSubPage.LANGUAGE -> MenuLanguageSubPanel(
@@ -790,6 +792,7 @@ private fun MenuSettingsSubPanel(
     onSelectWeatherCondition: (WeatherCondition) -> Unit,
     onSetWeatherIntensity: (Float) -> Unit,
     onToggleAudioMute: () -> Unit,
+    onSetIntroEnabled: (Boolean) -> Unit,
     onClose: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -887,6 +890,50 @@ private fun MenuSettingsSubPanel(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.ExtraBold,
                             color = if (uiState.isAudioMuted) TacticalTextSecondary else TacticalOlive
+                        )
+                    }
+                }
+            }
+
+            // Phase 10: Startup Intro Animation ON/OFF Toggle (Persisted)
+            item {
+                Surface(
+                    color = Color(0x70121A17),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, TacticalBorder.copy(alpha = 0.7f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.p10.settingIntroLabel,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = TacticalTextPrimary
+                            )
+                            Text(
+                                text = strings.p10.settingIntroSubtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = TacticalTextSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Switch(
+                            checked = uiState.introCinematicEnabled,
+                            onCheckedChange = onSetIntroEnabled,
+                            colors = SwitchDefaults.colors(
+                                checkedThumbColor = Color(0xFF121714),
+                                checkedTrackColor = DesertGold,
+                                uncheckedThumbColor = TacticalTextSecondary,
+                                uncheckedTrackColor = Color(0xFF1E2623)
+                            ),
+                            modifier = Modifier.testTag("menu_intro_toggle")
                         )
                     }
                 }

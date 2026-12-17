@@ -6,6 +6,7 @@ import com.example.engine.CameraMode
 import com.example.engine.DynamicWeatherController
 import com.example.engine.GraphicsQuality
 import com.example.engine.LaunchSimPhase
+import com.example.engine.MainMenuCameraRig
 import com.example.engine.PlayerAnimState
 import com.example.engine.PlayerPosture
 import com.example.engine.SavedGameProgress
@@ -24,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class AppScreenMode {
+    INTRO_CINEMATIC,
     MAIN_MENU,
     GAMEPLAY
 }
@@ -89,7 +91,9 @@ data class BaseHudUiState(
     val language: AppLanguage = AppLanguage.ENGLISH,
     val autoTimeProgression: Boolean = true,
     val isTimePaused: Boolean = false,
-    val weatherSettings: WeatherSettings = WeatherSettings()
+    val weatherSettings: WeatherSettings = WeatherSettings(),
+    val introCinematicEnabled: Boolean = true,
+    val introElapsedSec: Float = 0f
 )
 
 class BaseSimulationViewModel : ViewModel() {
@@ -124,15 +128,42 @@ class BaseSimulationViewModel : ViewModel() {
                     yawDeg = progress.playerYawDeg
                 )
             }
+            val startMode = if (progress.introCinematicEnabled) {
+                tpsController.enterIntroCinematicMode()
+                audioEngine.playStartupCinematicSwell()
+                AppScreenMode.INTRO_CINEMATIC
+            } else {
+                tpsController.enterMainMenuMode(snapImmediately = true)
+                AppScreenMode.MAIN_MENU
+            }
             _uiState.update {
                 it.copy(
+                    screenMode = startMode,
                     hasSavedSession = progress.hasSavedSession,
                     savedSectorId = progress.sectorId,
                     graphicsQuality = progress.graphicsQuality,
-                    isAudioMuted = progress.isAudioMuted
+                    isAudioMuted = progress.isAudioMuted,
+                    introCinematicEnabled = progress.introCinematicEnabled,
+                    introElapsedSec = 0f
                 )
             }
         }
+    }
+
+    fun skipOrFinishIntro() {
+        if (_uiState.value.screenMode == AppScreenMode.INTRO_CINEMATIC) {
+            tpsController.finishIntroToMainMenu()
+            _uiState.update {
+                it.copy(
+                    screenMode = AppScreenMode.MAIN_MENU,
+                    introElapsedSec = MainMenuCameraRig.INTRO_DURATION_SEC
+                )
+            }
+        }
+    }
+
+    fun setIntroCinematicEnabled(enabled: Boolean) {
+        _uiState.update { it.copy(introCinematicEnabled = enabled) }
     }
 
     fun initTimeSettings(settings: TimeControlSettings) {
@@ -227,13 +258,15 @@ class BaseSimulationViewModel : ViewModel() {
             playerYawDeg = 180f,
             sectorId = "main_entrance",
             graphicsQuality = _uiState.value.graphicsQuality,
-            isAudioMuted = _uiState.value.isAudioMuted
+            isAudioMuted = _uiState.value.isAudioMuted,
+            introCinematicEnabled = _uiState.value.introCinematicEnabled
         )
     }
 
     fun returnToMainMenu(): SavedGameProgress {
         audioEngine.playNotificationChime()
         val saved = snapshotSavedProgress()
+        // Never replay startup intro when returning from gameplay to Main Menu
         tpsController.enterMainMenuMode(snapImmediately = false)
         _uiState.update {
             it.copy(
@@ -257,7 +290,8 @@ class BaseSimulationViewModel : ViewModel() {
             playerYawDeg = tpsController.playerYawDeg,
             sectorId = sector.id,
             graphicsQuality = st.graphicsQuality,
-            isAudioMuted = st.isAudioMuted
+            isAudioMuted = st.isAudioMuted,
+            introCinematicEnabled = st.introCinematicEnabled
         )
     }
 
@@ -266,8 +300,17 @@ class BaseSimulationViewModel : ViewModel() {
     }
 
     fun onTelemetryUpdate(snapshot: SimulationSnapshot) {
+        val currentMode = _uiState.value.screenMode
+        val introElapsed = tpsController.introCinematicElapsedSec
+        val introFinished = currentMode == AppScreenMode.INTRO_CINEMATIC &&
+            (!tpsController.isIntroCinematicActive || introElapsed >= MainMenuCameraRig.INTRO_DURATION_SEC)
+        if (introFinished) {
+            tpsController.finishIntroToMainMenu()
+        }
         _uiState.update {
             it.copy(
+                screenMode = if (introFinished) AppScreenMode.MAIN_MENU else it.screenMode,
+                introElapsedSec = introElapsed,
                 snapshot = snapshot,
                 isSprinting = tpsController.isSprinting,
                 timeOfDay = WorldTimeController.presetForHour(snapshot.worldTimeHours)
@@ -438,11 +481,18 @@ class BaseSimulationViewModel : ViewModel() {
         audioEngine.playNotificationChime()
     }
 
-    // Phase 03 Control Room & Maintenance Station Actions
+    // Phase 03 + Phase 10 Control Room & Maintenance Station Actions
     fun exitStation() = tpsController.triggerExitStation()
     fun armLaunchSim() = tpsController.triggerArmLaunch()
     fun startLaunchSim() = tpsController.triggerStartLaunchSim()
     fun cancelLaunchSim() = tpsController.triggerCancelLaunch()
+    fun selectMissileCompartmentCount(count: Int) {
+        tpsController.selectMissileCompartmentCount(count)
+        audioEngine.playConsoleBeep()
+        _uiState.update {
+            it.copy(snapshot = it.snapshot.copy(selectedMissileCompartmentCount = count.coerceIn(1, 4)))
+        }
+    }
     fun startMaintenanceRepair() = tpsController.triggerStartMaintenanceRepair()
 
     fun toggleAudioMute() {

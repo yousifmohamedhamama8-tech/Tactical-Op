@@ -535,6 +535,28 @@ private fun CommanderOverviewTab(snap: SimulationSnapshot) {
                 )
             }
         }
+        item {
+            val p10 = strings.p10
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                CmdMetricCard(
+                    title = p10.cmdLogisticsTitle,
+                    value = "${snap.logisticsTotalVehicles} · ${p10.cmdLogisticsDeliveriesLabel}: ${snap.logisticsDeliveriesCompleted}",
+                    subtitle = "${p10.cmdLogisticsSupplyLabel}: ${snap.logisticsSupplyActive}  ·  ${p10.cmdLogisticsTroopLabel}: ${snap.logisticsTroopActive}  ·  ${p10.cmdLogisticsEquipLabel}: ${snap.logisticsEquipActive}",
+                    accent = TacticalCyan,
+                    modifier = Modifier.weight(1f)
+                )
+                CmdMetricCard(
+                    title = p10.cmdNightSpotlightsTitle,
+                    value = if (snap.nightSpotlightsActive) "${p10.cmdNightSpotlightsOn} (${snap.activeSpotlightCount})" else p10.cmdNightSpotlightsOff,
+                    subtitle = "${strings.statPersonnel}: ${snap.activeNpcCount}",
+                    accent = if (snap.nightSpotlightsActive) DesertGold else TacticalTextSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }
 
@@ -763,6 +785,32 @@ private fun CommanderFleetTab(snap: SimulationSnapshot) {
             contentPadding = PaddingValues(bottom = 8.dp),
             modifier = Modifier.fillMaxSize()
         ) {
+            item {
+                val p10 = strings.p10
+                Surface(
+                    color = Color(0x7014201C),
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, TacticalCyan.copy(alpha = 0.6f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(
+                            text = p10.cmdLogisticsTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TacticalCyan
+                        )
+                        Text(
+                            text = "${p10.cmdLogisticsSupplyLabel}: ${snap.logisticsSupplyActive}  •  ${p10.cmdLogisticsTroopLabel}: ${snap.logisticsTroopActive}  •  ${p10.cmdLogisticsEquipLabel}: ${snap.logisticsEquipActive}  •  ${p10.cmdLogisticsDeliveriesLabel}: ${snap.logisticsDeliveriesCompleted}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TacticalTextPrimary
+                        )
+                    }
+                }
+            }
             items(snap.fleetStatusSummary) { v ->
                 Surface(
                     color = Color(0x66121A17),

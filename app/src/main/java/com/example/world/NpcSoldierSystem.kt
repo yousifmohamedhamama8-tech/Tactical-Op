@@ -48,7 +48,12 @@ enum class NpcRole {
     AIRFIELD_MECHANIC,
     AIRFIELD_CREW_WAITING,
     GATE_INSPECTOR,
-    GATE_SUPERVISOR
+    GATE_SUPERVISOR,
+    // Phase 10 Expanded Living Base & Night Security Roles
+    SUPPLY_STORAGE_WORKER,
+    TROOP_WAITING_SOLDIER,
+    NIGHT_SECURITY_PATROL,
+    BASE_RUNNER
 }
 
 enum class NpcState {
@@ -99,7 +104,8 @@ class NpcSoldier(
     val carriesToolbox: Boolean = false,
     val saluteEligible: Boolean = true,
     val phaseOffset: Float = 0f,
-    val greetingLine: String = "Standing ready, Sir."
+    val greetingLine: String = "Standing ready, Sir.",
+    val carriesFlashlightAtNight: Boolean = false
 ) {
     var state: NpcState = defaultStateFor(role)
     private var previousState: NpcState = state
@@ -175,6 +181,10 @@ class NpcSoldier(
         NpcRole.AIRFIELD_CREW_WAITING -> NpcState.SITTING
         NpcRole.GATE_INSPECTOR -> NpcState.SUPERVISING
         NpcRole.GATE_SUPERVISOR -> NpcState.PATROLLING
+        NpcRole.SUPPLY_STORAGE_WORKER -> NpcState.CARRYING_PROP
+        NpcRole.TROOP_WAITING_SOLDIER -> NpcState.IDLE
+        NpcRole.NIGHT_SECURITY_PATROL -> NpcState.PATROLLING
+        NpcRole.BASE_RUNNER -> NpcState.PATROLLING
     }
 
     fun isInIncompatibleActivity(): Boolean {
@@ -1626,6 +1636,159 @@ class NpcSoldierManager {
                 greetingLine = "Sgt. Firas: Entry and exit lanes flowing smoothly, Sir."
             )
         )
+
+        // ============================================================
+        // PHASE 10: EXPANDED LIVING BASE PERSONNEL (+24 Soldiers = 90 Total)
+        // Supply & Food Storage Workers (4), Troop Waiting Squad (4),
+        // Night Security Patrols with Flashlights (6), Distributed Base Personnel (10)
+        // ============================================================
+        // 1. Supply & Food Storage Loading Bay Workers (4)
+        soldiers.add(
+            NpcSoldier(
+                id = "supply_worker_1",
+                displayName = "Cpl. Mazen (Supply Dock)",
+                role = NpcRole.SUPPLY_STORAGE_WORKER,
+                appearance = SoldierAppearance.DESERT_PATROL,
+                x = 29.0f, y = 0.06f, z = 63.8f, yawDeg = 0f,
+                homeX = 29.0f, homeZ = 63.8f, homeYawDeg = 0f,
+                waypoints = listOf(29.0f to 63.8f, 34.0f to 63.8f, 39.0f to 63.8f),
+                carriesToolbox = true,
+                saluteEligible = true,
+                phaseOffset = 0.25f,
+                greetingLine = "Cpl. Mazen: Food and supply bays organized and on schedule, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "supply_worker_2",
+                displayName = "Pvt. Sami (Warehouse)",
+                role = NpcRole.SUPPLY_STORAGE_WORKER,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = 38.8f, y = 0.06f, z = 64.2f, yawDeg = 180f,
+                homeX = 38.8f, homeZ = 64.2f, homeYawDeg = 180f,
+                waypoints = listOf(38.8f to 64.2f, 31.2f to 64.2f),
+                carriesToolbox = true,
+                saluteEligible = true,
+                phaseOffset = 0.72f,
+                greetingLine = "Pvt. Sami: Inventory pallets staged for loading, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "supply_worker_3",
+                displayName = "Spc. Adnan (Logistics Clerk)",
+                role = NpcRole.BASE_PATROL,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = 46.5f, y = 0.06f, z = 63.0f, yawDeg = -90f,
+                homeX = 46.5f, homeZ = 63.0f, homeYawDeg = -90f,
+                waypoints = listOf(46.5f to 63.0f, 46.5f to 74.0f, 46.5f to 56.0f),
+                saluteEligible = true,
+                phaseOffset = 1.15f,
+                greetingLine = "Spc. Adnan: Supply convoy manifests verified, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "supply_worker_4",
+                displayName = "Pfc. Walid (Cold Storage)",
+                role = NpcRole.SUPPLY_STORAGE_WORKER,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = 22.0f, y = 0.06f, z = 72.0f, yawDeg = 90f,
+                homeX = 22.0f, homeZ = 72.0f, homeYawDeg = 90f,
+                waypoints = listOf(22.0f to 66.0f, 22.0f to 80.0f),
+                carriesToolbox = true,
+                saluteEligible = true,
+                phaseOffset = 1.60f,
+                greetingLine = "Pfc. Walid: Rations and medical supply crates checked, Sir."
+            )
+        )
+
+        // 2. Troop Transport Waiting Shelter Squad (4 — staged right at (-34, 37.5))
+        val troopWaitPositions = listOf(
+            -36.8f to 36.2f,
+            -34.9f to 36.2f,
+            -33.1f to 36.2f,
+            -31.2f to 36.2f
+        )
+        for ((idx, pos) in troopWaitPositions.withIndex()) {
+            soldiers.add(
+                NpcSoldier(
+                    id = "troop_wait_${idx + 1}",
+                    displayName = "Pvt. Transport Squad ${idx + 1}",
+                    role = NpcRole.TROOP_WAITING_SOLDIER,
+                    appearance = if (idx % 2 == 0) SoldierAppearance.REGULAR_OLIVE else SoldierAppearance.DESERT_PATROL,
+                    x = pos.first, y = 0.06f, z = pos.second, yawDeg = 0f,
+                    homeX = pos.first, homeZ = pos.second, homeYawDeg = 0f,
+                    carriesWeaponProp = true,
+                    saluteEligible = true,
+                    phaseOffset = 0.3f + idx * 0.45f,
+                    greetingLine = "Transport Squad: Ready for vehicle boarding orders, Sir."
+                )
+            )
+        }
+
+        // 3. Dedicated Night Security Patrols (6 — remain active at night with handheld flashlight beams!)
+        val nightPatrolDefs = listOf(
+            Triple("night_sec_patrol_1", "Sgt. Tarek (Night Security)", listOf(-44f to 48f, -44f to 8f, -44f to -36f, -44f to 8f)),
+            Triple("night_sec_patrol_2", "Cpl. Rami (Night Security)", listOf(44f to 48f, 44f to 8f, 44f to -36f, 44f to 8f)),
+            Triple("night_sec_patrol_3", "Spc. Hamza (Gate Perimeter)", listOf(-28f to 112f, 28f to 112f)),
+            Triple("night_sec_patrol_4", "Pfc. Youssef (Supply Security)", listOf(16f to 52f, 52f to 52f, 52f to 88f, 16f to 88f)),
+            Triple("night_sec_patrol_5", "Cpl. Nabil (HQ Night Watch)", listOf(-26f to -28f, 26f to -28f, 26f to -2f, -26f to -2f)),
+            Triple("night_sec_patrol_6", "Spc. Majid (Barracks Watch)", listOf(-86f to 3.0f, -60f to 3.0f, -60f to -6.2f, -86f to -6.2f))
+        )
+        for ((idx, def) in nightPatrolDefs.withIndex()) {
+            val (id, name, wps) = def
+            val start = wps.first()
+            soldiers.add(
+                NpcSoldier(
+                    id = id,
+                    displayName = name,
+                    role = NpcRole.NIGHT_SECURITY_PATROL,
+                    appearance = SoldierAppearance.GUARD_HEAVY,
+                    x = start.first, y = 0.05f, z = start.second, yawDeg = 0f,
+                    homeX = start.first, homeZ = start.second, homeYawDeg = 0f,
+                    waypoints = wps,
+                    carriesWeaponProp = true,
+                    saluteEligible = true,
+                    phaseOffset = 0.4f + idx * 0.62f,
+                    greetingLine = "$name: Sector perimeter illuminated and secure, Sir.",
+                    carriesFlashlightAtNight = true
+                )
+            )
+        }
+
+        // 4. Distributed Living Base Soldiers across Roads, HQ, Barracks, Training, Motor Pool & Support (10)
+        val extraBaseSoldiers = listOf(
+            Triple("base_runner_1", "Pvt. Karim (Central Blvd)", listOf(0f to 46f, 0f to 10f, 0f to -36f, 0f to 10f)),
+            Triple("base_runner_2", "Pfc. Omar (South Ave)", listOf(-38f to 48f, 38f to 48f)),
+            Triple("base_runner_3", "Spc. Zaid (North Ave)", listOf(-56f to -44f, 56f to -44f)),
+            Triple("base_runner_4", "Cpl. Hasan (HQ Forecourt)", listOf(-20f to 2.5f, 20f to 2.5f)),
+            Triple("base_runner_5", "Pvt. Salim (Barracks West)", listOf(-105f to 3.0f, -86f to 3.0f, -86f to 13.0f)),
+            Triple("base_runner_6", "Pfc. Bassam (Training Road)", listOf(-86f to 52f, -86f to 74f, -60f to 74f)),
+            Triple("base_runner_7", "Spc. Faisal (Motor Pool Yard)", listOf(62f to -28f, 62f to 18f, 76f to 18f)),
+            Triple("base_runner_8", "Pvt. Khalil (Clinic Plaza)", listOf(54f to 56f, 74f to 56f)),
+            Triple("base_runner_9", "Cpl. Imad (Canteen Plaza)", listOf(92f to 56f, 112f to 56f)),
+            Triple("base_runner_10", "Pfc. Samir (Airfield Gate)", listOf(128f to -14f, 128f to 18f))
+        )
+        for ((idx, def) in extraBaseSoldiers.withIndex()) {
+            val (id, name, wps) = def
+            val start = wps.first()
+            soldiers.add(
+                NpcSoldier(
+                    id = id,
+                    displayName = name,
+                    role = NpcRole.BASE_RUNNER,
+                    appearance = if (idx % 2 == 0) SoldierAppearance.REGULAR_OLIVE else SoldierAppearance.DESERT_PATROL,
+                    x = start.first, y = 0.05f, z = start.second, yawDeg = 0f,
+                    homeX = start.first, homeZ = start.second, homeYawDeg = 0f,
+                    waypoints = wps,
+                    carriesWeaponProp = (idx % 3 == 0),
+                    saluteEligible = true,
+                    phaseOffset = 0.2f + idx * 0.37f,
+                    greetingLine = "$name: Reporting all clear along sector route, Sir."
+                )
+            )
+        }
     }
 
     val nightlyRoutine = NightlyBaseRoutineCoordinator()

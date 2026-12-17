@@ -26,6 +26,7 @@ import com.example.engine.WeatherPreferences
 import com.example.ui.AppLanguage
 import com.example.ui.AppScreenMode
 import com.example.ui.BaseSimulationViewModel
+import com.example.ui.IronBaseIntroOverlay
 import com.example.ui.IronBaseMainMenuOverlay
 import com.example.ui.LanguagePreferences
 import com.example.ui.LocalAppLanguage
@@ -55,7 +56,9 @@ class MainActivity : ComponentActivity() {
         setContent {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val strings = LocalizedStrings.forLanguage(uiState.language)
+            val isIntro = uiState.screenMode == AppScreenMode.INTRO_CINEMATIC
             val isMainMenu = uiState.screenMode == AppScreenMode.MAIN_MENU
+            val isGameplay = uiState.screenMode == AppScreenMode.GAMEPLAY
 
             MilitaryBaseTheme(isArabic = uiState.language == AppLanguage.ARABIC) {
                 CompositionLocalProvider(
@@ -63,7 +66,7 @@ class MainActivity : ComponentActivity() {
                     LocalAppStrings provides strings
                 ) {
                     Box(modifier = Modifier.fillMaxSize()) {
-                        // Single shared real-time OpenGL ES 3.0 Military Base — drives BOTH the live Main Menu & Gameplay!
+                        // Single shared real-time OpenGL ES 3.0 Military Base — drives Intro, Live Main Menu & Gameplay!
                         MilitaryBaseViewport(
                             controller = viewModel.tpsController,
                             audioEngine = viewModel.audioEngine,
@@ -72,14 +75,26 @@ class MainActivity : ComponentActivity() {
                             graphicsQuality = uiState.graphicsQuality,
                             timeOfDay = uiState.timeOfDay,
                             language = uiState.language,
-                            isMainMenuActive = isMainMenu,
+                            isMainMenuActive = isMainMenu || isIntro,
                             onTelemetryUpdate = viewModel::onTelemetryUpdate
                         )
+
+                        // Phase 10: Landscape-Only Cinematic Startup Intro over the Live 3D Military Base
+                        AnimatedVisibility(
+                            visible = isIntro,
+                            enter = fadeIn(tween(240)),
+                            exit = fadeOut(tween(420))
+                        ) {
+                            IronBaseIntroOverlay(
+                                introElapsedSec = uiState.introElapsedSec,
+                                onSkip = viewModel::skipOrFinishIntro
+                            )
+                        }
 
                         // IRON BASE — Live 3D Military Base Main Menu Overlay (FALCON GAMES)
                         AnimatedVisibility(
                             visible = isMainMenu,
-                            enter = fadeIn(tween(240)),
+                            enter = fadeIn(tween(320)),
                             exit = fadeOut(tween(220))
                         ) {
                             IronBaseMainMenuOverlay(
@@ -136,7 +151,17 @@ class MainActivity : ComponentActivity() {
                                     GameProgressPreferences.saveSettingsOnly(
                                         this@MainActivity,
                                         viewModel.uiState.value.graphicsQuality,
-                                        viewModel.uiState.value.isAudioMuted
+                                        viewModel.uiState.value.isAudioMuted,
+                                        viewModel.uiState.value.introCinematicEnabled
+                                    )
+                                },
+                                onSetIntroEnabled = { enabled ->
+                                    viewModel.setIntroCinematicEnabled(enabled)
+                                    GameProgressPreferences.saveSettingsOnly(
+                                        this@MainActivity,
+                                        viewModel.uiState.value.graphicsQuality,
+                                        viewModel.uiState.value.isAudioMuted,
+                                        enabled
                                     )
                                 },
                                 onExitApp = {
@@ -148,7 +173,7 @@ class MainActivity : ComponentActivity() {
 
                         // Full Gameplay Tactical HUD Overlay (restored seamlessly when Continue or New Game is chosen)
                         AnimatedVisibility(
-                            visible = !isMainMenu,
+                            visible = isGameplay,
                             enter = fadeIn(tween(220)),
                             exit = fadeOut(tween(180))
                         ) {
@@ -245,7 +270,17 @@ class MainActivity : ComponentActivity() {
                                 onApproveGate = viewModel::approveGateInspection,
                                 onDenyGate = viewModel::denyGateInspection,
                                 onTriggerFormation = viewModel::triggerMorningFormation,
-                                onInspectFormation = viewModel::inspectMorningFormation
+                                onInspectFormation = viewModel::inspectMorningFormation,
+                                onSelectMissileCompartments = viewModel::selectMissileCompartmentCount,
+                                onSetIntroEnabled = { enabled ->
+                                    viewModel.setIntroCinematicEnabled(enabled)
+                                    GameProgressPreferences.saveSettingsOnly(
+                                        this@MainActivity,
+                                        viewModel.uiState.value.graphicsQuality,
+                                        viewModel.uiState.value.isAudioMuted,
+                                        enabled
+                                    )
+                                }
                             )
                         }
                     }
@@ -285,7 +320,8 @@ class MainActivity : ComponentActivity() {
             playerYawDeg = saved.playerYawDeg,
             sectorId = saved.sectorId,
             graphicsQuality = saved.graphicsQuality,
-            isAudioMuted = saved.isAudioMuted
+            isAudioMuted = saved.isAudioMuted,
+            introCinematicEnabled = saved.introCinematicEnabled
         )
     }
 
@@ -299,7 +335,8 @@ class MainActivity : ComponentActivity() {
             GameProgressPreferences.saveSettingsOnly(
                 this,
                 progress.graphicsQuality,
-                progress.isAudioMuted
+                progress.isAudioMuted,
+                progress.introCinematicEnabled
             )
         }
     }

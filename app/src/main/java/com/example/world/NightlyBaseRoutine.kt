@@ -125,7 +125,10 @@ class NightlyBaseRoutineCoordinator {
             NpcRole.HOSPITAL_NURSE,
             NpcRole.HOSPITAL_RECEPTIONIST,
             NpcRole.HOSPITAL_PATIENT_BED,
-            NpcRole.HOSPITAL_PATIENT_WAITING -> true
+            NpcRole.HOSPITAL_PATIENT_WAITING,
+            NpcRole.GATE_INSPECTOR,
+            NpcRole.GATE_SUPERVISOR,
+            NpcRole.NIGHT_SECURITY_PATROL -> true
             else -> false
         }
     }
@@ -231,17 +234,23 @@ class NightlyBaseRoutineCoordinator {
                     if (bed == null) {
                         npc.nightState = NpcNightState.IN_ASSEMBLY_LINE
                     } else {
-                        BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 5.4f)
+                        BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 5.8f)
+                        val nearDoor = hypot(npc.x - bed.doorApproachX, npc.z - bed.doorApproachZ) < 4.5f
                         val arrived = BaseNavigationGraph.followRouteWithFullCollision(
                             npc = npc, dt = dt, speed = 2.0f,
-                            soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles
+                            soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
+                            arrivalRadius = 0.44f,
+                            doorwayFunnelMode = nearDoor
                         )
                         if (arrived) {
-                            // Strictly wait outside doorway until door swings open (>= 0.55f) before entering!
+                            // Strictly wait centered outside doorway until door swings open (>= 0.55f) before entering!
                             val doorOpen = BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 6.5f)
                             if (doorOpen) {
                                 npc.nightState = NpcNightState.ENTERING_BARRACKS
                                 npc.routeQueue.clear()
+                                // Strictly centerline entry: threshold -> interior foyer -> bunk aisle -> bedside
+                                val threshZ = (bed.doorApproachZ + bed.doorInsideZ) * 0.5f
+                                npc.routeQueue.addLast(bed.doorApproachX to threshZ)
                                 npc.routeQueue.addLast(bed.doorInsideX to bed.doorInsideZ)
                                 npc.routeQueue.addLast(bed.aisleX to bed.aisleZ)
                                 npc.routeQueue.addLast(bed.bedSideX to bed.bedSideZ)
@@ -258,11 +267,12 @@ class NightlyBaseRoutineCoordinator {
                         BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 7.5f)
                         // Smoothly step up onto the 0.57m interior barracks floor once passing entrance threshold
                         npc.y += (0.57f - npc.y) * (1f - exp(-10f * dt))
-                        // FULL wall & bunk-frame collision enforced indoors — NEVER skips static colliders!
+                        // FULL wall & bunk-frame collision enforced indoors with doorway funnel alignment!
                         val arrived = BaseNavigationGraph.followRouteWithFullCollision(
                             npc = npc, dt = dt, speed = 1.75f,
                             soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
-                            arrivalRadius = 0.42f
+                            arrivalRadius = 0.42f,
+                            doorwayFunnelMode = true
                         )
                         if (arrived) {
                             npc.y = 0.57f
@@ -335,11 +345,12 @@ class NightlyBaseRoutineCoordinator {
                     if (bed != null) {
                         BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 10f)
                     }
-                    // FULL wall & door collision enforced when exiting!
+                    // FULL wall & door collision enforced with doorway funnel alignment when exiting!
                     val arrived = BaseNavigationGraph.followRouteWithFullCollision(
                         npc = npc, dt = dt, speed = 1.9f,
                         soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
-                        arrivalRadius = 0.44f
+                        arrivalRadius = 0.44f,
+                        doorwayFunnelMode = true
                     )
                     if (arrived) {
                         npc.y = 0.05f

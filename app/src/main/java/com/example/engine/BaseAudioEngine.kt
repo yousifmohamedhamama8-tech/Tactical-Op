@@ -49,6 +49,9 @@ class BaseAudioEngine {
     @Volatile private var weatherWindFactor: Float = 0.16f
     @Volatile private var weatherDustFactor: Float = 0f
     @Volatile private var helicopterRotorFactor: Float = 0f
+    // Phase 10 Logistics & Night Security Atmosphere factors
+    @Volatile private var logisticsLoadingFactor: Float = 0f
+    @Volatile private var nightSecurityFactor: Float = 0f
 
     // Continuous vehicle engine state
     @Volatile private var vehicleEngineActive: Boolean = false
@@ -91,6 +94,9 @@ class BaseAudioEngine {
     // Phase 04 Command Room & Cinematic Visual Showcase SFX
     private val cinematicServoBuf = synthCinematicServoHum()
     private val notificationChimeBuf = synthNotificationChime()
+    // Phase 10 Air-Brake & Cinematic Intro SFX buffers
+    private val brakeHissBuf = synthBrakeHiss()
+    private val startupSwellBuf = synthStartupCinematicSwell()
 
     fun setEnvironmentState(
         trainingFactor: Float,
@@ -134,6 +140,11 @@ class BaseAudioEngine {
         weatherWindFactor = windFactor.coerceIn(0f, 1f)
         weatherDustFactor = dustFactor.coerceIn(0f, 1f)
         helicopterRotorFactor = heliFactor.coerceIn(0f, 1f)
+    }
+
+    fun setPhase10Atmosphere(logisticsLoading: Float, nightSecurity: Float) {
+        logisticsLoadingFactor = logisticsLoading.coerceIn(0f, 1f)
+        nightSecurityFactor = nightSecurity.coerceIn(0f, 1f)
     }
 
     fun start() {
@@ -194,6 +205,10 @@ class BaseAudioEngine {
     // Phase 04 Command Room & Cinematic Audio Cues
     fun playCinematicServoHum() { if (!isMuted && !isPaused) enqueueVoice(cinematicServoBuf, 0.78f) }
     fun playNotificationChime() { if (!isMuted && !isPaused) enqueueVoice(notificationChimeBuf, 0.52f) }
+
+    // Phase 10 Vehicle Air-Brake Hiss & Startup Intro Swell
+    fun playVehicleBrakeHiss() { if (!isMuted && !isPaused) enqueueVoice(brakeHissBuf, 0.62f) }
+    fun playStartupCinematicSwell() { if (!isMuted && !isPaused) enqueueVoice(startupSwellBuf, 0.68f) }
 
     private fun enqueueVoice(samples: FloatArray, gain: Float) {
         synchronized(voiceLock) {
@@ -415,6 +430,19 @@ class BaseAudioEngine {
                         val piston3 = sin(enginePhase * 3.0).toFloat() * 0.024f * cabinFilter
                         val chug = 0.85f + 0.15f * sin(enginePhase * 0.5).toFloat()
                         sample += (piston1 + piston2 + piston3) * chug * smoothEngGain * (0.72f + smoothEngRpm * 0.45f)
+                    }
+
+                    // 6B. Phase 10 Logistics Loading Dock & Night Security Patrol Ambience
+                    if (logisticsLoadingFactor > 0.05f) {
+                        val beepCycle = timeSec % 1.45
+                        val beepEnv = if (beepCycle < 0.16) sin(beepCycle / 0.16 * PI).toFloat() else 0f
+                        val forkliftBeep = sin(timeSec * 2.0 * PI * 1120.0).toFloat() * beepEnv * 0.012f
+                        sample += forkliftBeep * logisticsLoadingFactor * outdoorMask
+                    }
+                    if (nightSecurityFactor > 0.05f) {
+                        val radioCycle = (timeSec + 3.1) % 9.5
+                        val squelch = if (radioCycle < 0.14) (white * 0.011f * sin(radioCycle / 0.14 * PI).toFloat()) else 0f
+                        sample += squelch * nightSecurityFactor * (0.4f + 0.6f * outdoorMask)
                     }
 
                     // 7. Mix active one-shot event SFX voices
@@ -683,6 +711,37 @@ class BaseAudioEngine {
                 sin(2.0 * PI * 1320.0 * t2).toFloat() * exp(-t2 * 20f) * 0.24f
             } else 0f
             out[i] = tone1 + tone2
+        }
+        return out
+    }
+
+    private fun synthBrakeHiss(): FloatArray {
+        val len = (sampleRate * 0.36f).toInt()
+        val out = FloatArray(len)
+        val rng = Random(1515)
+        var lp = 0f
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            val env = (t / 0.025f).coerceIn(0f, 1f) * exp(-t * 8.5f)
+            val n = rng.nextFloat() * 2f - 1f
+            lp += (n - lp) * 0.42f
+            val highPass = n - lp * 0.55f
+            out[i] = (highPass * 0.36f * env).coerceIn(-0.8f, 0.8f)
+        }
+        return out
+    }
+
+    private fun synthStartupCinematicSwell(): FloatArray {
+        val len = (sampleRate * 4.2f).toInt()
+        val out = FloatArray(len)
+        for (i in 0 until len) {
+            val t = i.toFloat() / sampleRate
+            val env = sin((i.toFloat() / len) * PI).toFloat()
+            val sub = sin(2.0 * PI * 55.0 * t).toFloat() * 0.22f
+            val fifth = sin(2.0 * PI * 82.41 * t).toFloat() * 0.16f
+            val oct = sin(2.0 * PI * 110.0 * t).toFloat() * 0.12f
+            val shimmer = sin(2.0 * PI * 220.0 * t).toFloat() * 0.05f * (0.5f + 0.5f * sin(t * 1.4).toFloat())
+            out[i] = ((sub + fifth + oct + shimmer) * env * 0.72f).coerceIn(-0.85f, 0.85f)
         }
         return out
     }
