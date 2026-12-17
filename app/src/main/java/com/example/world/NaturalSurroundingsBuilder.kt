@@ -184,8 +184,10 @@ object NaturalSurroundingsBuilder {
     private fun isSafeExteriorCoord(x: Float, z: Float, margin: Float): Boolean {
         val insideBaseBox = abs(x) < (145f + margin) && abs(z) < (126f + margin)
         if (insideBaseBox) return false
-        val inSouthHighwayCorridor = (z > 116f && z < 235f && abs(x) < (26f + margin))
+        val inSouthHighwayCorridor = (z > 116f && z < 385f && abs(x) < (30f + margin))
         if (inSouthHighwayCorridor) return false
+        val inEastAirfieldZone = (x > (140f - margin) && x < (234f + margin) && z > (-18f - margin) && z < (72f + margin))
+        if (inEastAirfieldZone) return false
         return true
     }
 

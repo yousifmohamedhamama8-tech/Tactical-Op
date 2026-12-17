@@ -17,6 +17,7 @@ data class VehicleMeshSet(
     val turnLeftOn: SectorRenderChunk,
     val turnRightOn: SectorRenderChunk,
     val cockpitInterior: SectorRenderChunk,
+    val driverSeat: SectorRenderChunk,
     val steeringWheel: SectorRenderChunk,
     val wheel: SectorRenderChunk
 ) {
@@ -31,6 +32,7 @@ data class VehicleMeshSet(
         turnLeftOn.release()
         turnRightOn.release()
         cockpitInterior.release()
+        driverSeat.release()
         steeringWheel.release()
         wheel.release()
     }
@@ -197,6 +199,9 @@ object VehicleMeshesBuilder {
             VehicleCategory.MAINTENANCE_TRUCK -> Palette.HANGAR_STEEL
             VehicleCategory.HEAVY_HAULER -> Palette.OLIVE_DARK
             VehicleCategory.SUPPORT_VAN -> Palette.CONCRETE_LIGHT
+            VehicleCategory.MBT_FALCON -> Palette.OLIVE_DARK
+            VehicleCategory.LT_JACKAL -> Palette.KHAKI_SAND
+            VehicleCategory.HBT_TITAN -> Palette.OLIVE_DRAB
         }
 
         when (cat) {
@@ -206,10 +211,27 @@ object VehicleMeshesBuilder {
                 body.addBox(0f, 0.94f, 1.85f, w * 0.92f, 1.25f, 2.25f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2.5f)
                 body.addBox(0f, 1.55f, 1.55f, w * 0.88f, 1.05f, 1.55f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2f)
                 body.addBox(0f, 1.68f, 2.34f, w * 0.76f, 0.68f, 0.12f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.5f)
+                // Phase 09 upgraded radiator grille, front tow shackles, wheel arches, cab mirrors & door handles
+                body.addBox(0f, 1.04f, zFront - 0.56f, w * 0.62f, 0.44f, 0.12f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
                 body.addBox(0f, 0.72f, zFront + 0.05f, w * 0.96f, 0.38f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
-                body.addBox(0f, 0.96f, -1.25f, w * 0.96f, 0.65f, 4.35f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2.5f)
-                body.addBox(0f, 1.61f, -1.25f, w * 0.94f, 1.28f, 4.25f, MaterialType.CMU_BLOCK, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2], 0f, 3f)
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    body.addBox(sx * (w * 0.49f), 1.48f, 1.55f, 0.06f, 0.12f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f)
+                    body.addBox(sx * (w * 0.55f), 1.82f, 2.15f, 0.16f, 0.28f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                    // Rear troop bed steel mudguards & interior folding wooden/olive troop benches (visible from rear!)
+                    body.addBox(sx * (w * 0.46f), 0.96f, -1.65f, 0.12f, 0.14f, 2.85f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+                    body.addBox(sx * (w * 0.36f), 1.38f, -1.25f, 0.34f, 0.10f, 3.85f, MaterialType.METAL_PAINTED, Palette.KHAKI_SAND[0] * 0.85f, Palette.KHAKI_SAND[1] * 0.85f, Palette.KHAKI_SAND[2] * 0.85f, 0f, 2f)
+                }
+                // Rear troop cargo bed with open-back canopy framing so boarded troops sit visibly inside!
+                body.addBox(0f, 0.96f, -1.25f, w * 0.96f, 0.32f, 4.35f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2.5f)
+                body.addBox(-w * 0.46f, 1.28f, -1.25f, 0.12f, 0.65f, 4.30f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f)
+                body.addBox(w * 0.46f, 1.28f, -1.25f, 0.12f, 0.65f, 4.30f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f)
+                body.addBox(0f, 1.28f, 0.85f, w * 0.92f, 1.55f, 0.12f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f)
+                // Canvas side tarps & arched canopy roof with open rear entrance
+                body.addBox(-w * 0.46f, 1.92f, -1.25f, 0.10f, 0.96f, 4.25f, MaterialType.CMU_BLOCK, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2], 0f, 2.5f)
+                body.addBox(w * 0.46f, 1.92f, -1.25f, 0.10f, 0.96f, 4.25f, MaterialType.CMU_BLOCK, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2], 0f, 2.5f)
                 body.addArchedRoof(0f, 2.86f, -1.25f, w * 0.94f, 0.36f, 4.25f, 6, MaterialType.CMU_BLOCK, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2], 0f)
+                // Rear steel step ladder for boarding troops
+                body.addBox(0f, 0.56f, zRear - 0.12f, 0.86f, 0.08f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
             }
 
             VehicleCategory.UTILITY_4X4 -> {
@@ -220,16 +242,34 @@ object VehicleMeshesBuilder {
                 body.addBox(0f, 1.56f, 0.95f, w * 0.74f, 0.56f, 0.12f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.5f)
                 body.addBox(0f, 1.56f, -0.25f, w * 0.89f, 0.50f, 1.85f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.5f)
                 body.addBox(0f, 2.22f, -0.35f, w * 0.72f, 0.14f, 1.75f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+                // Phase 09 upgraded bullbar grille, wheel flares, spare tire, side mirrors, door handles & radio whip
+                body.addBox(0f, 0.88f, zFront - 0.04f, w * 0.62f, 0.42f, 0.10f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
                 body.addBox(0f, 0.62f, zFront + 0.06f, w * 0.92f, 0.34f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+                body.addCylinderHorizontal(0f, 1.18f, zRear - 0.12f, 0.38f, 0.22f, 12, 0f, MaterialType.ASPHALT, 0.15f, 0.15f, 0.16f)
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    body.addBox(sx * (w * 0.50f), 1.16f, 0.22f, 0.05f, 0.10f, 0.20f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                    body.addBox(sx * (w * 0.53f), 1.56f, 0.78f, 0.14f, 0.20f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                    body.addBox(sx * (w * 0.49f), 0.78f, 0f, 0.09f, 0.12f, l * 0.82f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+                }
+                body.addCylinderY(w * 0.38f, 1.50f, -1.65f, 0.02f, 0.01f, 1.55f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
             }
 
             VehicleCategory.PERSONNEL_CARRIER -> {
                 val c = Palette.OLIVE_DARK
                 body.addBox(0f, 0.56f, 0f, w * 0.92f, 0.72f, l * 0.95f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2.5f, skipBottom = false)
                 body.addBox(0f, 1.24f, -0.15f, w * 0.94f, 0.92f, l * 0.86f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2.5f)
+                // Observation cupola & communications mast (fictional administrative APC)
                 body.addCylinderY(0f, 2.16f, 0.45f, 0.68f, 0.62f, 0.48f, 10, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2])
                 body.addBox(0f, 1.65f, zFront - 0.55f, w * 0.68f, 0.28f, 0.16f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.5f)
+                // Phase 09 upgraded sloped armor fenders, side vision ports, stowage racks, twin antennas & rear boarding ramp trim
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    body.addBox(sx * (w * 0.49f), 1.38f, -0.35f, 0.08f, 0.22f, 3.6f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f)
+                    body.addBox(sx * (w * 0.48f), 1.78f, -0.65f, 0.08f, 0.18f, 1.85f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1f)
+                    body.addBox(sx * (w * 0.42f), 2.18f, -1.65f, 0.03f, 1.15f, 0.03f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                }
+                // Rear hydraulic boarding ramp door frame & yellow safety chevron strip
                 body.addBox(0f, 1.02f, zRear - 0.04f, w * 0.72f, 1.15f, 0.16f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+                body.addBox(0f, 0.88f, zRear - 0.13f, w * 0.68f, 0.12f, 0.05f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
             }
 
             VehicleCategory.MAINTENANCE_TRUCK -> {
@@ -240,6 +280,13 @@ object VehicleMeshesBuilder {
                 body.addBox(0f, 2.38f, 1.65f, 0.72f, 0.20f, 0.26f, MaterialType.EMISSIVE_LIGHT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
                 body.addBox(0f, 0.90f, -1.25f, w * 0.96f, 0.92f, 3.85f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.2f)
                 body.addBox(0f, 1.82f, -1.45f, 0.44f, 0.44f, 3.15f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f)
+                // Phase 09 upgraded hydraulic crane base, side tool lockers, cab mirrors & radiator grille
+                body.addCylinderY(0f, 1.78f, -0.25f, 0.36f, 0.32f, 0.48f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                body.addBox(0f, 1.02f, zFront - 0.48f, w * 0.64f, 0.40f, 0.10f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    body.addBox(sx * (w * 0.50f), 1.06f, -1.25f, 0.08f, 0.52f, 3.2f, MaterialType.METAL_CORRUGATED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 2f)
+                    body.addBox(sx * (w * 0.54f), 1.66f, 2.35f, 0.16f, 0.26f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                }
                 body.addBox(0f, 0.68f, zFront + 0.05f, w * 0.96f, 0.34f, 0.24f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1.5f)
             }
 
@@ -250,6 +297,13 @@ object VehicleMeshesBuilder {
                 body.addBox(0f, 1.78f, 3.77f, w * 0.84f, 0.76f, 0.12f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.5f)
                 body.addBox(0f, 1.04f, -1.55f, w * 0.98f, 0.34f, 5.05f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2.5f)
                 body.addBox(0f, 1.38f, -1.55f, w * 0.88f, 1.65f, 4.55f, MaterialType.METAL_CORRUGATED, Palette.KHAKI_SAND[0], Palette.KHAKI_SAND[1], Palette.KHAKI_SAND[2], 0f, 2.5f)
+                // Phase 09 upgraded twin exhaust stacks, heavy front grille, cab visor & side fuel tanks
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    body.addCylinderY(sx * (w * 0.48f), 1.15f, 0.96f, 0.08f, 0.08f, 1.95f, 8, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+                    body.addCylinderHorizontal(sx * (w * 0.44f), 0.78f, 0.45f, 0.24f, 1.15f, 10, 0f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                    body.addBox(sx * (w * 0.56f), 1.96f, 3.30f, 0.18f, 0.32f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                }
+                body.addBox(0f, 2.58f, 3.82f, w * 0.92f, 0.14f, 0.32f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
                 body.addBox(0f, 0.74f, zFront + 0.05f, w * 0.96f, 0.42f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
             }
 
@@ -260,7 +314,80 @@ object VehicleMeshesBuilder {
                 body.addBox(0f, 1.25f, -0.15f, w * 0.98f, 0.24f, l * 0.90f, MaterialType.MARKING_PAINT, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f)
                 body.addBox(0f, 1.62f, zFront - 0.16f, w * 0.82f, 0.70f, 0.12f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.5f)
                 body.addCylinderY(0f, 2.50f, -0.65f, 0.56f, 0.48f, 0.30f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+                // Phase 09 upgraded roof HVAC pod, side mirrors, rear double-door trim & front radiator grille
+                body.addBox(0f, 2.50f, 0.85f, 0.88f, 0.22f, 0.76f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], 0f, 1.5f)
+                body.addBox(0f, 0.96f, zFront - 0.04f, w * 0.64f, 0.34f, 0.08f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    body.addBox(sx * (w * 0.53f), 1.68f, 1.95f, 0.14f, 0.24f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                    body.addBox(sx * (w * 0.49f), 1.38f, 1.35f, 0.05f, 0.10f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                }
                 body.addBox(0f, 0.64f, zFront + 0.04f, w * 0.94f, 0.30f, 0.20f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+            }
+
+            // === PHASE 09: 3 DISTINCT FICTIONAL MILITARY TRACKED TANKS (NON-COMBAT ADMINISTRATIVE SIMULATION) ===
+            VehicleCategory.MBT_FALCON -> {
+                val c = Palette.OLIVE_DARK
+                // Track assemblies & armored side skirts (left & right)
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    // Continuous dark rubberized track belt loop
+                    body.addBox(sx * 1.36f, 0.06f, 0f, 0.54f, 0.84f, l * 0.88f, MaterialType.ASPHALT, 0.13f, 0.14f, 0.14f, 0f, 2.5f, skipBottom = false)
+                    // Heavy armored side skirt plates with tactical yellow hazard stripe
+                    body.addBox(sx * 1.56f, 0.56f, 0.05f, 0.16f, 0.56f, l * 0.89f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2.5f)
+                    body.addBox(sx * 1.64f, 0.92f, 0.05f, 0.04f, 0.10f, l * 0.84f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f)
+                }
+                // Main armored low-profile hull & sloped front glacis
+                body.addBox(0f, 0.48f, -0.05f, w * 0.76f, 0.78f, l * 0.92f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 3f, skipBottom = false)
+                body.addBox(0f, 1.24f, 0.15f, w * 0.72f, 0.26f, l * 0.78f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
+                // Driver forward armored vision hood & rear engine deck cooling louvers
+                body.addBox(0f, 1.46f, 2.25f, 0.76f, 0.22f, 0.52f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1f)
+                body.addBox(0f, 1.50f, -2.10f, w * 0.62f, 0.14f, 1.85f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+                // Fictional Non-Operational Main Turret & Decorative Barrel (visual armored hull identity)
+                body.addBox(0f, 1.50f, -0.18f, 2.24f, 0.72f, 2.65f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2.5f)
+                body.addBox(0f, 1.60f, 1.20f, 1.45f, 0.52f, 0.68f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f)
+                body.addCylinderHorizontal(0f, 1.84f, 3.35f, 0.11f, 3.85f, 12, 0f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                body.addCylinderHorizontal(0f, 1.84f, 2.65f, 0.15f, 0.58f, 12, 0f, MaterialType.METAL_PAINTED, c[0], c[1], c[2])
+                // Commander hatch cupola, twin comms antennas & turret bustle rack
+                body.addCylinderY(-0.55f, 2.22f, -0.35f, 0.36f, 0.34f, 0.22f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                body.addBox(0f, 1.68f, -1.78f, 1.85f, 0.44f, 0.62f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
+                body.addCylinderY(0.88f, 2.22f, -1.25f, 0.02f, 0.01f, 1.65f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+            }
+
+            VehicleCategory.LT_JACKAL -> {
+                val c = Palette.KHAKI_SAND
+                // Agile desert-tan tracked recon hull
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    body.addBox(sx * 1.16f, 0.05f, 0f, 0.44f, 0.72f, l * 0.86f, MaterialType.ASPHALT, 0.14f, 0.15f, 0.15f, 0f, 2f, skipBottom = false)
+                    body.addBox(sx * 1.32f, 0.48f, 0f, 0.14f, 0.44f, l * 0.88f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2f)
+                }
+                body.addBox(0f, 0.42f, 0f, w * 0.74f, 0.76f, l * 0.90f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2.5f, skipBottom = false)
+                body.addBox(0f, 1.18f, 0.05f, w * 0.70f, 0.22f, l * 0.74f, MaterialType.METAL_PAINTED, Palette.CONCRETE_SAND[0], Palette.CONCRETE_SAND[1], Palette.CONCRETE_SAND[2], 0f, 2f)
+                body.addBox(-0.30f, 1.34f, 1.75f, 0.56f, 0.20f, 0.42f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1f)
+                // Compact Recon Turret + Optics Mast + Non-Operational Barrel
+                body.addBox(0f, 1.40f, -0.22f, 1.74f, 0.62f, 2.05f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2f)
+                body.addCylinderHorizontal(0f, 1.72f, 2.30f, 0.085f, 2.95f, 10, 0f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                body.addCylinderY(0.45f, 2.02f, -0.40f, 0.30f, 0.28f, 0.22f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                body.addBox(-0.52f, 2.02f, 0.35f, 0.26f, 0.26f, 0.28f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                body.addCylinderY(-0.68f, 2.02f, -1.02f, 0.02f, 0.01f, 1.85f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+            }
+
+            VehicleCategory.HBT_TITAN -> {
+                val c = Palette.OLIVE_DRAB
+                // Broad Heavy Armored Tank Chassis with Twin Reinforced Side Skirts
+                for (sx in floatArrayOf(-1f, 1f)) {
+                    body.addBox(sx * 1.46f, 0.06f, 0f, 0.60f, 0.92f, l * 0.90f, MaterialType.ASPHALT, 0.12f, 0.13f, 0.13f, 0f, 2.5f, skipBottom = false)
+                    body.addBox(sx * 1.66f, 0.56f, 0f, 0.20f, 0.68f, l * 0.91f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2.5f)
+                }
+                body.addBox(0f, 0.52f, 0f, w * 0.78f, 0.88f, l * 0.93f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 3f, skipBottom = false)
+                body.addBox(0f, 1.40f, 0.10f, w * 0.74f, 0.28f, l * 0.82f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2.5f)
+                body.addBox(0f, 1.56f, 2.55f, 0.82f, 0.22f, 0.50f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1f)
+                body.addBox(0f, 1.68f, -2.35f, w * 0.68f, 0.16f, 2.15f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f)
+                // Broad Heavy Fictional Turret, Dual Storage Boxes & Heavy Decorative Barrel
+                body.addBox(0f, 1.68f, -0.25f, 2.52f, 0.82f, 3.05f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 3f)
+                body.addBox(0f, 1.76f, 1.45f, 1.65f, 0.58f, 0.72f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f)
+                body.addCylinderHorizontal(0f, 2.04f, 3.78f, 0.13f, 4.25f, 12, 0f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                body.addCylinderY(0.62f, 2.50f, -0.45f, 0.40f, 0.36f, 0.26f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                body.addCylinderY(-0.62f, 2.50f, -0.45f, 0.34f, 0.32f, 0.20f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+                body.addBox(0f, 1.82f, -2.08f, 2.18f, 0.48f, 0.68f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f)
             }
         }
 
@@ -316,6 +443,7 @@ object VehicleMeshesBuilder {
             turnLeftOn = turnL.buildAndUpload(),
             turnRightOn = turnR.buildAndUpload(),
             cockpitInterior = buildCockpitInteriorMesh(cat, cabPaint),
+            driverSeat = buildDriverSeatMesh(cat),
             steeringWheel = buildSteeringWheelMesh(),
             wheel = buildWheelMesh(cat.wheelRadius)
         )
@@ -479,10 +607,35 @@ object VehicleMeshesBuilder {
         mb.addBox(0f, roofY - 0.19f, pillarZ - 0.08f, 0.26f, 0.08f, 0.04f, MaterialType.METAL_PAINTED, dashDark[0], dashDark[1], dashDark[2], 0f, 1f, skipBottom = false)
         mb.addBox(0f, roofY - 0.18f, pillarZ - 0.105f, 0.23f, 0.06f, 0.015f, MaterialType.GLASS, 0.72f, 0.82f, 0.86f, 0f, 1f, skipBottom = false)
 
-        // 6. Driver & Passenger Seats (visible when glancing sideways/down)
-        for (sx in floatArrayOf(seatX, -seatX)) {
-            mb.addBox(sx, baseY - 0.16f, cat.seatLocalZ, 0.52f, 0.14f, 0.50f, MaterialType.CMU_BLOCK, seatFabric[0], seatFabric[1], seatFabric[2], 0f, 1.5f, skipBottom = false)
-            mb.addBox(sx, baseY - 0.04f, cat.seatLocalZ - 0.22f, 0.50f, 0.56f, 0.12f, MaterialType.CMU_BLOCK, seatFabric[0], seatFabric[1], seatFabric[2], 0f, 1.5f, skipBottom = false)
+        // 6. Footwell Accelerator/Brake/Clutch Pedals, Interior Door Pull Handles, Passenger Seat & Troop Benches
+        // Visible ruggedized metallic pedals beneath steering column
+        for ((pIdx, pdx) in floatArrayOf(-0.11f, 0.0f, 0.11f).withIndex()) {
+            val pw = if (pIdx == 1) 0.068f else 0.052f
+            mb.addBox(seatX + pdx, baseY - 0.30f, dashZ - 0.05f, pw, 0.11f, 0.025f, MaterialType.METAL_CORRUGATED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+            mb.addBox(seatX + pdx, baseY - 0.20f, dashZ - 0.02f, 0.018f, 0.16f, 0.018f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        }
+        // Interior metallic door pull handles on both cab doors
+        for (side in floatArrayOf(-1f, 1f)) {
+            val px = side * (halfW - 0.10f)
+            mb.addBox(px, baseY + 0.20f, cat.seatLocalZ + 0.28f, 0.04f, 0.045f, 0.18f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+        }
+        // Passenger seat (Driver seat is rendered dynamically via VehicleMeshSet.driverSeat so it moves cleanly!)
+        if (kotlin.math.abs(seatX) > 0.12f) {
+            mb.addBox(-seatX, baseY - 0.16f, cat.seatLocalZ, 0.52f, 0.14f, 0.50f, MaterialType.CMU_BLOCK, seatFabric[0], seatFabric[1], seatFabric[2], 0f, 1.5f, skipBottom = false)
+            mb.addBox(-seatX, baseY - 0.04f, cat.seatLocalZ - 0.22f, 0.50f, 0.56f, 0.12f, MaterialType.CMU_BLOCK, seatFabric[0], seatFabric[1], seatFabric[2], 0f, 1.5f, skipBottom = false)
+        }
+        // Phase 09: Armored Tank Driver Periscope Visor Framing for Tracked Tanks
+        if (cat.isTracked) {
+            mb.addBox(seatX, roofY - 0.08f, pillarZ - 0.04f, 0.72f, 0.07f, 0.16f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+            mb.addBox(seatX - 0.34f, baseY + 0.58f, pillarZ - 0.03f, 0.07f, 0.34f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+            mb.addBox(seatX + 0.34f, baseY + 0.58f, pillarZ - 0.03f, 0.07f, 0.34f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        }
+        // Phase 09: Visible Rear Passenger Troop Benches for APC-8 & M-600
+        if (cat.passengerCapacity > 0) {
+            for (side in floatArrayOf(-1f, 1f)) {
+                mb.addBox(side * (halfW - 0.26f), baseY - 0.16f, rearZ - 1.35f, 0.38f, 0.10f, 2.35f, MaterialType.CMU_BLOCK, seatFabric[0], seatFabric[1], seatFabric[2], 0f, 1.5f, skipBottom = false)
+                mb.addBox(side * (halfW - 0.10f), baseY - 0.04f, rearZ - 1.35f, 0.10f, 0.44f, 2.35f, MaterialType.CMU_BLOCK, seatFabric[0], seatFabric[1], seatFabric[2], 0f, 1.5f, skipBottom = false)
+            }
         }
 
         // 7. Forward Vehicle Hood & Front Fenders (visible through the open windshield for strong spatial grounding!)
@@ -496,6 +649,26 @@ object VehicleMeshesBuilder {
         mb.addBox(seatX, baseY + 0.47f, pillarZ + 0.06f, 0.34f, 0.025f, 0.03f, MaterialType.METAL_PAINTED, 0.10f, 0.10f, 0.10f, 0f, 1f, skipBottom = false)
         mb.addBox(-seatX, baseY + 0.47f, pillarZ + 0.06f, 0.34f, 0.025f, 0.03f, MaterialType.METAL_PAINTED, 0.10f, 0.10f, 0.10f, 0f, 1f, skipBottom = false)
 
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Phase 09: Movable 3D Driver Seat Mesh built around local origin (0, 0, 0).
+     * Rendered inside the cockpit shifted by (seatLocalX, seatLocalY + seatHeightOffset, seatLocalZ + seatForeAftOffset)
+     * so adjusting Forward/Backward/Up/Down physically translates the 3D seat & slide rail frame!
+     */
+    private fun buildDriverSeatMesh(cat: VehicleCategory): SectorRenderChunk {
+        val mb = MeshBuilder("veh_driver_seat_${cat.name}")
+        val seatFabric = if (cat.isTracked) floatArrayOf(0.20f, 0.22f, 0.19f) else floatArrayOf(0.26f, 0.28f, 0.21f)
+        // Steel telescopic seat base pedestal & sliding rails
+        mb.addBox(0f, -0.36f, 0f, 0.34f, 0.20f, 0.44f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        // Contoured seat cushion & side bolsters
+        mb.addBox(0f, -0.16f, 0.02f, 0.52f, 0.14f, 0.50f, MaterialType.CMU_BLOCK, seatFabric[0], seatFabric[1], seatFabric[2], 0f, 1.5f, skipBottom = false)
+        mb.addBox(-0.24f, -0.10f, 0.02f, 0.08f, 0.12f, 0.48f, MaterialType.CMU_BLOCK, seatFabric[0] * 0.88f, seatFabric[1] * 0.88f, seatFabric[2] * 0.88f, 0f, 1f, skipBottom = false)
+        mb.addBox(0.24f, -0.10f, 0.02f, 0.08f, 0.12f, 0.48f, MaterialType.CMU_BLOCK, seatFabric[0] * 0.88f, seatFabric[1] * 0.88f, seatFabric[2] * 0.88f, 0f, 1f, skipBottom = false)
+        // Backrest & headrest pad
+        mb.addBox(0f, -0.04f, -0.22f, 0.50f, 0.58f, 0.12f, MaterialType.CMU_BLOCK, seatFabric[0], seatFabric[1], seatFabric[2], 0f, 1.5f, skipBottom = false)
+        mb.addBox(0f, 0.54f, -0.21f, 0.28f, 0.18f, 0.10f, MaterialType.CMU_BLOCK, seatFabric[0] * 0.90f, seatFabric[1] * 0.90f, seatFabric[2] * 0.90f, 0f, 1f, skipBottom = false)
         return mb.buildAndUpload()
     }
 

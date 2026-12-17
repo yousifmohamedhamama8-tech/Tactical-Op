@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -21,6 +22,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.engine.GameProgressPreferences
 import com.example.engine.TimePreferences
+import com.example.engine.WeatherPreferences
 import com.example.ui.AppLanguage
 import com.example.ui.AppScreenMode
 import com.example.ui.BaseSimulationViewModel
@@ -44,9 +46,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         configureImmersiveMode()
 
-        // Restore persisted Language, 24h Time Progression settings, and Saved Game Progress
+        // Restore persisted Language, 24h Time Progression settings, Dynamic Weather settings, and Saved Game Progress
         viewModel.initLanguage(LanguagePreferences.load(this))
         viewModel.initTimeSettings(TimePreferences.load(this))
+        viewModel.initWeatherSettings(WeatherPreferences.load(this))
         viewModel.initGameProgress(GameProgressPreferences.load(this))
 
         setContent {
@@ -65,6 +68,7 @@ class MainActivity : ComponentActivity() {
                             controller = viewModel.tpsController,
                             audioEngine = viewModel.audioEngine,
                             worldTimeController = viewModel.worldTimeController,
+                            weatherController = viewModel.weatherController,
                             graphicsQuality = uiState.graphicsQuality,
                             timeOfDay = uiState.timeOfDay,
                             language = uiState.language,
@@ -107,6 +111,21 @@ class MainActivity : ComponentActivity() {
                                 },
                                 onSetManualTimeHours = { hours ->
                                     TimePreferences.save(this@MainActivity, viewModel.setManualTimeHours(hours))
+                                },
+                                onResetWorldTime = {
+                                    TimePreferences.save(this@MainActivity, viewModel.resetWorldTime())
+                                },
+                                onSetWeatherEnabled = { enabled ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWeatherEnabled(enabled))
+                                },
+                                onSetWeatherAuto = { auto ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWeatherAutoChanges(auto))
+                                },
+                                onSelectWeatherCondition = { cond ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWeatherManualCondition(cond))
+                                },
+                                onSetWeatherIntensity = { intensity ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWeatherIntensity(intensity))
                                 },
                                 onSelectLanguage = { lang ->
                                     LanguagePreferences.save(this@MainActivity, lang)
@@ -202,12 +221,53 @@ class MainActivity : ComponentActivity() {
                                     val saved = viewModel.returnToMainMenu()
                                     persistProgress(saved)
                                     TimePreferences.save(this@MainActivity, viewModel.worldTimeController.snapshotSettings())
-                                }
+                                    WeatherPreferences.save(this@MainActivity, viewModel.weatherController.snapshotSettings())
+                                },
+                                onResetWorldTime = {
+                                    TimePreferences.save(this@MainActivity, viewModel.resetWorldTime())
+                                },
+                                onSetWeatherEnabled = { enabled ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWeatherEnabled(enabled))
+                                },
+                                onSetWeatherAuto = { auto ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWeatherAutoChanges(auto))
+                                },
+                                onSelectWeatherCondition = { cond ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWeatherManualCondition(cond))
+                                },
+                                onSetWeatherIntensity = { intensity ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWeatherIntensity(intensity))
+                                },
+                                onAdjustSeat = viewModel::adjustDriverSeat,
+                                onResetSeat = viewModel::resetDriverSeat,
+                                onLoadTroops = viewModel::loadTroopsIntoActiveVehicle,
+                                onDismountTroops = viewModel::dismountTroopsFromActiveVehicle,
+                                onApproveGate = viewModel::approveGateInspection,
+                                onDenyGate = viewModel::denyGateInspection,
+                                onTriggerFormation = viewModel::triggerMorningFormation,
+                                onInspectFormation = viewModel::inspectMorningFormation
                             )
                         }
                     }
                 }
             }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        enforceLandscapeOrientation()
+        configureImmersiveMode()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        enforceLandscapeOrientation()
+    }
+
+    private fun enforceLandscapeOrientation() {
+        if (requestedOrientation != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         }
     }
 
@@ -231,6 +291,7 @@ class MainActivity : ComponentActivity() {
 
     private fun persistAllState() {
         TimePreferences.save(this, viewModel.worldTimeController.snapshotSettings())
+        WeatherPreferences.save(this, viewModel.weatherController.snapshotSettings())
         val progress = viewModel.snapshotSavedProgress()
         if (progress.hasSavedSession) {
             persistProgress(progress)

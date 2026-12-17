@@ -16,6 +16,9 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.sin
 
+import com.example.world.FormationPhase
+import com.example.world.GateInspectionRecord
+import com.example.world.HelicopterFlightPhase
 import com.example.world.NightRoutinePhase
 
 enum class CameraMode {
@@ -35,7 +38,10 @@ data class VehicleFleetTelemetry(
     val conditionPercent: Int,
     val headlightsOn: Boolean,
     val isOccupied: Boolean,
-    val speedKmh: Int
+    val speedKmh: Int,
+    val isTracked: Boolean = false,
+    val passengerCount: Int = 0,
+    val passengerCapacity: Int = 0
 )
 
 enum class PlayerPosture(val label: String) {
@@ -174,7 +180,37 @@ data class SimulationSnapshot(
     val kitchenStaffCount: Int = 6,
     val hospitalStaffCount: Int = 5,
     val hospitalPatientCount: Int = 4,
-    val commandRoomPersonnelCount: Int = 7
+    val commandRoomPersonnelCount: Int = 7,
+    // Phase 09 Advanced Base Life, Dynamic Weather, Airfield, Seat Adjust, Troop Transport & Gate Traffic Telemetry
+    val autoTimeEnabled: Boolean = true,
+    val weatherEnabled: Boolean = true,
+    val weatherAutoChanges: Boolean = true,
+    val weatherCondition: WeatherCondition = WeatherCondition.PARTLY_CLOUDY,
+    val weatherIntensity: Float = 0.72f,
+    val formationPhase: FormationPhase = FormationPhase.INACTIVE,
+    val formationPresentCount: Int = 0,
+    val formationExpectedCount: Int = 0,
+    val formationCommanderInspected: Boolean = false,
+    val formationAnnouncementEn: String = "",
+    val formationAnnouncementAr: String = "",
+    val airfieldHeliPhase: HelicopterFlightPhase = HelicopterFlightPhase.LANDED_SERVICING,
+    val airfieldHeliAirborne: Boolean = false,
+    val airfieldFlightsCompleted: Int = 0,
+    val activeVehicleId: String? = null,
+    val activeVehicleSeatForeAft: Float = 0f,
+    val activeVehicleSeatHeight: Float = 0f,
+    val activeVehiclePassengerCount: Int = 0,
+    val activeVehiclePassengerCapacity: Int = 0,
+    val totalBoardedTroops: Int = 0,
+    val gateIncomingQueue: Int = 0,
+    val gateOutgoingQueue: Int = 0,
+    val gateApprovedCount: Int = 0,
+    val gateDeniedCount: Int = 0,
+    val gateOutgoingTotalCount: Int = 0,
+    val pendingGateInspection: GateInspectionRecord? = null,
+    val recentIncomingGateLogs: List<GateInspectionRecord> = emptyList(),
+    val recentOutgoingGateLogs: List<GateInspectionRecord> = emptyList(),
+    val nearMainGateCheckpoint: Boolean = false
 )
 
 /**
@@ -240,6 +276,17 @@ class TpsController {
     @Volatile private var pendingToggleLeftTurn = false
     @Volatile private var pendingToggleRightTurn = false
     @Volatile private var pendingToggleVehicleCamera = false
+    // Phase 09: Driver Seat Adjustment, Troop Transport, Gate Inspection & Formation Commands
+    @Volatile private var pendingSeatDeltaFore = 0f
+    @Volatile private var pendingSeatDeltaHeight = 0f
+    @Volatile private var pendingSeatReset = false
+    @Volatile var pendingLoadTroops = false
+    @Volatile var pendingDismountTroops = false
+    @Volatile var pendingApproveGate = false
+    @Volatile var pendingDenyGate = false
+    @Volatile var pendingInspectFormation = false
+    @Volatile var pendingTriggerFormation = false
+    @Volatile var onSeatOffsetSaved: ((String, SeatAdjustment) -> Unit)? = null
 
     // Phase 03 Interactive Control Room & Maintenance Station State
     @Volatile var activeStation: InteractiveStation? = null; private set
@@ -420,6 +467,21 @@ class TpsController {
     fun triggerToggleRightTurnSignal() { pendingToggleRightTurn = true }
     fun triggerToggleVehicleCameraMode() { pendingToggleVehicleCamera = true }
 
+    // --- Phase 09 Driver Seat, Troop Transport, Gate Checkpoint & Formation Commands ---
+    fun adjustActiveDriverSeat(deltaForeAft: Float, deltaHeight: Float) {
+        synchronized(orbitLock) {
+            pendingSeatDeltaFore += deltaForeAft
+            pendingSeatDeltaHeight += deltaHeight
+        }
+    }
+    fun resetActiveDriverSeat() { pendingSeatReset = true }
+    fun requestLoadTroops() { pendingLoadTroops = true }
+    fun requestDismountTroops() { pendingDismountTroops = true }
+    fun requestApproveGateInspection() { pendingApproveGate = true }
+    fun requestDenyGateInspection() { pendingDenyGate = true }
+    fun requestInspectMorningFormation() { pendingInspectFormation = true }
+    fun requestTriggerMorningFormation() { pendingTriggerFormation = true }
+
     // --- Phase 03 Control Room & Maintenance Actions ---
     fun triggerExitStation() { pendingExitStation = true }
     fun triggerArmLaunch() { pendingArmLaunch = true }
@@ -455,8 +517,8 @@ class TpsController {
                 vehicleCameraMode = VehicleCameraMode.TPS_CHASE
             }
             activeStation = null
-            playerX = pose[0].coerceIn(-160f, 160f)
-            playerZ = pose[2].coerceIn(-140f, 152f)
+            playerX = pose[0].coerceIn(-160f, 226f)
+            playerZ = pose[2].coerceIn(-140f, 320f)
             playerY = sampleFloorY(playerX, playerZ, floorZones).coerceAtLeast(pose[1].coerceIn(0f, 12f))
             playerYawDeg = pose[3]
             cameraYawDeg = pose[3]
@@ -995,6 +1057,26 @@ class TpsController {
             pendingToggleVehicleCamera = false
         }
 
+        // Phase 09: Process adjustable 3D driver seat movements (clamped safely & persisted per vehicle!)
+        val dSeatFore: Float
+        val dSeatHeight: Float
+        synchronized(orbitLock) {
+            dSeatFore = pendingSeatDeltaFore
+            dSeatHeight = pendingSeatDeltaHeight
+            pendingSeatDeltaFore = 0f
+            pendingSeatDeltaHeight = 0f
+        }
+        if (pendingSeatReset) {
+            vehicle.applySeatAdjustment(SeatAdjustment(0f, 0f))
+            onSeatOffsetSaved?.invoke(vehicle.id, vehicle.currentSeatAdjustment())
+            audioEngine?.playConsoleBeep()
+            pendingSeatReset = false
+        } else if (abs(dSeatFore) > 0.0001f || abs(dSeatHeight) > 0.0001f) {
+            vehicle.adjustDriverSeat(dSeatFore, dSeatHeight)
+            onSeatOffsetSaved?.invoke(vehicle.id, vehicle.currentSeatAdjustment())
+            audioEngine?.playConsoleBeep()
+        }
+
         // Gently recenter cockpit head-look when driving forward
         if (vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR && abs(vehicle.speedMps) > 2.5f) {
             cockpitLookYawOffset *= exp(-1.6f * dt)
@@ -1232,8 +1314,13 @@ class TpsController {
                 else -> 4.3f             // Natural walking pace
             }
             val speed = baseSpeed * inputMag
-            var nextX = (playerX + nx * speed * dt).coerceIn(-162f, 162f)
-            var nextZ = (playerZ + nz * speed * dt).coerceIn(-142f, 155f)
+            val rawNextX = playerX + nx * speed * dt
+            val rawNextZ = playerZ + nz * speed * dt
+            // Phase 09: Expand on-foot walkable bounds seamlessly into East Military Airfield (SEC-K) & Extended Desert Road
+            val maxWalkX = if (rawNextZ in -12f..64f) 224f else 162f
+            val maxWalkZ = if (abs(rawNextX) < 18f) 312f else 155f
+            var nextX = rawNextX.coerceIn(-162f, maxWalkX)
+            var nextZ = rawNextZ.coerceIn(-142f, maxWalkZ)
 
             // Smooth AABB collision sliding against static walls, closed doors, AND parked drivable vehicles
             val playerRadius = 0.50f

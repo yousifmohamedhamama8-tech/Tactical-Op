@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.engine.BaseAudioEngine
+import com.example.engine.DynamicWeatherController
 import com.example.engine.GraphicsQuality
 import com.example.engine.MilitaryBaseRenderer
 import com.example.engine.SimulationSnapshot
@@ -29,6 +30,7 @@ fun MilitaryBaseViewport(
     controller: TpsController,
     audioEngine: BaseAudioEngine,
     worldTimeController: WorldTimeController,
+    weatherController: DynamicWeatherController = remember { DynamicWeatherController() },
     graphicsQuality: GraphicsQuality,
     timeOfDay: TimeOfDay,
     language: AppLanguage = AppLanguage.ENGLISH,
@@ -39,12 +41,13 @@ fun MilitaryBaseViewport(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
-    val renderer = remember(controller, audioEngine, worldTimeController) {
+    val renderer = remember(controller, audioEngine, worldTimeController, weatherController) {
         MilitaryBaseRenderer(
             controller = controller,
             audioEngine = audioEngine,
             onTelemetryUpdate = onTelemetryUpdate,
             worldTimeController = worldTimeController,
+            weatherController = weatherController,
             appContext = context.applicationContext
         )
     }

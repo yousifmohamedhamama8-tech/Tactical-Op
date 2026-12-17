@@ -50,7 +50,7 @@ class Phase07SimulationTest {
     fun vehicleCockpitGaugesRespondSmoothlyWithoutSuddenJumps() {
         val mgr = DrivableVehicleManager()
         mgr.populateFleet()
-        assertEquals(6, mgr.vehicles.size)
+        assertEquals(9, mgr.vehicles.size)
 
         val veh = mgr.vehicles.first()
         assertEquals("N", veh.gearCode())

@@ -36,8 +36,12 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DirectionsCar
+import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Highlight
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -99,9 +103,14 @@ fun VehicleDrivingHudOverlay(
     onToggleLeftTurn: () -> Unit,
     onToggleRightTurn: () -> Unit,
     onExitVehicle: () -> Unit,
+    onAdjustSeat: (Float, Float) -> Unit = { _, _ -> },
+    onResetSeat: () -> Unit = {},
+    onLoadTroops: () -> Unit = {},
+    onDismountTroops: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val p9 = strings.p9
     val isCockpit = snapshot.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR
     val leftBlinkLit = snapshot.activeVehicleLeftTurnOn && snapshot.turnSignalBlinkOn
     val rightBlinkLit = snapshot.activeVehicleRightTurnOn && snapshot.turnSignalBlinkOn
@@ -173,6 +182,154 @@ fun VehicleDrivingHudOverlay(
                                     modifier = Modifier.padding(bottom = 3.dp)
                                 )
                             }
+                        }
+                    }
+                }
+            }
+
+            // CENTER-LEFT: Troop Transport Boarding / Dismount Cluster (APC-8 & M-600 only)
+            if (snapshot.activeVehiclePassengerCapacity > 0) {
+                CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+                    Surface(
+                        color = TacticalSurface.copy(alpha = 0.86f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, TacticalCyan.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .align(Alignment.CenterStart)
+                            .padding(start = 10.dp)
+                            .testTag("troop_transport_hud_card")
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.padding(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(Icons.Filled.Groups, contentDescription = null, tint = TacticalCyan, modifier = Modifier.size(16.dp))
+                                Text(
+                                    text = "${p9.troopsLabel}: ${snapshot.activeVehiclePassengerCount}/${snapshot.activeVehiclePassengerCapacity}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = TacticalCyan
+                                )
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Surface(
+                                    color = TacticalOlive,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(
+                                            enabled = snapshot.activeVehiclePassengerCount < snapshot.activeVehiclePassengerCapacity,
+                                            onClick = onLoadTroops
+                                        )
+                                        .testTag("troop_load_btn")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = p9.btnLoadTroops,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF121714)
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    color = if (snapshot.activeVehiclePassengerCount > 0) DesertGold else Color(0x55121A17),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, if (snapshot.activeVehiclePassengerCount > 0) DesertGold else TacticalBorder),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(
+                                            enabled = snapshot.activeVehiclePassengerCount > 0,
+                                            onClick = onDismountTroops
+                                        )
+                                        .testTag("troop_dismount_btn")
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = p9.btnDismountTroops,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = if (snapshot.activeVehiclePassengerCount > 0) Color(0xFF121714) else TacticalTextSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // CENTER-RIGHT: Cockpit 3D Adjustable Driver Seat Controls (shown ONLY in Cockpit View, zero windshield obstruction)
+            if (isCockpit) {
+                Surface(
+                    color = TacticalSurface.copy(alpha = 0.84f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.65f)),
+                    modifier = Modifier
+                        .align(Alignment.CenterEnd)
+                        .padding(end = 10.dp)
+                        .testTag("cockpit_seat_adjust_panel")
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(6.dp)
+                    ) {
+                        Text(
+                            text = p9.seatAdjustTitle,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = DesertGold
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SeatAdjustKey(
+                                label = p9.seatFwd,
+                                contentDesc = p9.cdSeatFwd,
+                                testTag = "seat_fwd_btn",
+                                onClick = { onAdjustSeat(0.025f, 0f) }
+                            )
+                            SeatAdjustKey(
+                                label = p9.seatUp,
+                                contentDesc = p9.cdSeatUp,
+                                testTag = "seat_up_btn",
+                                icon = Icons.Filled.KeyboardArrowUp,
+                                onClick = { onAdjustSeat(0f, 0.02f) }
+                            )
+                            SeatAdjustKey(
+                                label = p9.seatReset,
+                                contentDesc = p9.cdSeatReset,
+                                testTag = "seat_reset_btn",
+                                icon = Icons.Filled.RestartAlt,
+                                accent = TacticalCyan,
+                                onClick = onResetSeat
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            SeatAdjustKey(
+                                label = p9.seatBack,
+                                contentDesc = p9.cdSeatBack,
+                                testTag = "seat_back_btn",
+                                onClick = { onAdjustSeat(-0.025f, 0f) }
+                            )
+                            SeatAdjustKey(
+                                label = p9.seatDown,
+                                contentDesc = p9.cdSeatDown,
+                                testTag = "seat_down_btn",
+                                icon = Icons.Filled.KeyboardArrowDown,
+                                onClick = { onAdjustSeat(0f, -0.02f) }
+                            )
                         }
                     }
                 }
@@ -432,6 +589,48 @@ fun VehicleDrivingHudOverlay(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SeatAdjustKey(
+    label: String,
+    contentDesc: String,
+    testTag: String,
+    onClick: () -> Unit,
+    icon: androidx.compose.ui.graphics.vector.ImageVector? = null,
+    accent: Color = DesertGold
+) {
+    Surface(
+        color = Color(0x88151F1C),
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, accent.copy(alpha = 0.7f)),
+        modifier = Modifier
+            .size(48.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .clickable(onClick = onClick)
+            .testTag(testTag)
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier.fillMaxSize()
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDesc,
+                    tint = accent,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                fontWeight = FontWeight.ExtraBold,
+                color = TacticalTextPrimary
+            )
         }
     }
 }

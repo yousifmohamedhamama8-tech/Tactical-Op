@@ -32,9 +32,9 @@ object GameProgressPreferences {
     fun load(context: Context): SavedGameProgress {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val hasSaved = prefs.getBoolean(KEY_HAS_SAVED, false)
-        val px = prefs.getFloat(KEY_PLAYER_X, 0f).coerceIn(-160f, 160f)
+        val px = prefs.getFloat(KEY_PLAYER_X, 0f).coerceIn(-160f, 226f)
         val py = prefs.getFloat(KEY_PLAYER_Y, 0f).coerceIn(0f, 12f)
-        val pz = prefs.getFloat(KEY_PLAYER_Z, 104f).coerceIn(-140f, 152f)
+        val pz = prefs.getFloat(KEY_PLAYER_Z, 104f).coerceIn(-140f, 320f)
         val yaw = prefs.getFloat(KEY_PLAYER_YAW, 180f)
         val sectorId = prefs.getString(KEY_SECTOR_ID, "main_entrance") ?: "main_entrance"
         val qualityName = prefs.getString(KEY_QUALITY, GraphicsQuality.HIGH.name)
@@ -84,6 +84,47 @@ object GameProgressPreferences {
         prefs.edit()
             .putString(KEY_QUALITY, graphicsQuality.name)
             .putBoolean(KEY_AUDIO_MUTED, isAudioMuted)
+            .apply()
+    }
+}
+
+/**
+ * Phase 09: Per-vehicle Driver Seat Position adjustment offsets (persisted independently per vehicle ID).
+ * Safe ergonomic bounds guarantee the 3D seat mesh and driver eye camera never clip into the dashboard or steering wheel.
+ */
+data class SeatAdjustment(
+    val foreAft: Float = 0f,
+    val height: Float = 0f
+) {
+    fun clamped(): SeatAdjustment = SeatAdjustment(
+        foreAft = foreAft.coerceIn(MIN_FORE_AFT, MAX_FORE_AFT),
+        height = height.coerceIn(MIN_HEIGHT, MAX_HEIGHT)
+    )
+
+    companion object {
+        const val MIN_FORE_AFT = -0.14f
+        const val MAX_FORE_AFT = 0.12f
+        const val MIN_HEIGHT = -0.08f
+        const val MAX_HEIGHT = 0.10f
+    }
+}
+
+object SeatPositionPreferences {
+    private const val PREFS_NAME = "iron_base_seat_positions_v1"
+
+    fun load(context: Context, vehicleId: String): SeatAdjustment {
+        val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val fore = prefs.getFloat("${vehicleId}_fore", 0f)
+        val height = prefs.getFloat("${vehicleId}_height", 0f)
+        return SeatAdjustment(fore, height).clamped()
+    }
+
+    fun save(context: Context, vehicleId: String, adjustment: SeatAdjustment) {
+        val safe = adjustment.clamped()
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat("${vehicleId}_fore", safe.foreAft)
+            .putFloat("${vehicleId}_height", safe.height)
             .apply()
     }
 }

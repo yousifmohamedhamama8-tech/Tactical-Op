@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.GraphicsQuality
 import com.example.engine.TimeOfDay
+import com.example.engine.WeatherCondition
 import com.example.ui.theme.DesertGold
 import com.example.ui.theme.DesertGoldDim
 import com.example.ui.theme.RajdhaniFontFamily
@@ -143,6 +144,11 @@ fun IronBaseMainMenuOverlay(
     onSetAutoTimeProgression: (Boolean) -> Unit,
     onToggleTimePaused: () -> Unit,
     onSetManualTimeHours: (Float) -> Unit,
+    onResetWorldTime: () -> Unit = {},
+    onSetWeatherEnabled: (Boolean) -> Unit = {},
+    onSetWeatherAuto: (Boolean) -> Unit = {},
+    onSelectWeatherCondition: (WeatherCondition) -> Unit = {},
+    onSetWeatherIntensity: (Float) -> Unit = {},
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleAudioMute: () -> Unit,
     onExitApp: () -> Unit
@@ -239,6 +245,11 @@ fun IronBaseMainMenuOverlay(
                                 onSetAutoTimeProgression = onSetAutoTimeProgression,
                                 onToggleTimePaused = onToggleTimePaused,
                                 onSetManualTimeHours = onSetManualTimeHours,
+                                onResetWorldTime = onResetWorldTime,
+                                onSetWeatherEnabled = onSetWeatherEnabled,
+                                onSetWeatherAuto = onSetWeatherAuto,
+                                onSelectWeatherCondition = onSelectWeatherCondition,
+                                onSetWeatherIntensity = onSetWeatherIntensity,
                                 onToggleAudioMute = onToggleAudioMute,
                                 onClose = { activeSubPage = MainMenuSubPage.NONE }
                             )
@@ -773,6 +784,11 @@ private fun MenuSettingsSubPanel(
     onSetAutoTimeProgression: (Boolean) -> Unit,
     onToggleTimePaused: () -> Unit,
     onSetManualTimeHours: (Float) -> Unit,
+    onResetWorldTime: () -> Unit,
+    onSetWeatherEnabled: (Boolean) -> Unit,
+    onSetWeatherAuto: (Boolean) -> Unit,
+    onSelectWeatherCondition: (WeatherCondition) -> Unit,
+    onSetWeatherIntensity: (Float) -> Unit,
     onToggleAudioMute: () -> Unit,
     onClose: () -> Unit
 ) {
@@ -946,37 +962,81 @@ private fun MenuSettingsSubPanel(
 
                 Spacer(modifier = Modifier.height(6.dp))
 
-                Surface(
-                    color = if (uiState.isTimePaused) DesertGold else Color(0x70121A17),
-                    shape = RoundedCornerShape(8.dp),
-                    border = BorderStroke(1.dp, if (uiState.isTimePaused) DesertGold else TacticalBorder),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(onClick = onToggleTimePaused)
-                        .testTag("menu_time_pause_button")
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                        modifier = Modifier.fillMaxSize()
+                    Surface(
+                        color = if (uiState.isTimePaused) DesertGold else Color(0x70121A17),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, if (uiState.isTimePaused) DesertGold else TacticalBorder),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onToggleTimePaused)
+                            .testTag("menu_time_pause_button")
                     ) {
-                        Icon(
-                            imageVector = if (uiState.isTimePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                            contentDescription = null,
-                            tint = if (uiState.isTimePaused) Color(0xFF121714) else TacticalCyan,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text(
-                            text = if (uiState.isTimePaused) strings.btnResumeTime else strings.btnPauseTime,
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (uiState.isTimePaused) Color(0xFF121714) else TacticalTextPrimary
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.isTimePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                contentDescription = null,
+                                tint = if (uiState.isTimePaused) Color(0xFF121714) else TacticalCyan,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = if (uiState.isTimePaused) strings.btnResumeTime else strings.btnPauseTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (uiState.isTimePaused) Color(0xFF121714) else TacticalTextPrimary
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = Color(0x70121A17),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.65f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onResetWorldTime)
+                            .testTag("menu_reset_time_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.RestartAlt,
+                                contentDescription = null,
+                                tint = DesertGold,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = strings.p9.btnResetTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = DesertGold,
+                                maxLines = 1
+                            )
+                        }
                     }
                 }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = strings.p9.cycleInfoLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalTextSecondary
+                )
 
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
@@ -1042,6 +1102,21 @@ private fun MenuSettingsSubPanel(
                         }
                     }
                 }
+            }
+
+            // Independent Dynamic Weather Section
+            item {
+                HorizontalDivider(color = TacticalBorder.copy(alpha = 0.5f))
+                Spacer(modifier = Modifier.height(4.dp))
+                DynamicWeatherSettingsSection(
+                    weatherSettings = uiState.weatherSettings,
+                    activeCondition = uiState.snapshot.weatherCondition,
+                    tagPrefix = "menu",
+                    onSetWeatherEnabled = onSetWeatherEnabled,
+                    onSetWeatherAuto = onSetWeatherAuto,
+                    onSelectWeatherCondition = onSelectWeatherCondition,
+                    onSetWeatherIntensity = onSetWeatherIntensity
+                )
             }
         }
     }

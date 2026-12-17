@@ -55,5 +55,6 @@
     <string name="zone_missile_unit">Ballistic Missile Unit Zone</string>
     <string name="zone_training_area">Training Ground &amp; Track</string>
     <string name="zone_support_facilities">Medical, Canteen &amp; Utilities</string>
+    <string name="zone_airfield">Military Airfield &amp; Helipad</string>
     <string name="zone_perimeter_tower">Perimeter Watchtower &amp; Road</string>
 </resources>

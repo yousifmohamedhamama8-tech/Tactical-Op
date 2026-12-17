@@ -41,10 +41,12 @@ import androidx.compose.material.icons.filled.FlightTakeoff
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.MilitaryTech
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PersonPin
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material.icons.filled.Visibility
@@ -84,6 +86,7 @@ import com.example.engine.CameraMode
 import com.example.engine.GraphicsQuality
 import com.example.engine.SimulationSnapshot
 import com.example.engine.TimeOfDay
+import com.example.engine.WeatherCondition
 import com.example.ui.theme.DesertGold
 import com.example.ui.theme.TacticalBorder
 import com.example.ui.theme.TacticalCyan
@@ -93,6 +96,7 @@ import com.example.ui.theme.TacticalSurfaceElevated
 import com.example.ui.theme.TacticalTextPrimary
 import com.example.ui.theme.TacticalTextSecondary
 import com.example.world.BaseSectorsMetadata
+import com.example.world.FormationPhase
 import com.example.world.NightRoutinePhase
 import com.example.world.SectorZoneInfo
 import com.example.world.StationType
@@ -143,7 +147,20 @@ fun TacticalHudOverlay(
     onToggleAudioMute: () -> Unit,
     onResetCamera: () -> Unit,
     onToggleHud: () -> Unit,
-    onReturnToMainMenu: () -> Unit
+    onReturnToMainMenu: () -> Unit,
+    onResetWorldTime: () -> Unit = {},
+    onSetWeatherEnabled: (Boolean) -> Unit = {},
+    onSetWeatherAuto: (Boolean) -> Unit = {},
+    onSelectWeatherCondition: (WeatherCondition) -> Unit = {},
+    onSetWeatherIntensity: (Float) -> Unit = {},
+    onAdjustSeat: (Float, Float) -> Unit = { _, _ -> },
+    onResetSeat: () -> Unit = {},
+    onLoadTroops: () -> Unit = {},
+    onDismountTroops: () -> Unit = {},
+    onApproveGate: () -> Unit = {},
+    onDenyGate: () -> Unit = {},
+    onTriggerFormation: () -> Unit = {},
+    onInspectFormation: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
 
@@ -205,28 +222,42 @@ fun TacticalHudOverlay(
                 val showNightPill = uiState.snapshot.nightRoutinePhase != NightRoutinePhase.DAYTIME &&
                     !uiState.snapshot.isDrivingVehicle &&
                     uiState.snapshot.activeStationType == null
-                val showLunchPill = !showNightPill &&
+                val showFormationPill = !showNightPill &&
+                    uiState.snapshot.formationPhase != FormationPhase.INACTIVE &&
+                    !uiState.snapshot.isDrivingVehicle &&
+                    uiState.snapshot.activeStationType == null
+                val showLunchPill = !showNightPill && !showFormationPill &&
                     uiState.snapshot.lunchRoutineActive &&
                     !uiState.snapshot.isDrivingVehicle &&
                     uiState.snapshot.activeStationType == null
 
                 if (showNightPill) {
                     NightlyRoutineStatusPill(snapshot = uiState.snapshot)
+                } else if (showFormationPill) {
+                    MorningFormationStatusPill(snapshot = uiState.snapshot)
                 } else if (showLunchPill) {
                     LunchRoutineStatusPill(snapshot = uiState.snapshot)
                 }
                 SaluteNotificationBanner(
                     message = uiState.snapshot.saluteBannerText,
-                    modifier = Modifier.padding(top = if (!showNightPill && !showLunchPill) 46.dp else 0.dp)
+                    modifier = Modifier.padding(top = if (!showNightPill && !showFormationPill && !showLunchPill) 46.dp else 0.dp)
                 )
             }
 
-            // 2. TOP-RIGHT: Tactical Action Controls (Sectors, Settings, Camera Mode, Audio, Reset, Hide HUD)
+            // 2. TOP-RIGHT: Tactical Action Controls (Commander, Sectors, Settings, Camera Mode, Audio, Reset, Hide HUD)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.align(Alignment.TopEnd)
             ) {
+                HudActionPill(
+                    icon = Icons.Filled.MilitaryTech,
+                    label = strings.p9.btnCommander,
+                    contentDescription = strings.p9.cdCommander,
+                    isActive = uiState.activePanel == HudPanel.COMMANDER,
+                    testTag = "hud_commander_btn",
+                    onClick = { onTogglePanel(HudPanel.COMMANDER) }
+                )
                 HudActionPill(
                     icon = Icons.Filled.Map,
                     label = strings.btnSectors,
@@ -357,7 +388,11 @@ fun TacticalHudOverlay(
                 onToggleCameraMode = onToggleVehicleCameraMode,
                 onToggleLeftTurn = onToggleVehicleLeftTurn,
                 onToggleRightTurn = onToggleVehicleRightTurn,
-                onExitVehicle = onExitVehicle
+                onExitVehicle = onExitVehicle,
+                onAdjustSeat = onAdjustSeat,
+                onResetSeat = onResetSeat,
+                onLoadTroops = onLoadTroops,
+                onDismountTroops = onDismountTroops
             )
         } else {
             // Mode C: Standard On-Foot TPS Controls + Contextual Weapon Controls (when equipped)
@@ -376,7 +411,7 @@ fun TacticalHudOverlay(
                     .padding(start = 8.dp, bottom = 6.dp)
             )
 
-            // 4. BOTTOM-CENTER: Unified Context Interaction Pill + Subtle Control Hint Strip
+            // 4. BOTTOM-CENTER: Contextual Gate Inspection Card (when near Main Gate) + Unified Interaction Pill + Subtle Hint Strip
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -384,6 +419,18 @@ fun TacticalHudOverlay(
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 4.dp)
             ) {
+                val pendingGate = snap.pendingGateInspection
+                if (snap.nearMainGateCheckpoint && pendingGate != null && uiState.activePanel == HudPanel.NONE) {
+                    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+                        GateInspectionActionCard(
+                            record = pendingGate,
+                            isArabic = strings.language == AppLanguage.ARABIC,
+                            onApprove = onApproveGate,
+                            onDeny = onDenyGate,
+                            modifier = Modifier.width(340.dp)
+                        )
+                    }
+                }
                 ContextInteractionPill(
                     prompt = snap.interactionPrompt,
                     onInteract = onInteract
@@ -447,9 +494,9 @@ fun TacticalHudOverlay(
             }
         }
 
-        // 6. SLIDE-IN SIDE DRAWER: Sectors Fast Travel OR Graphics/Lighting Settings
+        // 6. SLIDE-IN SIDE DRAWER: Sectors Fast Travel OR Graphics/Lighting/Weather Settings
         AnimatedVisibility(
-            visible = uiState.activePanel != HudPanel.NONE,
+            visible = uiState.activePanel == HudPanel.SECTORS || uiState.activePanel == HudPanel.GRAPHICS,
             enter = slideInHorizontally(initialOffsetX = { it }) + fadeIn(),
             exit = slideOutHorizontally(targetOffsetX = { it }) + fadeOut(),
             modifier = Modifier
@@ -462,19 +509,41 @@ fun TacticalHudOverlay(
                     onSelectSector = onSelectSector,
                     onClose = onClosePanel
                 )
-                    HudPanel.GRAPHICS -> GraphicsAndLightingPanel(
-                        uiState = uiState,
-                        onSelectQuality = onSelectQuality,
-                        onSelectTimeOfDay = onSelectTimeOfDay,
-                        onSetAutoTimeProgression = onSetAutoTimeProgression,
-                        onToggleTimePaused = onToggleTimePaused,
-                        onSetManualTimeHours = onSetManualTimeHours,
-                        onSelectLanguage = onSelectLanguage,
-                        onClose = onClosePanel
-                    )
-                    HudPanel.NONE -> Unit
-                }
+                HudPanel.GRAPHICS -> GraphicsAndLightingPanel(
+                    uiState = uiState,
+                    onSelectQuality = onSelectQuality,
+                    onSelectTimeOfDay = onSelectTimeOfDay,
+                    onSetAutoTimeProgression = onSetAutoTimeProgression,
+                    onToggleTimePaused = onToggleTimePaused,
+                    onSetManualTimeHours = onSetManualTimeHours,
+                    onResetWorldTime = onResetWorldTime,
+                    onSetWeatherEnabled = onSetWeatherEnabled,
+                    onSetWeatherAuto = onSetWeatherAuto,
+                    onSelectWeatherCondition = onSelectWeatherCondition,
+                    onSetWeatherIntensity = onSetWeatherIntensity,
+                    onSelectLanguage = onSelectLanguage,
+                    onClose = onClosePanel
+                )
+                else -> Unit
             }
+        }
+
+        // 7. COMMANDER MODE LIVE OVERVIEW OVERLAY
+        if (uiState.activePanel == HudPanel.COMMANDER) {
+            CommanderOverviewPanel(
+                uiState = uiState,
+                onTriggerFormation = onTriggerFormation,
+                onInspectFormation = onInspectFormation,
+                onSetWeatherEnabled = onSetWeatherEnabled,
+                onSetWeatherAuto = onSetWeatherAuto,
+                onSelectWeatherCondition = onSelectWeatherCondition,
+                onSetWeatherIntensity = onSetWeatherIntensity,
+                onApproveGate = onApproveGate,
+                onDenyGate = onDenyGate,
+                onJumpToSector = onSelectSector,
+                onClose = onClosePanel
+            )
+        }
         }
     }
 }
@@ -904,6 +973,11 @@ private fun GraphicsAndLightingPanel(
     onSetAutoTimeProgression: (Boolean) -> Unit,
     onToggleTimePaused: () -> Unit,
     onSetManualTimeHours: (Float) -> Unit,
+    onResetWorldTime: () -> Unit,
+    onSetWeatherEnabled: (Boolean) -> Unit,
+    onSetWeatherAuto: (Boolean) -> Unit,
+    onSelectWeatherCondition: (WeatherCondition) -> Unit,
+    onSetWeatherIntensity: (Float) -> Unit,
     onSelectLanguage: (AppLanguage) -> Unit,
     onClose: () -> Unit
 ) {
@@ -1112,38 +1186,82 @@ private fun GraphicsAndLightingPanel(
 
                     Spacer(modifier = Modifier.height(6.dp))
 
-                    // Pause / Resume Time Button (48.dp touch target)
-                    Surface(
-                        color = if (uiState.isTimePaused) DesertGold else Color(0x66121A17),
-                        shape = RoundedCornerShape(8.dp),
-                        border = BorderStroke(1.dp, if (uiState.isTimePaused) DesertGold else TacticalBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .clickable(onClick = onToggleTimePaused)
-                            .testTag("time_pause_resume_button")
+                    // Pause/Resume + Reset Time Buttons (48.dp touch targets)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
-                            modifier = Modifier.fillMaxSize()
+                        Surface(
+                            color = if (uiState.isTimePaused) DesertGold else Color(0x66121A17),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (uiState.isTimePaused) DesertGold else TacticalBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onToggleTimePaused)
+                                .testTag("time_pause_resume_button")
                         ) {
-                            Icon(
-                                imageVector = if (uiState.isTimePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                contentDescription = null,
-                                tint = if (uiState.isTimePaused) Color(0xFF121714) else TacticalCyan,
-                                modifier = Modifier.size(18.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = if (uiState.isTimePaused) strings.btnResumeTime else strings.btnPauseTime,
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.ExtraBold,
-                                color = if (uiState.isTimePaused) Color(0xFF121714) else TacticalTextPrimary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    imageVector = if (uiState.isTimePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                    contentDescription = null,
+                                    tint = if (uiState.isTimePaused) Color(0xFF121714) else TacticalCyan,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = if (uiState.isTimePaused) strings.btnResumeTime else strings.btnPauseTime,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (uiState.isTimePaused) Color(0xFF121714) else TacticalTextPrimary
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = Color(0x66121A17),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.65f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable(onClick = onResetWorldTime)
+                                .testTag("settings_reset_time_btn")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                                modifier = Modifier.fillMaxSize()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.RestartAlt,
+                                    contentDescription = null,
+                                    tint = DesertGold,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text(
+                                    text = strings.p9.btnResetTime,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = DesertGold,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = strings.p9.cycleInfoLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TacticalTextSecondary
+                    )
 
                     Spacer(modifier = Modifier.height(8.dp))
 
@@ -1217,6 +1335,21 @@ private fun GraphicsAndLightingPanel(
                             }
                         }
                     }
+                }
+
+                // Independent Dynamic Weather Section
+                item {
+                    HorizontalDivider(color = TacticalBorder.copy(alpha = 0.6f))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    DynamicWeatherSettingsSection(
+                        weatherSettings = uiState.weatherSettings,
+                        activeCondition = uiState.snapshot.weatherCondition,
+                        tagPrefix = "hud",
+                        onSetWeatherEnabled = onSetWeatherEnabled,
+                        onSetWeatherAuto = onSetWeatherAuto,
+                        onSelectWeatherCondition = onSelectWeatherCondition,
+                        onSetWeatherIntensity = onSetWeatherIntensity
+                    )
                 }
 
                 item {
@@ -1337,6 +1470,45 @@ private fun LunchRoutineStatusPill(snapshot: SimulationSnapshot) {
                 )
                 Text(
                     text = "| ${strings.lunchDiningLabel}: ${snapshot.lunchDiningCount}  •  ${strings.lunchQueueLabel}: ${snapshot.lunchQueueCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalTextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MorningFormationStatusPill(snapshot: SimulationSnapshot) {
+    val strings = LocalAppStrings.current
+    val p9 = strings.p9
+    val accent = DesertGold
+    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+        Surface(
+            color = TacticalSurfaceElevated.copy(alpha = 0.88f),
+            shape = RoundedCornerShape(10.dp),
+            border = BorderStroke(1.dp, accent.copy(alpha = 0.82f)),
+            modifier = Modifier.testTag("morning_formation_status_pill")
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(accent)
+                )
+                Text(
+                    text = p9.formationBannerTitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = accent
+                )
+                Text(
+                    text = "| ${strings.translateFormationPhase(snapshot.formationPhase)}  •  ${p9.formationPresentLabel}: ${snapshot.formationPresentCount}/${snapshot.formationExpectedCount}",
                     style = MaterialTheme.typography.labelSmall,
                     color = TacticalTextSecondary
                 )

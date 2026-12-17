@@ -45,6 +45,7 @@ class ShaderLibrary {
     var uPbrHeadlightPosR = -1
     var uPbrHeadlightDir = -1
     var uPbrHeadlightIntensity = -1
+    var uPbrRainWetness = -1
 
     // Shadow Uniforms
     var uShadowLightMvp = -1
@@ -56,6 +57,11 @@ class ShaderLibrary {
     var uSkyZenith = -1
     var uSkyHorizon = -1
     var uSkyTime = -1
+    var uSkyMoonDir = -1
+    var uSkyNightFactor = -1
+    var uSkyCloudCover = -1
+    var uSkyWindStrength = -1
+    var uSkyDustIntensity = -1
 
     fun init() {
         release()
@@ -92,6 +98,7 @@ class ShaderLibrary {
         uPbrHeadlightPosR = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightPosR")
         uPbrHeadlightDir = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightDir")
         uPbrHeadlightIntensity = GLES30.glGetUniformLocation(pbrProgram, "uHeadlightIntensity")
+        uPbrRainWetness = GLES30.glGetUniformLocation(pbrProgram, "uRainWetness")
 
         uShadowLightMvp = GLES30.glGetUniformLocation(shadowProgram, "uLightMVP")
 
@@ -101,6 +108,11 @@ class ShaderLibrary {
         uSkyZenith = GLES30.glGetUniformLocation(skyProgram, "uSkyZenith")
         uSkyHorizon = GLES30.glGetUniformLocation(skyProgram, "uSkyHorizon")
         uSkyTime = GLES30.glGetUniformLocation(skyProgram, "uTime")
+        uSkyMoonDir = GLES30.glGetUniformLocation(skyProgram, "uMoonDir")
+        uSkyNightFactor = GLES30.glGetUniformLocation(skyProgram, "uNightFactor")
+        uSkyCloudCover = GLES30.glGetUniformLocation(skyProgram, "uCloudCover")
+        uSkyWindStrength = GLES30.glGetUniformLocation(skyProgram, "uWindStrength")
+        uSkyDustIntensity = GLES30.glGetUniformLocation(skyProgram, "uDustIntensity")
     }
 
     fun release() {
@@ -191,6 +203,11 @@ class ShaderLibrary {
             uniform vec3 uSkyZenith;
             uniform vec3 uSkyHorizon;
             uniform float uTime;
+            uniform vec3 uMoonDir;
+            uniform float uNightFactor;
+            uniform float uCloudCover;
+            uniform float uWindStrength;
+            uniform float uDustIntensity;
 
             float hash(vec2 p) {
                 return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
@@ -224,22 +241,63 @@ class ShaderLibrary {
                 vec3 dir = normalize((farClip.xyz / farClip.w) - (nearClip.xyz / nearClip.w));
 
                 float elev = clamp(dir.y, 0.0, 1.0);
-                float horizonCurve = pow(1.0 - elev, 2.4);
+                float horizonCurve = pow(1.0 - elev, 2.3);
                 vec3 sky = mix(uSkyZenith, uSkyHorizon, horizonCurve);
 
-                // Mie scattering solar glow + crisp solar disc
-                float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
-                float mieHalo = pow(sunDot, 10.0) * 0.32 + pow(sunDot, 96.0) * 0.55;
-                float sunDisc = smoothstep(0.9985, 0.9996, sunDot) * 2.2;
-                sky += uSunColor * (mieHalo + sunDisc);
+                float dayVis = clamp(1.0 - uNightFactor * 1.15, 0.0, 1.0);
+                float clearSkyVis = clamp(1.0 - uCloudCover * 0.78 - uDustIntensity * 0.65, 0.08, 1.0);
 
-                // Subtle high-altitude procedural clouds
-                if (dir.y > 0.03) {
-                    vec2 cloudUv = dir.xz / (dir.y + 0.14) * 1.15 + vec2(uTime * 0.004, uTime * 0.0015);
-                    float c = fbm(cloudUv);
-                    float cloudMask = smoothstep(0.50, 0.80, c) * smoothstep(0.03, 0.24, dir.y) * 0.35;
-                    vec3 cloudCol = mix(uSkyHorizon * 1.05, uSunColor * 1.15, pow(sunDot, 3.0) * 0.5 + 0.3);
-                    sky = mix(sky, cloudCol, cloudMask);
+                // Daytime Solar Disc & Mie Scattering Halo
+                float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+                float mieHalo = (pow(sunDot, 10.0) * 0.30 + pow(sunDot, 92.0) * 0.52) * clearSkyVis;
+                float sunDisc = smoothstep(0.9985, 0.9996, sunDot) * 2.25 * dayVis * clearSkyVis;
+                sky += uSunColor * (mieHalo * (0.35 + 0.65 * dayVis) + sunDisc);
+
+                // Phase 09 Nighttime Visible Moon & Twinkling Starfield
+                if (uNightFactor > 0.12 && dir.y > 0.02) {
+                    float nightVis = smoothstep(0.12, 0.72, uNightFactor) * clearSkyVis;
+                    float moonDot = max(dot(dir, normalize(uMoonDir)), 0.0);
+                    float moonHalo = pow(moonDot, 28.0) * 0.22 * nightVis;
+                    float moonDisc = smoothstep(0.9988, 0.9995, moonDot) * 1.65 * nightVis;
+                    vec3 moonCol = vec3(0.84, 0.90, 1.0);
+                    sky += moonCol * (moonHalo + moonDisc);
+
+                    // Crisp procedural night starfield
+                    vec2 starUv = floor(dir.xz / (dir.y + 0.35) * 180.0);
+                    float starSeed = hash(starUv);
+                    if (starSeed > 0.9945) {
+                        float twinkle = 0.65 + 0.35 * sin(uTime * 2.8 + starSeed * 628.0);
+                        float starElevMask = smoothstep(0.06, 0.38, dir.y);
+                        sky += vec3(0.86, 0.91, 1.0) * twinkle * starElevMask * nightVis * 0.95;
+                    }
+                }
+
+                // Phase 09 Animated Multi-Layer Drifting Clouds lit consistently by sun/moon/horizon
+                if (dir.y > 0.02) {
+                    float windRate = 0.005 + uWindStrength * 0.018;
+                    vec2 baseUv = dir.xz / (dir.y + 0.16);
+                    vec2 uv1 = baseUv * 1.05 + vec2(uTime * windRate, uTime * windRate * 0.35);
+                    vec2 uv2 = baseUv * 2.10 + vec2(uTime * windRate * 1.55 + 4.2, -uTime * windRate * 0.45);
+                    float c1 = fbm(uv1);
+                    float c2 = fbm(uv2);
+                    float cloudDensity = c1 * 0.72 + c2 * 0.28;
+
+                    float threshold = mix(0.68, 0.24, clamp(uCloudCover, 0.0, 1.0));
+                    float cloudMask = smoothstep(threshold, threshold + 0.32, cloudDensity) * smoothstep(0.02, 0.22, dir.y);
+                    cloudMask *= mix(0.28, 0.92, clamp(uCloudCover, 0.0, 1.0));
+
+                    vec3 cloudDay = mix(uSkyHorizon * 0.92, uSunColor * 1.08, pow(sunDot, 3.0) * 0.45 + 0.28);
+                    vec3 cloudStormDark = mix(cloudDay, uSkyZenith * 0.75 + vec3(0.14, 0.16, 0.18), clamp(uCloudCover * 0.65, 0.0, 0.75));
+                    vec3 cloudNight = mix(uSkyHorizon * 0.68, vec3(0.16, 0.21, 0.30), 0.55);
+                    vec3 cloudCol = mix(cloudStormDark, cloudNight, uNightFactor);
+                    sky = mix(sky, cloudCol, clamp(cloudMask, 0.0, 0.92));
+                }
+
+                // Desert dust horizon veil during dust storms
+                if (uDustIntensity > 0.02) {
+                    vec3 dustSky = mix(vec3(0.76, 0.61, 0.43), vec3(0.16, 0.13, 0.10), uNightFactor);
+                    float dustVeil = uDustIntensity * (0.28 + 0.55 * horizonCurve);
+                    sky = mix(sky, dustSky, clamp(dustVeil, 0.0, 0.78));
                 }
 
                 // Ground below horizon fallback
@@ -326,6 +384,7 @@ class ShaderLibrary {
             uniform vec3 uHeadlightPosR;
             uniform vec3 uHeadlightDir;
             uniform float uHeadlightIntensity;
+            uniform float uRainWetness;
 
             const float PI = 3.14159265359;
 
@@ -439,7 +498,16 @@ class ShaderLibrary {
 
                 float rough = clamp(uRoughness, 0.06, 0.98);
                 float metal = clamp(uMetallic, 0.0, 1.0);
+                // Phase 09 Dynamic Rain Wetness: upward-facing exterior roads/aprons darken slightly & gain glossy reflections
+                float wetSurfaceMask = clamp(uRainWetness, 0.0, 1.0) * smoothstep(0.75, 0.96, N.y) * smoothstep(0.50, 0.0, vWorldPos.y - 0.18);
+                if (wetSurfaceMask > 0.01) {
+                    albedo *= mix(1.0, 0.66, wetSurfaceMask);
+                    rough = mix(rough, 0.14, wetSurfaceMask * 0.85);
+                }
                 vec3 F0 = mix(vec3(0.04), albedo, metal);
+                if (wetSurfaceMask > 0.01) {
+                    F0 = mix(F0, vec3(0.085), wetSurfaceMask);
+                }
 
                 // Cook-Torrance Direct Sun BRDF
                 float NDF = DistributionGGX(N, H, rough);
@@ -461,12 +529,12 @@ class ShaderLibrary {
                 vec3 ambientIrradiance = mix(uGroundAmbient, skyAmb, hemi) * 0.62;
                 vec3 ambientDiffuse = kD * albedo * ambientIrradiance * ao;
 
-                // Approximate environment specular reflection for glass & metallic vehicles
+                // Approximate environment specular reflection for glass, metallic vehicles & wet roads
                 vec3 R = reflect(-V, N);
                 float rElev = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
                 vec3 envColor = mix(uGroundAmbient * 0.7, mix(uSkyHorizon, uSkyZenith, clamp(R.y, 0.0, 1.0)), rElev);
                 vec3 envFresnel = FresnelSchlick(NdotV, F0);
-                vec3 ambientSpec = envColor * envFresnel * (1.0 - rough * 0.85) * (0.45 + 0.55 * ao);
+                vec3 ambientSpec = envColor * envFresnel * (1.0 - rough * 0.85) * (0.45 + 0.55 * ao) * (1.0 + wetSurfaceMask * 1.45);
 
                 // Emissive lights & interior lit windows at golden hour / dusk
                 vec3 emissive = vec3(0.0);

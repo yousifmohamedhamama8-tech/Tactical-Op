@@ -36,7 +36,9 @@ data class WorldLightingSample(
     val fogDensity: Float,
     val nightFactor: Float,
     val isNightRoutineWindow: Boolean,
-    val isLunchRoutineWindow: Boolean
+    val isLunchRoutineWindow: Boolean,
+    val isMorningFormationWindow: Boolean = false,
+    val moonDir: FloatArray = floatArrayOf(-0.45f, 0.55f, -0.35f)
 )
 
 /**
@@ -46,7 +48,7 @@ data class WorldLightingSample(
 data class TimeControlSettings(
     val autoProgressionEnabled: Boolean = true,
     val isPaused: Boolean = false,
-    val worldTimeHours: Float = 7.5f,
+    val worldTimeHours: Float = WorldTimeController.DEFAULT_START_HOURS,
     val worldDayNumber: Int = 1
 )
 
@@ -61,7 +63,7 @@ object TimePreferences {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val auto = prefs.getBoolean(KEY_AUTO_TIME, true)
         val paused = prefs.getBoolean(KEY_PAUSED, false)
-        val hours = prefs.getFloat(KEY_WORLD_HOURS, 7.5f).coerceIn(0f, 23.99f)
+        val hours = prefs.getFloat(KEY_WORLD_HOURS, WorldTimeController.DEFAULT_START_HOURS).coerceIn(0f, 23.99f)
         val day = prefs.getInt(KEY_WORLD_DAY, 1).coerceAtLeast(1)
         return TimeControlSettings(
             autoProgressionEnabled = auto,
@@ -89,13 +91,16 @@ object TimePreferences {
 }
 
 /**
- * Phase 06 Continuous 24-Hour World Clock & Smooth Atmosphere Interpolator.
+ * Phase 06 + Phase 09 Continuous 24-Hour World Clock & Smooth Atmosphere Interpolator.
  *
- * Drives smooth transitions across Morning -> Noon -> Afternoon -> Sunset -> Evening -> Night -> Early Morning
- * while walking, driving, or inside interiors, and triggers scheduled Noon Lunch and Nightly Barracks routines.
+ * Exact Real-World Cycle Specification (Phase 09):
+ * - Daytime (06:00 -> 18:00, 12 game hours) = 900.0 real-world seconds (15 real minutes)
+ * - Nighttime (18:00 -> 06:00, 12 game hours) = 900.0 real-world seconds (15 real minutes)
+ * - Full 24-Hour Day-Night Cycle = 1800.0 real-world seconds (30 real minutes)
+ * - Uses real elapsed delta time (independent of FPS) and is never altered by weather changes.
  */
 class WorldTimeController(
-    initialHours: Float = 7.5f,
+    initialHours: Float = DEFAULT_START_HOURS,
     initialDay: Int = 1,
     initialAuto: Boolean = true,
     initialPaused: Boolean = false
@@ -108,11 +113,13 @@ class WorldTimeController(
     @Volatile var isPaused: Boolean = initialPaused
 
     /**
-     * In-game minutes elapsed per real-world second during automatic progression.
-     * 3.5 game-minutes/sec gives a full 24h day-night cycle in ~6.8 minutes: slow enough to
-     * enjoy every lighting phase and NPC routine, fast enough to observe continuous progression live.
+     * Exact real-time progression rate:
+     * 1440 in-game minutes / 1800 real seconds = 0.8 in-game minutes per real second.
+     * -> 12 daytime hours (06:00..18:00) take exactly 900.0 real seconds (15.0 min).
+     * -> 12 nighttime hours (18:00..06:00) take exactly 900.0 real seconds (15.0 min).
+     * -> Full 24h cycle takes exactly 1800.0 real seconds (30.0 min).
      */
-    @Volatile var gameMinutesPerRealSecond: Float = 3.5f
+    @Volatile var gameMinutesPerRealSecond: Float = EXACT_GAME_MINUTES_PER_REAL_SECOND
 
     fun applySettings(settings: TimeControlSettings) {
         autoProgressionEnabled = settings.autoProgressionEnabled
@@ -132,21 +139,32 @@ class WorldTimeController(
         worldTimeHours = TimePreferences.normalizeHours(hours)
     }
 
+    fun resetToDefaultTime() {
+        worldTimeHours = DEFAULT_START_HOURS
+        worldDayNumber = 1
+        isPaused = false
+    }
+
     fun selectPreset(preset: TimeOfDay) {
         worldTimeHours = preset.defaultHours
     }
 
-    fun update(dt: Float) {
-        if (!autoProgressionEnabled || isPaused) return
-        val deltaHours = (dt * gameMinutesPerRealSecond) / 60f
-        var next = worldTimeHours + deltaHours
-        if (next >= 24f) {
-            val daysWrapped = (next / 24f).toInt()
+    /**
+     * Advances the world clock strictly by real elapsed time [dtSeconds] (never frame count).
+     */
+    fun update(dtSeconds: Float) {
+        if (!autoProgressionEnabled || isPaused || dtSeconds <= 0f) return
+        val deltaHours = (dtSeconds.toDouble() * gameMinutesPerRealSecond.toDouble()) / 60.0
+        var next = worldTimeHours.toDouble() + deltaHours
+        if (next >= 24.0) {
+            val daysWrapped = (next / 24.0).toInt()
             worldDayNumber += daysWrapped
-            next %= 24f
+            next %= 24.0
         }
-        worldTimeHours = next
+        worldTimeHours = next.toFloat()
     }
+
+    fun isDaytime(): Boolean = worldTimeHours >= DAY_START_HOUR && worldTimeHours < NIGHT_START_HOUR
 
     fun currentPeriod(): WorldTimePeriod = periodForHour(worldTimeHours)
 
@@ -159,11 +177,27 @@ class WorldTimeController(
     fun nearestPreset(): TimeOfDay = presetForHour(worldTimeHours)
 
     companion object {
+        const val DAYTIME_REAL_SECONDS = 900f
+        const val NIGHTTIME_REAL_SECONDS = 900f
+        const val FULL_CYCLE_REAL_SECONDS = DAYTIME_REAL_SECONDS + NIGHTTIME_REAL_SECONDS // 1800s = 30 min
+        const val EXACT_GAME_MINUTES_PER_REAL_SECOND = 1440f / FULL_CYCLE_REAL_SECONDS // 0.8f
+        const val DEFAULT_START_HOURS = 7.25f
+
+        const val DAY_START_HOUR = 6.0f
+        const val NIGHT_START_HOUR = 18.0f
+
         // Routine windows aligned naturally to military daily schedule
+        const val MORNING_FORMATION_START_HOUR = 6.75f
+        const val MORNING_FORMATION_END_HOUR = 8.25f
         const val LUNCH_START_HOUR = 11.75f
         const val LUNCH_END_HOUR = 13.50f
         const val NIGHT_ROUTINE_START_HOUR = 20.00f
         const val NIGHT_ROUTINE_END_HOUR = 5.50f
+
+        fun isMorningFormationWindow(hours: Float): Boolean {
+            val h = TimePreferences.normalizeHours(hours)
+            return h >= MORNING_FORMATION_START_HOUR && h < MORNING_FORMATION_END_HOUR
+        }
 
         fun isLunchWindow(hours: Float): Boolean {
             val h = TimePreferences.normalizeHours(hours)
@@ -178,13 +212,13 @@ class WorldTimeController(
         fun periodForHour(hours: Float): WorldTimePeriod {
             val h = TimePreferences.normalizeHours(hours)
             return when {
-                h < 5.0f -> WorldTimePeriod.NIGHT
+                h < 5.25f -> WorldTimePeriod.NIGHT
                 h < 6.75f -> WorldTimePeriod.EARLY_MORNING
                 h < 11.5f -> WorldTimePeriod.MORNING
                 h < 13.75f -> WorldTimePeriod.NOON
                 h < 17.0f -> WorldTimePeriod.AFTERNOON
-                h < 19.0f -> WorldTimePeriod.SUNSET
-                h < 20.5f -> WorldTimePeriod.EVENING
+                h < 18.75f -> WorldTimePeriod.SUNSET
+                h < 20.0f -> WorldTimePeriod.EVENING
                 else -> WorldTimePeriod.NIGHT
             }
         }
@@ -194,7 +228,7 @@ class WorldTimeController(
             return when {
                 h in 5.5f..10.5f -> TimeOfDay.MORNING
                 h in 10.5f..16.25f -> TimeOfDay.MIDDAY
-                h in 16.25f..19.5f -> TimeOfDay.GOLDEN_HOUR
+                h in 16.25f..19.25f -> TimeOfDay.GOLDEN_HOUR
                 else -> TimeOfDay.DUSK_OPS
             }
         }
@@ -369,6 +403,7 @@ class WorldTimeController(
             val t = tRaw * tRaw * (3f - 2f * tRaw) // Smoothstep interpolation
 
             val sunDir = computeCelestialDirection(h)
+            val moonDir = computeMoonDirection(h)
 
             return WorldLightingSample(
                 hourOfDay = h,
@@ -383,8 +418,21 @@ class WorldTimeController(
                 fogDensity = k0.fogDensity + (k1.fogDensity - k0.fogDensity) * t,
                 nightFactor = (k0.nightFactor + (k1.nightFactor - k0.nightFactor) * t).coerceIn(0f, 1f),
                 isNightRoutineWindow = isNightRoutineWindow(h),
-                isLunchRoutineWindow = isLunchWindow(h)
+                isLunchRoutineWindow = isLunchWindow(h),
+                isMorningFormationWindow = isMorningFormationWindow(h),
+                moonDir = moonDir
             )
+        }
+
+        private fun computeMoonDirection(h: Float): FloatArray {
+            val nightHours = if (h >= 18.0f) (h - 18.0f) else (h + 6.0f)
+            val nightFrac = (nightHours / 12.0f).coerceIn(0f, 1f)
+            val arcRad = nightFrac * PI
+            val mx = -cos(arcRad).toFloat() * 0.72f
+            val my = (sin(arcRad).toFloat() * 0.62f + 0.22f).coerceIn(0.20f, 0.85f)
+            val mz = -0.34f + nightFrac * 0.16f
+            val len = sqrt(mx * mx + my * my + mz * mz).coerceAtLeast(1e-4f)
+            return floatArrayOf(mx / len, my / len, mz / len)
         }
 
         /**

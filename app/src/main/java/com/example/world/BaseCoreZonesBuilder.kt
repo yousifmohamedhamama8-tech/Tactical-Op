@@ -43,8 +43,30 @@ object BaseCoreZonesBuilder {
         }
 
         // 2. Internal Asphalt Road Network (Y = 0.05f)
-        // External approach highway leading to Main Gate
-        addRoadStrip(mb, 0f, 152f, 16f, 68f, horizontal = false, dashedCenter = true)
+        // Phase 09: Extended External Desert Approach Highway leading seamlessly from distant desert to Main Gate (Z: 120..348)
+        addRoadStrip(mb, 0f, 234f, 16f, 228f, horizontal = false, dashedCenter = true)
+        // Compacted desert gravel road shoulders & transition apron along the extended highway
+        mb.addGroundQuad(-10.2f, 0.032f, 234f, 4.8f, 228f, MaterialType.TERRAIN_GROUND, Palette.GRAVEL_PAD[0], Palette.GRAVEL_PAD[1], Palette.GRAVEL_PAD[2], 0f, 10f)
+        mb.addGroundQuad(10.2f, 0.032f, 234f, 4.8f, 228f, MaterialType.TERRAIN_GROUND, Palette.GRAVEL_PAD[0], Palette.GRAVEL_PAD[1], Palette.GRAVEL_PAD[2], 0f, 10f)
+        // Desert approach streetlights, milepost reflectors, and distant desert boulders/berms
+        var extZ = 142f
+        while (extZ <= 332f) {
+            ArchitecturalModules.addStreetlight(mb, -9.6f, extZ, 90f, height = 8.2f)
+            ArchitecturalModules.addStreetlight(mb, 9.6f, extZ, -90f, height = 8.2f)
+            // Reflective roadside guide bollards between streetlights
+            if (extZ + 13f <= 336f) {
+                mb.addBox(-8.9f, 0f, extZ + 13f, 0.16f, 0.95f, 0.16f, MaterialType.METAL_PAINTED, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+                mb.addBox(-8.9f, 0.72f, extZ + 13f, 0.18f, 0.14f, 0.18f, MaterialType.EMISSIVE_LIGHT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+                mb.addBox(8.9f, 0f, extZ + 13f, 0.16f, 0.95f, 0.16f, MaterialType.METAL_PAINTED, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+                mb.addBox(8.9f, 0.72f, extZ + 13f, 0.18f, 0.14f, 0.18f, MaterialType.EMISSIVE_LIGHT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+            }
+            extZ += 26f
+        }
+        // Subtle sand berms flanking the outer desert road beyond Z=160 for natural horizon depth
+        for (rz in listOf(178f, 218f, 262f, 304f)) {
+            mb.addBox(-24f, 0f, rz, 14f, 1.8f, 18f, MaterialType.TERRAIN_GROUND, Palette.EARTH_DARK[0], Palette.EARTH_DARK[1], Palette.EARTH_DARK[2], 12f, 5f)
+            mb.addBox(24f, 0f, rz + 12f, 15f, 2.1f, 20f, MaterialType.TERRAIN_GROUND, Palette.EARTH_DARK[0], Palette.EARTH_DARK[1], Palette.EARTH_DARK[2], -14f, 5f)
+        }
         // Central Main Boulevard (Gate to Parade Ground to HQ)
         addRoadStrip(mb, 0f, 82f, 14f, 76f, horizontal = false, dashedCenter = true)
         // South Cross Avenue (Z = 48, connecting Training, Main Gate, Parade, Support)
@@ -183,43 +205,69 @@ object BaseCoreZonesBuilder {
         mb.addBox(-11.2f, 9.1f, gz, 0.35f, 0.35f, 0.35f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], 0f, 1f, LodTier.DETAIL)
         mb.addBox(11.2f, 9.1f, gz, 0.35f, 0.35f, 0.35f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], 0f, 1f, LodTier.DETAIL)
 
-        // Dual Security Guard Booths (Left & Right of Lanes + Center Divider Island)
+        // Dual Security Guard Booths (Left & Right of Lanes + Interior Consoles & Warm Interior Lighting)
         for (side in floatArrayOf(-8.0f, 8.0f)) {
             // Raised curb island
-            mb.addBox(side, 0f, gz + 0.5f, 3.2f, 0.25f, 6.2f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 2f)
+            mb.addBox(side, 0f, gz + 0.5f, 3.2f, 0.25f, 6.6f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 2f)
             // Armored booth base + wraparound observation glass + canopy roof + AC unit
             mb.addBox(side, 0.25f, gz + 0.5f, 2.5f, 1.15f, 3.6f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
             mb.addBox(side, 1.40f, gz + 0.5f, 2.38f, 1.25f, 3.45f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.4f)
+            // Illuminated interior checkpoint desk & status monitor strip visible through glass
+            mb.addBox(side, 1.44f, gz + 0.5f, 1.55f, 0.14f, 1.9f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(side, 2.54f, gz + 0.5f, 1.3f, 0.08f, 1.6f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
             mb.addBox(side, 2.65f, gz + 0.5f, 3.1f, 0.32f, 4.3f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2.5f)
             mb.addBox(side, 2.97f, gz + 0.2f, 0.9f, 0.45f, 0.7f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], 0f, 1f, LodTier.DETAIL)
             colliders.add(AABB(side - 1.5f, 0f, gz - 1.8f, side + 1.5f, 3.4f, gz + 2.8f))
         }
 
-        // Center Checkpoint Island & Dual Red/White Security Boom Barriers
-        mb.addBox(0f, 0f, gz + 0.8f, 1.45f, 0.26f, 8.5f, MaterialType.CONCRETE, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f)
-        // Boom barrier housings & horizontal striped arms (one raised to allow entry, one lowered)
-        mb.addBox(-0.35f, 0.26f, gz + 2.8f, 0.52f, 1.15f, 0.52f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
-        mb.addBox(-3.3f, 1.05f, gz + 2.8f, 5.4f, 0.14f, 0.12f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
-        mb.addBox(-2.2f, 1.06f, gz + 2.8f, 1.1f, 0.15f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
-        mb.addBox(-4.6f, 1.06f, gz + 2.8f, 1.1f, 0.15f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+        // Phase 09: Extended Checkpoint Inspection Bay Canopy (South side of Gantry for Incoming Inspections)
+        mb.addBox(0f, 5.85f, gz + 5.4f, 19.6f, 0.28f, 6.2f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_ROOF[0], Palette.HANGAR_ROOF[1], Palette.HANGAR_ROOF[2], 0f, 3f)
+        for (px in floatArrayOf(-9.2f, 9.2f)) {
+            mb.addBox(px, 0f, gz + 7.9f, 0.42f, 5.85f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
+            colliders.add(AABB(px - 0.35f, 0f, gz + 7.55f, px + 0.35f, 5.85f, gz + 8.25f))
+        }
+        // Overhead Inspection Bay LED Strips & Lane Status Boards (Green = ENTRY right lane, Amber = EXIT left lane)
+        for (lx in floatArrayOf(-4.2f, 4.2f)) {
+            mb.addBox(lx, 5.76f, gz + 5.4f, 1.8f, 0.10f, 0.65f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_COOL[0], Palette.LAMP_COOL[1], Palette.LAMP_COOL[2], 0f, 1f, LodTier.DETAIL)
+        }
+        mb.addBox(4.2f, 6.08f, gz + 8.54f, 3.4f, 0.56f, 0.12f, MaterialType.EMISSIVE_LIGHT, 0.16f, 0.88f, 0.42f, 0f, 1f, LodTier.DETAIL)
+        mb.addBox(-4.2f, 6.08f, gz + 8.54f, 3.4f, 0.56f, 0.12f, MaterialType.EMISSIVE_LIGHT, 0.94f, 0.68f, 0.18f, 0f, 1f, LodTier.DETAIL)
 
-        // Right lane boom barrier raised open for vehicle/player passage
-        mb.addBox(0.35f, 0.26f, gz - 1.2f, 0.52f, 1.15f, 0.52f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
-        mb.addBox(0.85f, 1.1f, gz - 1.2f, 0.14f, 4.6f, 0.12f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+        // Center Checkpoint Island & Barrier Motor Pedestals (Animated 3D boom arms are rendered dynamically by GateTrafficAndInspectionSystem!)
+        mb.addBox(0f, 0f, gz + 0.8f, 1.45f, 0.26f, 11.2f, MaterialType.CONCRETE, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f)
+        // Exit Lane (-X) Barrier Motor Pedestal at (-0.35, 0.26, gz + 2.8)
+        mb.addBox(-0.35f, 0.26f, gz + 2.8f, 0.56f, 1.18f, 0.56f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(-0.35f, 1.44f, gz + 2.8f, 0.36f, 0.16f, 0.36f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], 0f, 1f, LodTier.DETAIL)
+        // Entry Lane (+X) Barrier Motor Pedestal at (+0.35, 0.26, gz - 1.2)
+        mb.addBox(0.35f, 0.26f, gz - 1.2f, 0.56f, 1.18f, 0.56f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(0.35f, 1.44f, gz - 1.2f, 0.36f, 0.16f, 0.36f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], 0f, 1f, LodTier.DETAIL)
 
         // Reinforced Jersey Barriers & Protective Steel Bollards flanking approach
         for (i in 0..3) {
             ArchitecturalModules.addJerseyBarrier(mb, colliders, -14.5f - i * 3.4f, gz + 5.5f, 0f, 3.1f, striped = (i % 2 == 0))
             ArchitecturalModules.addJerseyBarrier(mb, colliders, 14.5f + i * 3.4f, gz + 5.5f, 0f, 3.1f, striped = (i % 2 == 0))
         }
-        for (bx in floatArrayOf(-6.2f, -9.8f, 6.2f, 9.8f)) {
+        for (bx in floatArrayOf(-6.4f, -9.8f, 6.4f, 9.8f)) {
             ArchitecturalModules.addBollard(mb, bx, gz + 4.8f)
             ArchitecturalModules.addBollard(mb, bx, gz - 4.8f)
         }
 
-        // Stop bar pavement markings
-        mb.addGroundQuad(-3.8f, 0.085f, gz + 7.2f, 5.4f, 0.65f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
-        mb.addGroundQuad(3.8f, 0.085f, gz - 7.2f, 5.4f, 0.65f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        // Stop bar pavement markings & dedicated Entry (+X, Northbound) / Exit (-X, Southbound) lane guide arrows
+        mb.addGroundQuad(4.2f, 0.085f, gz + 7.2f, 5.0f, 0.65f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(-4.2f, 0.085f, gz - 7.2f, 5.0f, 0.65f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        // Painted directional lane arrows on concrete checkpoint plaza
+        // Entry lane (+4.2) Northbound arrow shaft & chevron
+        mb.addGroundQuad(4.2f, 0.085f, gz + 11.4f, 0.42f, 3.0f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+        mb.addGroundQuad(3.75f, 0.085f, gz + 10.2f, 0.36f, 1.3f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 42f, 1f, LodTier.DETAIL)
+        mb.addGroundQuad(4.65f, 0.085f, gz + 10.2f, 0.36f, 1.3f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], -42f, 1f, LodTier.DETAIL)
+        // Exit lane (-4.2) Southbound arrow shaft & chevron
+        mb.addGroundQuad(-4.2f, 0.085f, gz - 11.4f, 0.42f, 3.0f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+        mb.addGroundQuad(-4.65f, 0.085f, gz - 10.2f, 0.36f, 1.3f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 42f, 1f, LodTier.DETAIL)
+        mb.addGroundQuad(-3.75f, 0.085f, gz - 10.2f, 0.36f, 1.3f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], -42f, 1f, LodTier.DETAIL)
+
+        // Checkpoint Inspection Signage Boards along Outer Apron
+        ArchitecturalModules.addRoadSign(mb, 11.4f, gz + 10.5f, 0f, Palette.OLIVE_DARK)
+        ArchitecturalModules.addRoadSign(mb, -11.4f, gz - 10.5f, 180f, Palette.OLIVE_DARK)
 
         // Parked Armored Security Patrol Vehicle inside Checkpoint Layby
         VehicleAndPropModules.addArmoredPatrolVehicle(mb, colliders, -13.5f, gz - 11.5f, 155f, Palette.OLIVE_DRAB)
@@ -242,8 +290,17 @@ object BaseCoreZonesBuilder {
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, 12.8f, hd, hw, hd)
         // West Wall (-X)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, -hd, -hw, hd)
-        // East Wall (+X)
-        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, -hd, hw, hd)
+        // East Wall (+X), split cleanly around East Airfield Access Portal (Z: 42.5..53.5)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, -hd, hw, 42.5f)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, 53.5f, hw, hd)
+        // Steel Airfield Access Portal Gantry framing the open taxiway entrance into SEC-K
+        for (pz in floatArrayOf(42.2f, 53.8f)) {
+            mb.addBox(hw, 0f, pz, 1.4f, 6.4f, 1.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f)
+            colliders.add(AABB(hw - 0.8f, 0f, pz - 0.7f, hw + 0.8f, 6.4f, pz + 0.7f))
+        }
+        mb.addBox(hw, 5.8f, 48.0f, 1.5f, 0.75f, 12.8f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        mb.addBox(hw + 0.78f, 6.0f, 48.0f, 0.10f, 0.36f, 8.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(hw - 0.78f, 6.0f, 48.0f, 0.10f, 0.36f, 8.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
 
         // 8 Elevated Perimeter Watchtowers (4 corners + 4 mid-flanks)
         val towerCoords = listOf(
@@ -272,15 +329,15 @@ object BaseCoreZonesBuilder {
         var pz = -96f
         while (pz <= 96f) {
             ArchitecturalModules.addStreetlight(mb, -hw + 3.0f, pz, 90f, height = 8.4f)
-            ArchitecturalModules.addStreetlight(mb, hw - 3.0f, pz, -90f, height = 8.4f)
+            if (pz < 40f || pz > 56f) {
+                ArchitecturalModules.addStreetlight(mb, hw - 3.0f, pz, -90f, height = 8.4f)
+            }
             pz += 32f
         }
 
-        // Heavy Armored Secondary Service Gates on East & West Walls
-        for (sx in floatArrayOf(-hw + 0.5f, hw - 0.5f)) {
-            mb.addBox(sx, 0f, 48f, 0.9f, 4.6f, 9.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
-            mb.addBox(sx, 4.4f, 48f, 1.1f, 0.35f, 10.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
-        }
+        // Heavy Armored Secondary Service Gate on West Wall (East Wall is now the open Airfield Access Portal)
+        mb.addBox(-hw + 0.5f, 0f, 48f, 0.9f, 4.6f, 9.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        mb.addBox(-hw + 0.5f, 4.4f, 48f, 1.1f, 0.35f, 10.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
 
         return mb.buildAndUpload()
     }

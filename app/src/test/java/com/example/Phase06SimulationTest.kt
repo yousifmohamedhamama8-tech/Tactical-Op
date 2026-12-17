@@ -56,11 +56,11 @@ class Phase06SimulationTest {
         clock.update(15f)
         assertEquals("Paused clock must not advance", pausedAt, clock.worldTimeHours, 0.0001f)
 
-        // Resume & wrap past 24:00 increments day counter cleanly
+        // Resume & wrap past 24:00 increments day counter cleanly (0.8 game min/sec -> 20s = +16 game min)
         clock.isPaused = false
         clock.setManualTimeHours(23.8f)
         assertTrue(WorldTimeController.isNightRoutineWindow(clock.worldTimeHours))
-        clock.update(10f) // +35 in-game minutes -> past midnight
+        clock.update(20f) // +16 in-game minutes -> past midnight
         assertEquals("Midnight wrap must increment worldDayNumber", 2, clock.worldDayNumber)
         assertTrue("Wrapped hour must stay in [0, 24)", clock.worldTimeHours in 0f..1.5f)
 

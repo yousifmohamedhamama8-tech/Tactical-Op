@@ -3,16 +3,19 @@ package com.example.ui
 import androidx.lifecycle.ViewModel
 import com.example.engine.BaseAudioEngine
 import com.example.engine.CameraMode
+import com.example.engine.DynamicWeatherController
 import com.example.engine.GraphicsQuality
 import com.example.engine.LaunchSimPhase
 import com.example.engine.PlayerAnimState
 import com.example.engine.PlayerPosture
+import com.example.engine.SavedGameProgress
 import com.example.engine.SimulationSnapshot
 import com.example.engine.TimeControlSettings
 import com.example.engine.TimeOfDay
 import com.example.engine.TpsController
+import com.example.engine.WeatherCondition
+import com.example.engine.WeatherSettings
 import com.example.engine.WorldTimeController
-import com.example.engine.SavedGameProgress
 import com.example.world.BaseSectorsMetadata
 import com.example.world.SectorZoneInfo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +31,8 @@ enum class AppScreenMode {
 enum class HudPanel {
     NONE,
     SECTORS,
-    GRAPHICS
+    GRAPHICS,
+    COMMANDER
 }
 
 data class BaseHudUiState(
@@ -84,7 +88,8 @@ data class BaseHudUiState(
     val hudVisible: Boolean = true,
     val language: AppLanguage = AppLanguage.ENGLISH,
     val autoTimeProgression: Boolean = true,
-    val isTimePaused: Boolean = false
+    val isTimePaused: Boolean = false,
+    val weatherSettings: WeatherSettings = WeatherSettings()
 )
 
 class BaseSimulationViewModel : ViewModel() {
@@ -92,12 +97,14 @@ class BaseSimulationViewModel : ViewModel() {
     val tpsController = TpsController()
     val audioEngine = BaseAudioEngine()
     val worldTimeController = WorldTimeController()
+    val weatherController = DynamicWeatherController()
 
     private val _uiState = MutableStateFlow(BaseHudUiState())
     val uiState: StateFlow<BaseHudUiState> = _uiState.asStateFlow()
 
     private var languageInitialized = false
     private var timeInitialized = false
+    private var weatherInitialized = false
     private var progressInitialized = false
 
     init {
@@ -142,6 +149,24 @@ class BaseSimulationViewModel : ViewModel() {
                         worldClockFormatted = worldTimeController.formattedClock24(),
                         worldDateFormatted = worldTimeController.formattedWorldDate(),
                         worldTimePeriod = worldTimeController.currentPeriod()
+                    )
+                )
+            }
+        }
+    }
+
+    fun initWeatherSettings(settings: WeatherSettings) {
+        if (!weatherInitialized) {
+            weatherInitialized = true
+            weatherController.applySettings(settings)
+            _uiState.update {
+                it.copy(
+                    weatherSettings = settings,
+                    snapshot = it.snapshot.copy(
+                        weatherEnabled = settings.dynamicWeatherEnabled,
+                        weatherAutoChanges = settings.autoWeatherChanges,
+                        weatherCondition = settings.selectedCondition,
+                        weatherIntensity = settings.weatherIntensity
                     )
                 )
             }
@@ -298,6 +323,54 @@ class BaseSimulationViewModel : ViewModel() {
         return worldTimeController.snapshotSettings()
     }
 
+    fun resetWorldTime(): TimeControlSettings {
+        worldTimeController.resetToDefaultTime()
+        val preset = worldTimeController.nearestPreset()
+        _uiState.update {
+            it.copy(
+                timeOfDay = preset,
+                autoTimeProgression = worldTimeController.autoProgressionEnabled,
+                isTimePaused = worldTimeController.isPaused,
+                snapshot = it.snapshot.copy(
+                    worldTimeHours = worldTimeController.worldTimeHours,
+                    worldClockFormatted = worldTimeController.formattedClock24(),
+                    worldDateFormatted = worldTimeController.formattedWorldDate(),
+                    worldTimePeriod = worldTimeController.currentPeriod()
+                )
+            )
+        }
+        return worldTimeController.snapshotSettings()
+    }
+
+    // Phase 09 Independent Dynamic Weather Settings (never mutates worldTimeController!)
+    fun setWeatherEnabled(enabled: Boolean): WeatherSettings {
+        weatherController.setEnabled(enabled)
+        val snap = weatherController.snapshotSettings()
+        _uiState.update { it.copy(weatherSettings = snap) }
+        return snap
+    }
+
+    fun setWeatherAutoChanges(auto: Boolean): WeatherSettings {
+        weatherController.setAutoChanges(auto)
+        val snap = weatherController.snapshotSettings()
+        _uiState.update { it.copy(weatherSettings = snap) }
+        return snap
+    }
+
+    fun setWeatherManualCondition(condition: WeatherCondition): WeatherSettings {
+        weatherController.selectManualCondition(condition)
+        val snap = weatherController.snapshotSettings()
+        _uiState.update { it.copy(weatherSettings = snap) }
+        return snap
+    }
+
+    fun setWeatherIntensity(intensity: Float): WeatherSettings {
+        weatherController.setIntensity(intensity)
+        val snap = weatherController.snapshotSettings()
+        _uiState.update { it.copy(weatherSettings = snap) }
+        return snap
+    }
+
     fun toggleCameraMode() {
         val next = if (_uiState.value.cameraMode == CameraMode.TPS_FOLLOW) {
             CameraMode.AERIAL_RECON
@@ -335,6 +408,35 @@ class BaseSimulationViewModel : ViewModel() {
     fun toggleVehicleLeftTurn() = tpsController.triggerToggleLeftTurnSignal()
     fun toggleVehicleRightTurn() = tpsController.triggerToggleRightTurnSignal()
     fun exitVehicle() = tpsController.triggerExitVehicle()
+
+    // Phase 09 Driver Seat Adjustment, Troop Transport, Gate Inspection & Morning Formation
+    fun adjustDriverSeat(deltaForeAft: Float, deltaHeight: Float) =
+        tpsController.adjustActiveDriverSeat(deltaForeAft, deltaHeight)
+    fun resetDriverSeat() = tpsController.resetActiveDriverSeat()
+    fun loadTroopsIntoActiveVehicle() {
+        tpsController.requestLoadTroops()
+        audioEngine.playNotificationChime()
+    }
+    fun dismountTroopsFromActiveVehicle() {
+        tpsController.requestDismountTroops()
+        audioEngine.playNotificationChime()
+    }
+    fun approveGateInspection() {
+        tpsController.requestApproveGateInspection()
+        audioEngine.playNotificationChime()
+    }
+    fun denyGateInspection() {
+        tpsController.requestDenyGateInspection()
+        audioEngine.playNotificationChime()
+    }
+    fun triggerMorningFormation() {
+        tpsController.requestTriggerMorningFormation()
+        audioEngine.playNotificationChime()
+    }
+    fun inspectMorningFormation() {
+        tpsController.requestInspectMorningFormation()
+        audioEngine.playNotificationChime()
+    }
 
     // Phase 03 Control Room & Maintenance Station Actions
     fun exitStation() = tpsController.triggerExitStation()

@@ -7,6 +7,9 @@ import android.opengl.Matrix
 import android.os.SystemClock
 import android.util.Log
 import com.example.ui.AppLanguage
+import com.example.world.AirfieldActivityManager
+import com.example.world.AirfieldMeshes
+import com.example.world.AirfieldZoneBuilder
 import com.example.world.BaseCoreZonesBuilder
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseSpecializedZonesBuilder
@@ -15,6 +18,9 @@ import com.example.world.ControlRoomDynamicFeed
 import com.example.world.ControlRoomLiveState
 import com.example.world.DrivableVehicleManager
 import com.example.world.EnterableFloorZone
+import com.example.world.FormationPhase
+import com.example.world.GateBarrierMeshes
+import com.example.world.GateTrafficAndInspectionSystem
 import com.example.world.InteractiveDoor
 import com.example.world.InteractiveStation
 import com.example.world.LunchRoutinePhase
@@ -49,13 +55,15 @@ class MilitaryBaseRenderer(
     val audioEngine: BaseAudioEngine,
     private val onTelemetryUpdate: (SimulationSnapshot) -> Unit,
     val worldTimeController: WorldTimeController = WorldTimeController(),
-    private val appContext: Context? = null
+    private val appContext: Context? = null,
+    val weatherController: DynamicWeatherController = DynamicWeatherController()
 ) : GLSurfaceView.Renderer {
 
     @Volatile var graphicsQuality = GraphicsQuality.HIGH
     @Volatile var timeOfDay = TimeOfDay.MORNING
     @Volatile var appLanguage = AppLanguage.ENGLISH
     @Volatile private var currentNightFactor = 0f
+    @Volatile private var currentWeatherSample = weatherController.sample()
 
     private val shaders = ShaderLibrary()
     private val textures = ProceduralTextures()
@@ -72,8 +80,14 @@ class MilitaryBaseRenderer(
     private val interactiveStations = ArrayList<InteractiveStation>()
     private val vehicleManager = DrivableVehicleManager()
     private val npcManager = NpcSoldierManager()
+    val airfieldActivity = AirfieldActivityManager()
+    val gateTraffic = GateTrafficAndInspectionSystem()
     private var dynamicProps: DynamicPropMeshes? = null
     private var phase3Meshes: Phase3DynamicMeshes? = null
+    private var airfieldMeshes: AirfieldMeshes? = null
+    private var gateBarrierMeshes: GateBarrierMeshes? = null
+    private var rainStreakMesh: SectorRenderChunk? = null
+    private var dustSpeckMesh: SectorRenderChunk? = null
 
     // Sky fullscreen triangle VAO
     private var skyVao = 0
@@ -142,8 +156,12 @@ class MilitaryBaseRenderer(
         BuildingInteriorsBuilder.clearMonitorRegistry()
         dynamicProps?.release()
         phase3Meshes?.release()
+        airfieldMeshes?.release()
+        gateBarrierMeshes?.release()
+        rainStreakMesh?.release()
+        dustSpeckMesh?.release()
 
-        // 1. All 10 locked military base zones (now with 9 enterable buildings including Radar & Missile Control Rooms)
+        // 1. All 10 locked military base zones + Phase 09 Military Airfield (SEC-K)
         staticChunks.add(BaseCoreZonesBuilder.buildTerrainAndRoadsChunk())
         staticChunks.add(BaseCoreZonesBuilder.buildMainEntranceChunk(worldColliders))
         staticChunks.add(BaseCoreZonesBuilder.buildPerimeterChunk(worldColliders))
@@ -154,19 +172,36 @@ class MilitaryBaseRenderer(
         staticChunks.add(BaseSpecializedZonesBuilder.buildMissileUnitChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
         staticChunks.add(BaseSpecializedZonesBuilder.buildTrainingAreaChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(BaseSpecializedZonesBuilder.buildSupportFacilitiesChunk(worldColliders, interactiveDoors, enterableFloorZones))
+        staticChunks.add(AirfieldZoneBuilder.buildAirfieldChunk(worldColliders))
 
         // 2. Natural Desert Mountain, Mesa, Rock & Arid Vegetation Surroundings outside perimeter
         staticChunks.addAll(NaturalSurroundingsBuilder.buildAllQuadrants())
 
-        // 3. Dynamic Soldier Rigs, Fictional Weapon Prop, Door Leaves, Radar, Flags & Phase 03 Vehicle/FX Meshes
+        // 3. Dynamic Soldier Rigs, Fictional Weapon Prop, Door Leaves, Radar, Flags & Phase 03/09 Meshes
         dynamicProps = DynamicPropsBuilder.buildAll()
         phase3Meshes = VehicleMeshesBuilder.buildAll()
+        airfieldMeshes = AirfieldActivityManager.buildMeshes()
+        gateBarrierMeshes = gateTraffic.buildBarrierMeshes()
+        rainStreakMesh = MeshBuilder("fx_weather_rain_streak").apply {
+            addBox(0f, -0.36f, 0f, 0.016f, 0.72f, 0.016f, MaterialType.EMISSIVE_LIGHT, 0.78f, 0.86f, 0.94f, 0f, 1f, skipBottom = false)
+        }.buildAndUpload()
+        dustSpeckMesh = MeshBuilder("fx_weather_dust_speck").apply {
+            addBox(0f, -0.06f, 0f, 0.22f, 0.12f, 0.22f, MaterialType.TERRAIN_GROUND, 0.78f, 0.66f, 0.46f, 0f, 1f, skipBottom = false)
+        }.buildAndUpload()
 
         // 3B. Phase 07 Dynamic 3D Control Room Information Screens bound to exact registered monitor mounts
         controlRoomScreens.init(appContext, BuildingInteriorsBuilder.controlRoomMonitors)
 
-        // 4. Populate all 6 Drivable Military Vehicles + 64 Animated Living Base Personnel
+        // 4. Populate all 9 Drivable Military Vehicles (6 Upgraded + 3 Tracked Tanks) + Living Base Personnel
         vehicleManager.populateFleet()
+        appContext?.let { ctx ->
+            for (v in vehicleManager.vehicles) {
+                v.applySeatAdjustment(SeatPositionPreferences.load(ctx, v.id))
+            }
+            controller.onSeatOffsetSaved = { vehicleId, adj ->
+                SeatPositionPreferences.save(ctx, vehicleId, adj)
+            }
+        }
         npcManager.populateBaseSoldiers()
 
         Log.i(
@@ -253,22 +288,72 @@ class MilitaryBaseRenderer(
         elapsedSeconds += dt
 
         val quality = graphicsQuality
-        // Phase 06 Continuous 24h Day-Night Cycle update & smooth lighting sample
+        // Phase 09 Exact 15-min Day / 15-min Night Cycle (weather is strictly independent and never alters clock!)
         worldTimeController.update(dt)
-        val lighting = worldTimeController.sampleLighting()
+        weatherController.update(dt)
+        val weatherSample = weatherController.sample()
+        currentWeatherSample = weatherSample
+        val rawLighting = worldTimeController.sampleLighting()
+        val lighting = weatherController.modulateLighting(rawLighting)
         timeOfDay = worldTimeController.nearestPreset()
         currentNightFactor = lighting.nightFactor
         val isNightRoutine = lighting.isNightRoutineWindow
         val isLunchRoutine = lighting.isLunchRoutineWindow
+        val isMorningFormation = lighting.isMorningFormationWindow
 
         if (quality.shadowsEnabled && quality.shadowMapSize != currentShadowSize) {
             rebuildShadowMap(quality.shadowMapSize)
         }
 
-        // 1. Update Animated Doors, Player/Vehicle Controller, Unoccupied Vehicles, NPC Soldiers & Audio Context
+        // 1. Update Animated Doors, Airfield Flight Ops, Gate Traffic & Inspection, Player/Vehicle Controller & NPCs
         for (door in interactiveDoors) {
             door.update(dt)
         }
+        val clockLabel = worldTimeController.formattedClock24()
+        airfieldActivity.update(dt)
+        gateTraffic.update(
+            dt = dt,
+            clockLabel = clockLabel,
+            playerX = controller.playerX,
+            playerZ = controller.playerZ,
+            drivableVehicles = vehicleManager.vehicles
+        )
+
+        // Process pending Phase 09 Commander / Vehicle Troop Transport / Gate Inspection / Formation orders on GL thread
+        if (controller.pendingApproveGate) {
+            if (gateTraffic.approvePendingInspection(clockLabel)) audioEngine.playConsoleBeep()
+            controller.pendingApproveGate = false
+        }
+        if (controller.pendingDenyGate) {
+            if (gateTraffic.denyPendingInspection(clockLabel)) audioEngine.playConsoleBeep()
+            controller.pendingDenyGate = false
+        }
+        if (controller.pendingTriggerFormation) {
+            npcManager.morningFormation.triggerManualFormation()
+            audioEngine.playNotificationChime()
+            controller.pendingTriggerFormation = false
+        }
+        if (controller.pendingInspectFormation) {
+            if (npcManager.morningFormation.performCommanderInspection()) audioEngine.playSaluteSnap()
+            controller.pendingInspectFormation = false
+        }
+        if (controller.pendingLoadTroops) {
+            controller.activeVehicle?.let { activeVeh ->
+                if (npcManager.troopTransport.requestLoadNearbyTroops(activeVeh, npcManager.soldiers) > 0) {
+                    audioEngine.playNotificationChime()
+                }
+            }
+            controller.pendingLoadTroops = false
+        }
+        if (controller.pendingDismountTroops) {
+            controller.activeVehicle?.let { activeVeh ->
+                if (npcManager.troopTransport.requestDismountTroops(activeVeh, npcManager.soldiers) > 0) {
+                    audioEngine.playConsoleBeep()
+                }
+            }
+            controller.pendingDismountTroops = false
+        }
+
         controller.update(
             dt = dt,
             worldTime = elapsedSeconds,
@@ -307,6 +392,8 @@ class MilitaryBaseRenderer(
             doors = interactiveDoors,
             isNightTime = isNightRoutine,
             isLunchWindow = isLunchRoutine,
+            isMorningFormationWindow = isMorningFormation,
+            gateTraffic = gateTraffic,
             isMainMenuMode = isMenuMode,
             focusCamX = controller.camTargetX,
             focusCamZ = controller.camTargetZ,
@@ -315,6 +402,16 @@ class MilitaryBaseRenderer(
 
         // Positional ambient audio factors: calm outdoor base breeze/crickets in Main Menu; full positional audio in Gameplay
         val inCockpit = !isMenuMode && (controller.activeVehicle != null && controller.vehicleCameraMode == VehicleCameraMode.COCKPIT_INTERIOR)
+        val heliAudioFactor = airfieldActivity.rotorAudioFactorForListener(
+            if (isMenuMode) controller.camPosX else controller.playerX,
+            if (isMenuMode) controller.camPosZ else controller.playerZ
+        )
+        audioEngine.setPhase09WeatherAndAirfield(
+            rainFactor = weatherSample.rainIntensity,
+            windFactor = weatherSample.windStrength,
+            dustFactor = weatherSample.dustIntensity,
+            heliFactor = if (isMenuMode) heliAudioFactor * 0.45f else heliAudioFactor
+        )
         if (isMenuMode) {
             audioEngine.setEnvironmentState(
                 trainingFactor = 0.18f,
@@ -448,13 +545,18 @@ class MilitaryBaseRenderer(
         GLES30.glUniform3f(shaders.uSkyZenith, lighting.skyZenith[0], lighting.skyZenith[1], lighting.skyZenith[2])
         GLES30.glUniform3f(shaders.uSkyHorizon, lighting.skyHorizon[0], lighting.skyHorizon[1], lighting.skyHorizon[2])
         GLES30.glUniform1f(shaders.uSkyTime, elapsedSeconds)
+        GLES30.glUniform3f(shaders.uSkyMoonDir, lighting.moonDir[0], lighting.moonDir[1], lighting.moonDir[2])
+        GLES30.glUniform1f(shaders.uSkyNightFactor, lighting.nightFactor)
+        GLES30.glUniform1f(shaders.uSkyCloudCover, weatherSample.cloudCover)
+        GLES30.glUniform1f(shaders.uSkyWindStrength, weatherSample.windStrength)
+        GLES30.glUniform1f(shaders.uSkyDustIntensity, weatherSample.dustIntensity)
         GLES30.glBindVertexArray(skyVao)
         GLES30.glDrawArrays(GLES30.GL_TRIANGLES, 0, 3)
         GLES30.glBindVertexArray(0)
         GLES30.glDepthMask(true)
         GLES30.glEnable(GLES30.GL_CULL_FACE)
 
-        // 6. PBR World Geometry Pass (Continuous 24h Atmosphere, Shadows & Night Lighting)
+        // 6. PBR World Geometry Pass (Continuous 24h Atmosphere, Dynamic Weather Wetness, Shadows & Night Lighting)
         GLES30.glUseProgram(shaders.pbrProgram)
         GLES30.glUniformMatrix4fv(shaders.uPbrLightVP, 1, false, lightVPMatrix, 0)
         GLES30.glUniform3f(shaders.uPbrCameraPos, controller.camPosX, controller.camPosY, controller.camPosZ)
@@ -467,6 +569,7 @@ class MilitaryBaseRenderer(
         GLES30.glUniform3f(shaders.uPbrFogColor, lighting.fogColor[0], lighting.fogColor[1], lighting.fogColor[2])
         GLES30.glUniform1f(shaders.uPbrFogDensity, lighting.fogDensity)
         GLES30.glUniform1f(shaders.uPbrNightFactor, lighting.nightFactor)
+        GLES30.glUniform1f(shaders.uPbrRainWetness, weatherSample.rainWetness)
         GLES30.glUniform1i(shaders.uPbrShadowsEnabled, if (useShadows) 1 else 0)
         GLES30.glUniform1i(shaders.uPbrPcfEnabled, if (quality.pcfShadows) 1 else 0)
         GLES30.glUniform1f(shaders.uPbrShadowTexelSize, 1f / currentShadowSize.coerceAtLeast(256))
@@ -562,9 +665,14 @@ class MilitaryBaseRenderer(
                     conditionPercent = v.conditionPercent.roundToInt(),
                     headlightsOn = v.headlightsOn,
                     isOccupied = v.isOccupied,
-                    speedKmh = v.speedKmh()
+                    speedKmh = v.speedKmh(),
+                    isTracked = v.category.isTracked,
+                    passengerCount = npcManager.troopTransport.passengerCountFor(v.id),
+                    passengerCapacity = v.category.passengerCapacity
                 )
             }
+            val wSettings = weatherController.snapshotSettings()
+            val nearGate = hypot(controller.playerX, controller.playerZ - GateTrafficAndInspectionSystem.GATE_Z) < 28f
             onTelemetryUpdate(
                 SimulationSnapshot(
                     playerX = controller.playerX,
@@ -656,7 +764,36 @@ class MilitaryBaseRenderer(
                             it.role == NpcRole.MISSILE_DISPLAY_ANALYST ||
                             it.id == "missile_support_officer" ||
                             it.id == "missile_desk_runner"
-                    }
+                    },
+                    autoTimeEnabled = worldTimeController.autoProgressionEnabled,
+                    weatherEnabled = wSettings.dynamicWeatherEnabled,
+                    weatherAutoChanges = wSettings.autoWeatherChanges,
+                    weatherCondition = weatherSample.activeCondition,
+                    weatherIntensity = wSettings.weatherIntensity,
+                    formationPhase = npcManager.morningFormation.phase,
+                    formationPresentCount = npcManager.morningFormation.presentCount,
+                    formationExpectedCount = npcManager.morningFormation.expectedCount,
+                    formationCommanderInspected = npcManager.morningFormation.commanderInspected,
+                    formationAnnouncementEn = npcManager.morningFormation.currentAnnouncement(false),
+                    formationAnnouncementAr = npcManager.morningFormation.currentAnnouncement(true),
+                    airfieldHeliPhase = airfieldActivity.heliPhase,
+                    airfieldHeliAirborne = airfieldActivity.isHelicopterAirborne(),
+                    airfieldFlightsCompleted = airfieldActivity.totalFlightsLogged,
+                    activeVehicleId = actVeh?.id,
+                    activeVehicleSeatForeAft = actVeh?.seatForeAftOffset ?: 0f,
+                    activeVehicleSeatHeight = actVeh?.seatHeightOffset ?: 0f,
+                    activeVehiclePassengerCount = actVeh?.let { npcManager.troopTransport.passengerCountFor(it.id) } ?: 0,
+                    activeVehiclePassengerCapacity = actVeh?.category?.passengerCapacity ?: 0,
+                    totalBoardedTroops = npcManager.troopTransport.totalBoardedTroops(),
+                    gateIncomingQueue = gateTraffic.incomingQueueCount(),
+                    gateOutgoingQueue = gateTraffic.outgoingQueueCount(),
+                    gateApprovedCount = gateTraffic.totalApprovedCount,
+                    gateDeniedCount = gateTraffic.totalDeniedCount,
+                    gateOutgoingTotalCount = gateTraffic.totalOutgoingCount,
+                    pendingGateInspection = gateTraffic.pendingInspection,
+                    recentIncomingGateLogs = gateTraffic.recentIncomingLogs(),
+                    recentOutgoingGateLogs = gateTraffic.recentOutgoingLogs(),
+                    nearMainGateCheckpoint = nearGate
                 )
             )
         }
@@ -851,8 +988,18 @@ class MilitaryBaseRenderer(
                 Matrix.rotateM(vehicleMatrix, 0, veh.suspensionRollDeg, 0f, 0f, 1f)
 
                 if (isCockpitVeh && !shadowPass) {
-                    // Render detailed 3D interior cabin (recessed physical dashboard, mirrors, A-pillars, hood)
+                    // Render detailed 3D interior cabin (recessed physical dashboard, mirrors, pedals, A-pillars, hood)
                     drawDynamicChunk(meshSet.cockpitInterior, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+
+                    // Phase 09: Render the ACTUAL movable 3D Driver Seat mesh shifted by per-vehicle seat offsets!
+                    System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
+                    Matrix.translateM(
+                        modelMatrix, 0,
+                        veh.category.seatLocalX,
+                        veh.category.seatLocalY + veh.seatHeightOffset,
+                        veh.category.seatLocalZ + veh.seatForeAftOffset
+                    )
+                    drawDynamicChunk(meshSet.driverSeat, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
 
                     // Animated 3D steering wheel responding smoothly to live steering angle (lowered slightly for full gauge clarity)
                     System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
@@ -1057,15 +1204,111 @@ class MilitaryBaseRenderer(
         Matrix.rotateM(modelMatrix, 0, (elapsedSeconds * 20f) % 360f, 0f, 1f, 0f)
         drawDynamicChunk(props.radarDish, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-        // F. Ceremonial Waving Flags atop Parade Ground Flagpoles
+        // F. Ceremonial Waving Flags atop Parade Ground Flagpoles (Phase 09 wind strength reacts smoothly!)
         if (!shadowPass) {
+            val windAmp = currentWeatherSample.windFlagWaveAmp
+            val windFreq = 2.2f + currentWeatherSample.windStrength * 3.8f
             for ((idx, triple) in BaseSectorsMetadata.FLAGPOLE_POSITIONS.withIndex()) {
                 val (fx, fh, fz) = triple
-                val windYaw = 18f + sin(elapsedSeconds * 2.2f + idx * 1.1f) * 14f
+                val windYaw = 18f + sin(elapsedSeconds * windFreq + idx * 1.1f) * (12f * windAmp)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, fx, 0.66f + fh - 0.15f, fz)
                 Matrix.rotateM(modelMatrix, 0, windYaw, 0f, 1f, 0f)
                 drawDynamicChunk(props.ceremonialFlag, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            }
+        }
+
+        // F2. Phase 09 Animated Military Airfield Helicopter + Rotors + Ground Service Tug (SEC-K)
+        airfieldMeshes?.let { af ->
+            // Helicopter fuselage
+            Matrix.setIdentityM(torsoMatrix, 0)
+            Matrix.translateM(torsoMatrix, 0, airfieldActivity.heliX, airfieldActivity.heliY, airfieldActivity.heliZ)
+            Matrix.rotateM(torsoMatrix, 0, airfieldActivity.heliYawDeg, 0f, 1f, 0f)
+            Matrix.rotateM(torsoMatrix, 0, airfieldActivity.heliPitchDeg, 1f, 0f, 0f)
+            Matrix.rotateM(torsoMatrix, 0, airfieldActivity.heliRollDeg, 0f, 0f, 1f)
+            drawDynamicChunk(af.helicopterBody, torsoMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+            // Spinning Main Rotor Hub (mounted at local (0, 2.74, 0.25))
+            System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+            Matrix.translateM(modelMatrix, 0, 0f, 2.74f, 0.25f)
+            Matrix.rotateM(modelMatrix, 0, airfieldActivity.mainRotorAngleDeg, 0f, 1f, 0f)
+            drawDynamicChunk(af.mainRotor, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+            // Spinning Tail Rotor (mounted at local (0.28, 2.52, -5.85))
+            System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+            Matrix.translateM(modelMatrix, 0, 0.28f, 2.52f, -5.85f)
+            Matrix.rotateM(modelMatrix, 0, airfieldActivity.tailRotorAngleDeg, 1f, 0f, 0f)
+            drawDynamicChunk(af.tailRotor, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+            // Animated Ground Service Tug
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(modelMatrix, 0, airfieldActivity.tugX, 0.06f, airfieldActivity.tugZ)
+            Matrix.rotateM(modelMatrix, 0, airfieldActivity.tugYawDeg, 0f, 1f, 0f)
+            drawDynamicChunk(af.serviceTug, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+        }
+
+        // F3. Phase 09 Animated Mechanical Main Gate Boom Barriers (Entry & Exit lanes)
+        gateBarrierMeshes?.let { gb ->
+            // Entry Lane (+X) Boom Arm lifts counter-clockwise (+Z rotation)
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(
+                modelMatrix, 0,
+                GateTrafficAndInspectionSystem.ENTRY_BARRIER_PIVOT_X,
+                GateTrafficAndInspectionSystem.ENTRY_BARRIER_PIVOT_Y,
+                GateTrafficAndInspectionSystem.ENTRY_BARRIER_PIVOT_Z
+            )
+            Matrix.rotateM(modelMatrix, 0, gateTraffic.entryBarrierAngleDeg, 0f, 0f, 1f)
+            drawDynamicChunk(gb.entryBarrierArm, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+            // Exit Lane (-X) Boom Arm lifts clockwise (-Z rotation)
+            Matrix.setIdentityM(modelMatrix, 0)
+            Matrix.translateM(
+                modelMatrix, 0,
+                GateTrafficAndInspectionSystem.EXIT_BARRIER_PIVOT_X,
+                GateTrafficAndInspectionSystem.EXIT_BARRIER_PIVOT_Y,
+                GateTrafficAndInspectionSystem.EXIT_BARRIER_PIVOT_Z
+            )
+            Matrix.rotateM(modelMatrix, 0, -gateTraffic.exitBarrierAngleDeg, 0f, 0f, 1f)
+            drawDynamicChunk(gb.exitBarrierArm, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+        }
+
+        // F4. Phase 09 Active Incoming & Outgoing Main Gate Traffic Vehicles (reusing upgraded VehicleMeshSets!)
+        if (p3 != null) {
+            for (tVeh in gateTraffic.activeVehicles) {
+                val cat = tVeh.type.renderCategory
+                val meshSet = p3.vehicles[cat] ?: continue
+                val dx = tVeh.x - controller.camPosX
+                val dz = tVeh.z - controller.camPosZ
+                if (!shadowPass && dx * dx + dz * dz > 260f * 260f) continue
+                if (shadowPass && dx * dx + dz * dz > 90f * 90f) continue
+
+                Matrix.setIdentityM(vehicleMatrix, 0)
+                Matrix.translateM(vehicleMatrix, 0, tVeh.x, 0f, tVeh.z)
+                Matrix.rotateM(vehicleMatrix, 0, tVeh.yawDeg, 0f, 1f, 0f)
+                drawDynamicChunk(meshSet.chassis, vehicleMatrix, shadowPass).let { draws += it.first; tris += it.second }
+
+                if (!shadowPass) {
+                    val nightLights = currentNightFactor > 0.25f || currentWeatherSample.rainIntensity > 0.2f
+                    drawDynamicChunk(if (nightLights) meshSet.headlightsOn else meshSet.headlightsOff, vehicleMatrix, shadowPass = false)
+                        .let { draws += it.first; tris += it.second }
+                    val isStopped = tVeh.speedMps < 0.2f
+                    drawDynamicChunk(if (isStopped) meshSet.brakeLightsOn else if (nightLights) meshSet.tailLightsOn else meshSet.brakeLightsOff, vehicleMatrix, shadowPass = false)
+                        .let { draws += it.first; tris += it.second }
+                }
+
+                // Draw spinning wheels (simple 4-wheel mounts for traffic vehicles)
+                val xOff = cat.halfWidth * 0.88f
+                val zOff = cat.halfLength * 0.62f
+                for (wx in floatArrayOf(-xOff, xOff)) {
+                    for (wz in floatArrayOf(zOff, -zOff)) {
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(modelMatrix, 0, tVeh.x, 0f, tVeh.z)
+                        Matrix.rotateM(modelMatrix, 0, tVeh.yawDeg, 0f, 1f, 0f)
+                        Matrix.translateM(modelMatrix, 0, wx, cat.wheelRadius, wz)
+                        Matrix.rotateM(modelMatrix, 0, tVeh.wheelSpinDeg, 1f, 0f, 0f)
+                        drawDynamicChunk(meshSet.wheel, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                    }
+                }
             }
         }
 
@@ -1170,7 +1413,14 @@ class MilitaryBaseRenderer(
                     maintConditionPercent = controller.currentMaintenanceCondition(),
                     fleetStatus = liveFleet,
                     launchPhase = controller.launchPhase,
-                    rotationTick = ControlRoomDynamicFeed.rotationTickForElapsed(elapsedSeconds)
+                    rotationTick = ControlRoomDynamicFeed.rotationTickForElapsed(elapsedSeconds),
+                    weatherLabelEn = currentWeatherSample.activeCondition.labelEn,
+                    weatherLabelAr = currentWeatherSample.activeCondition.labelAr,
+                    formationActive = npcManager.morningFormation.phase != FormationPhase.INACTIVE,
+                    formationPresentCount = npcManager.morningFormation.presentCount,
+                    airfieldAirborne = airfieldActivity.isHelicopterAirborne(),
+                    gateApprovedCount = gateTraffic.totalApprovedCount,
+                    gatePendingCount = if (gateTraffic.pendingInspection != null) 1 else 0
                 )
                 controlRoomScreens.updateIfDirty(liveState, lang)
             }
@@ -1253,6 +1503,49 @@ class MilitaryBaseRenderer(
                         Matrix.translateM(modelMatrix, 0, driftX, riseY, driftZ)
                         Matrix.scaleM(modelMatrix, 0, steamScale, steamScale * 1.15f, steamScale)
                         drawDynamicChunk(p3.smokePuff, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+                }
+            }
+
+            // 2d. Phase 09 Lightweight Dynamic Rain Streaks & Desert Dust Particles (zero overhead when disabled or clear!)
+            if (controller.insideBuildingName == null && weatherController.dynamicWeatherEnabled) {
+                val rainMesh = rainStreakMesh
+                if (rainMesh != null && currentWeatherSample.rainIntensity > 0.05f) {
+                    val count = (26 + (currentWeatherSample.rainIntensity * 42f).toInt())
+                        .coerceAtMost(if (quality == GraphicsQuality.LOW) 28 else 68)
+                    val rainAlpha = (0.20f + currentWeatherSample.rainIntensity * 0.28f).coerceIn(0.15f, 0.52f)
+                    GLES30.glUniform1f(shaders.uPbrAlpha, rainAlpha)
+                    val offsetBuf = FloatArray(3)
+                    for (pIdx in 0 until count) {
+                        DynamicWeatherController.particleOffsetAroundCamera(pIdx, elapsedSeconds, isRain = true, windStrength = currentWeatherSample.windStrength, outPos = offsetBuf)
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(
+                            modelMatrix, 0,
+                            controller.camPosX + offsetBuf[0],
+                            (controller.camPosY + offsetBuf[1]).coerceAtLeast(0.4f),
+                            controller.camPosZ + offsetBuf[2]
+                        )
+                        Matrix.rotateM(modelMatrix, 0, currentWeatherSample.windStrength * 14f, 0f, 0f, 1f)
+                        drawDynamicChunk(rainMesh, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+                }
+                val dustMesh = dustSpeckMesh
+                if (dustMesh != null && currentWeatherSample.dustIntensity > 0.06f) {
+                    val count = (18 + (currentWeatherSample.dustIntensity * 30f).toInt())
+                        .coerceAtMost(if (quality == GraphicsQuality.LOW) 20 else 48)
+                    val dustAlpha = (0.16f + currentWeatherSample.dustIntensity * 0.24f).coerceIn(0.12f, 0.42f)
+                    GLES30.glUniform1f(shaders.uPbrAlpha, dustAlpha)
+                    val offsetBuf = FloatArray(3)
+                    for (pIdx in 0 until count) {
+                        DynamicWeatherController.particleOffsetAroundCamera(pIdx + 200, elapsedSeconds, isRain = false, windStrength = currentWeatherSample.windStrength, outPos = offsetBuf)
+                        Matrix.setIdentityM(modelMatrix, 0)
+                        Matrix.translateM(
+                            modelMatrix, 0,
+                            controller.camPosX + offsetBuf[0],
+                            (controller.camPosY + offsetBuf[1]).coerceAtLeast(0.4f),
+                            controller.camPosZ + offsetBuf[2]
+                        )
+                        drawDynamicChunk(dustMesh, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                     }
                 }
             }

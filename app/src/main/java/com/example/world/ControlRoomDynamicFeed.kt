@@ -59,7 +59,15 @@ data class ControlRoomLiveState(
     val maintConditionPercent: Int = 88,
     val fleetStatus: List<VehicleFleetTelemetry> = emptyList(),
     val launchPhase: LaunchSimPhase = LaunchSimPhase.IDLE,
-    val rotationTick: Int = 0
+    val rotationTick: Int = 0,
+    // Phase 09 Live Base Extensions
+    val weatherLabelEn: String = "Partly Cloudy",
+    val weatherLabelAr: String = "غائم جزئياً",
+    val formationActive: Boolean = false,
+    val formationPresentCount: Int = 0,
+    val airfieldAirborne: Boolean = false,
+    val gateApprovedCount: Int = 0,
+    val gatePendingCount: Int = 0
 )
 
 data class ScreenRow(
@@ -170,21 +178,21 @@ object ControlRoomDynamicFeed {
             listOf(
                 ScreenRow(listOf("اسم المنشأة", "غرفة تحكم وحدة الصواريخ الباليستية", "مؤمن"), ScreenStatusTone.ACTIVE),
                 ScreenRow(listOf("نشاط الغرفة", activityText, "مستقر"), ScreenStatusTone.OK),
-                ScreenRow(listOf("حالة الأنظمة العامة", "تشغيلي · طاقة احتياطية 98%", "جاهز"), ScreenStatusTone.OK),
-                ScreenRow(listOf("الوحدات العاملة", activeUnitsReady, periodLabel(s.worldTimePeriod, true)), ScreenStatusTone.INFO),
+                ScreenRow(listOf("الطقس والمطار", "${s.weatherLabelAr} · ${if (s.airfieldAirborne) "مروحية محلقة" else "مهبط جاهز"}", "نشط"), ScreenStatusTone.INFO),
+                ScreenRow(listOf("البوابة والطابور", "موافقة: ${s.gateApprovedCount} · طابور: ${if (s.formationActive) "${s.formationPresentCount} جندي" else "غير نشط"}", periodLabel(s.worldTimePeriod, true)), ScreenStatusTone.OK),
                 ScreenRow(listOf("حالة الصيانة العامة", "${s.maintConditionPercent}% جاهزية الورشة", if (s.maintRepairActive) "قيد الصيانة" else "طبيعي"), if (s.maintRepairActive) ScreenStatusTone.WARN else ScreenStatusTone.OK)
             )
         } else {
             listOf(
                 ScreenRow(listOf("FACILITY", "Ballistic Unit Control Room", "SECURED"), ScreenStatusTone.ACTIVE),
                 ScreenRow(listOf("ROOM ACTIVITY", activityText, "STABLE"), ScreenStatusTone.OK),
-                ScreenRow(listOf("SYSTEM CONDITION", "Operational · Grid Power 98%", "ONLINE"), ScreenStatusTone.OK),
-                ScreenRow(listOf("ACTIVE UNITS", activeUnitsReady, periodLabel(s.worldTimePeriod, false)), ScreenStatusTone.INFO),
+                ScreenRow(listOf("WEATHER & AIRFIELD", "${s.weatherLabelEn} · ${if (s.airfieldAirborne) "Heli Airborne" else "Helipad Ready"}", "ACTIVE"), ScreenStatusTone.INFO),
+                ScreenRow(listOf("GATE & FORMATION", "Cleared: ${s.gateApprovedCount} · Roll Call: ${if (s.formationActive) "${s.formationPresentCount}" else "Standby"}", periodLabel(s.worldTimePeriod, false)), ScreenStatusTone.OK),
                 ScreenRow(listOf("MAINTENANCE BAY", "${s.maintConditionPercent}% Fleet Readiness", if (s.maintRepairActive) "SERVICING" else "NOMINAL"), if (s.maintRepairActive) ScreenStatusTone.WARN else ScreenStatusTone.OK)
             )
         }
 
-        val rev = "OV|$isAr|${s.worldClockFormatted}|${s.worldTimePeriod}|${s.commandRoomPersonnelCount}|$isNight|${s.lunchRoutineActive}|${s.maintConditionPercent}|${s.maintRepairActive}|$scheduleNoteIdx"
+        val rev = "OV|$isAr|${s.worldClockFormatted}|${s.worldTimePeriod}|${s.commandRoomPersonnelCount}|$isNight|${s.lunchRoutineActive}|${s.maintConditionPercent}|${s.maintRepairActive}|${s.weatherLabelEn}|${s.airfieldAirborne}|${s.gateApprovedCount}|${s.formationActive}|$scheduleNoteIdx"
         return ScreenDocument(
             kind = ControlRoomScreenKind.OVERVIEW,
             isRtl = isAr,
@@ -467,21 +475,21 @@ object ControlRoomDynamicFeed {
 
         val rows = if (isAr) {
             listOf(
-                ScreenRow(listOf("البوابات والمحيط", "${s.nightGuardCount} حراس", "حراسة مستمرة"), ScreenStatusTone.OK),
-                ScreenRow(listOf("ساحة التدريب", if (isNight || isLunch) "0" else "26", trainingAct), if (isNight || isLunch) ScreenStatusTone.INFO else ScreenStatusTone.OK),
-                ScreenRow(listOf("قاعة الطعام والمطبخ", "${s.kitchenStaffCount + s.lunchDiningCount}", canteenAct), if (isLunch) ScreenStatusTone.ACTIVE else ScreenStatusTone.INFO),
-                ScreenRow(listOf("ثكنات الجنود", "${s.nightSleepingCount}", barracksAct), if (isNight) ScreenStatusTone.ACTIVE else ScreenStatusTone.INFO),
+                ScreenRow(listOf("البوابة الرئيسية", "${s.nightGuardCount} حراس", if (s.gatePendingCount > 0) "فحص مركبة جاري" else "مرور منظم (${s.gateApprovedCount})"), if (s.gatePendingCount > 0) ScreenStatusTone.WARN else ScreenStatusTone.OK),
+                ScreenRow(listOf("ساحة العرض والتدريب", if (s.formationActive) "${s.formationPresentCount} طابور" else if (isNight || isLunch) "0" else "26", if (s.formationActive) "الطابور الصباحي" else trainingAct), if (s.formationActive) ScreenStatusTone.ACTIVE else if (isNight || isLunch) ScreenStatusTone.INFO else ScreenStatusTone.OK),
+                ScreenRow(listOf("المطار العسكري SEC-K", "6 فنيين", if (s.airfieldAirborne) "رحلة مروحية نشطة" else "صيانة على المهبط"), if (s.airfieldAirborne) ScreenStatusTone.ACTIVE else ScreenStatusTone.OK),
+                ScreenRow(listOf("قاعة الطعام والثكنات", "${s.lunchDiningCount} طعام / ${s.nightSleepingCount} ثكنات", if (isLunch) canteenAct else barracksAct), if (isLunch || isNight) ScreenStatusTone.ACTIVE else ScreenStatusTone.INFO),
                 ScreenRow(listOf("المستشفى العسكري", "${s.hospitalStaffCount} طاقم / ${s.hospitalPatientCount} مرضى", "رعاية 24 ساعة"), ScreenStatusTone.OK),
-                ScreenRow(listOf("مرآب الصيانة", "7 فنيين", if (s.maintRepairActive) "إصلاح نشط" else "فحص دوري"), if (s.maintRepairActive) ScreenStatusTone.WARN else ScreenStatusTone.OK)
+                ScreenRow(listOf("مرآب الصيانة والمدرعات", "${s.fleetStatus.size} مركبات", if (s.maintRepairActive) "إصلاح نشط" else "جاهزية الأسطول"), if (s.maintRepairActive) ScreenStatusTone.WARN else ScreenStatusTone.OK)
             )
         } else {
             listOf(
-                ScreenRow(listOf("Gates & Perimeter", "${s.nightGuardCount} Guards", "CONTINUOUS WATCH"), ScreenStatusTone.OK),
-                ScreenRow(listOf("Training Grounds", if (isNight || isLunch) "0" else "26", trainingAct), if (isNight || isLunch) ScreenStatusTone.INFO else ScreenStatusTone.OK),
-                ScreenRow(listOf("Dining Hall & Kitchen", "${s.kitchenStaffCount + s.lunchDiningCount}", canteenAct), if (isLunch) ScreenStatusTone.ACTIVE else ScreenStatusTone.INFO),
-                ScreenRow(listOf("Soldier Barracks", "${s.nightSleepingCount}", barracksAct), if (isNight) ScreenStatusTone.ACTIVE else ScreenStatusTone.INFO),
+                ScreenRow(listOf("Main Checkpoint Gate", "${s.nightGuardCount} Guards", if (s.gatePendingCount > 0) "INSPECTION PENDING" else "FLOW ACTIVE (${s.gateApprovedCount})"), if (s.gatePendingCount > 0) ScreenStatusTone.WARN else ScreenStatusTone.OK),
+                ScreenRow(listOf("Parade & Training", if (s.formationActive) "${s.formationPresentCount} Formed" else if (isNight || isLunch) "0" else "26", if (s.formationActive) "MORNING FORMATION" else trainingAct), if (s.formationActive) ScreenStatusTone.ACTIVE else if (isNight || isLunch) ScreenStatusTone.INFO else ScreenStatusTone.OK),
+                ScreenRow(listOf("Military Airfield SEC-K", "6 Crew", if (s.airfieldAirborne) "HELI OPS AIRBORNE" else "HELIPAD SERVICING"), if (s.airfieldAirborne) ScreenStatusTone.ACTIVE else ScreenStatusTone.OK),
+                ScreenRow(listOf("Dining & Barracks", "${s.lunchDiningCount} Mess / ${s.nightSleepingCount} Rest", if (isLunch) canteenAct else barracksAct), if (isLunch || isNight) ScreenStatusTone.ACTIVE else ScreenStatusTone.INFO),
                 ScreenRow(listOf("Military Hospital", "${s.hospitalStaffCount} Staff / ${s.hospitalPatientCount} Pts", "24H CARE"), ScreenStatusTone.OK),
-                ScreenRow(listOf("Motor Pool Bay", "7 Techs", if (s.maintRepairActive) "REPAIR ACTIVE" else "INSPECTION"), if (s.maintRepairActive) ScreenStatusTone.WARN else ScreenStatusTone.OK)
+                ScreenRow(listOf("Motor Pool & Armor", "${s.fleetStatus.size} Units", if (s.maintRepairActive) "REPAIR ACTIVE" else "FLEET READY"), if (s.maintRepairActive) ScreenStatusTone.WARN else ScreenStatusTone.OK)
             )
         }
 

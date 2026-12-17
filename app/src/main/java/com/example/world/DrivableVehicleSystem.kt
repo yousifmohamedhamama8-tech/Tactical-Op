@@ -21,7 +21,9 @@ enum class VehicleCategory(
     val wheelRadius: Float,
     val seatLocalX: Float,
     val seatLocalY: Float,
-    val seatLocalZ: Float
+    val seatLocalZ: Float,
+    val isTracked: Boolean = false,
+    val passengerCapacity: Int = 0
 ) {
     TRANSPORT_TRUCK(
         displayName = "M-600 Troop Cargo Truck",
@@ -36,7 +38,9 @@ enum class VehicleCategory(
         wheelRadius = 0.56f,
         seatLocalX = -0.45f,
         seatLocalY = 1.18f,
-        seatLocalZ = 1.65f
+        seatLocalZ = 1.65f,
+        isTracked = false,
+        passengerCapacity = 8
     ),
     UTILITY_4X4(
         displayName = "V-44 Tactical Utility 4x4",
@@ -66,7 +70,9 @@ enum class VehicleCategory(
         wheelRadius = 0.54f,
         seatLocalX = -0.42f,
         seatLocalY = 1.24f,
-        seatLocalZ = 1.35f
+        seatLocalZ = 1.35f,
+        isTracked = false,
+        passengerCapacity = 6
     ),
     MAINTENANCE_TRUCK(
         displayName = "MV-20 Field Recovery Truck",
@@ -112,6 +118,55 @@ enum class VehicleCategory(
         seatLocalX = -0.40f,
         seatLocalY = 0.98f,
         seatLocalZ = 0.95f
+    ),
+    // Phase 09: 3 Visually Distinct Fictional Military Tracked Tanks (Non-combat administrative simulation)
+    MBT_FALCON(
+        displayName = "F-90 Falcon Main Tank",
+        shortCode = "F-90",
+        maxForwardSpeed = 13.8f,
+        maxReverseSpeed = 5.0f,
+        accelRate = 5.8f,
+        brakeRate = 14.5f,
+        turnRateDeg = 46f,
+        halfWidth = 1.62f,
+        halfLength = 3.65f,
+        wheelRadius = 0.44f,
+        seatLocalX = 0.0f,
+        seatLocalY = 1.04f,
+        seatLocalZ = 1.85f,
+        isTracked = true
+    ),
+    LT_JACKAL(
+        displayName = "J-24 Jackal Recon Tank",
+        shortCode = "J-24",
+        maxForwardSpeed = 16.8f,
+        maxReverseSpeed = 6.2f,
+        accelRate = 7.6f,
+        brakeRate = 17.0f,
+        turnRateDeg = 58f,
+        halfWidth = 1.38f,
+        halfLength = 2.95f,
+        wheelRadius = 0.38f,
+        seatLocalX = -0.30f,
+        seatLocalY = 0.96f,
+        seatLocalZ = 1.45f,
+        isTracked = true
+    ),
+    HBT_TITAN(
+        displayName = "T-12 Titan Heavy Tank",
+        shortCode = "T-12",
+        maxForwardSpeed = 11.8f,
+        maxReverseSpeed = 4.4f,
+        accelRate = 4.9f,
+        brakeRate = 13.5f,
+        turnRateDeg = 40f,
+        halfWidth = 1.72f,
+        halfLength = 3.95f,
+        wheelRadius = 0.48f,
+        seatLocalX = 0.0f,
+        seatLocalY = 1.12f,
+        seatLocalZ = 2.02f,
+        isTracked = true
     )
 }
 
@@ -154,7 +209,27 @@ class DrivableVehicle(
     @Volatile var smoothTempFrac: Float = 0.46f
     @Volatile var smoothBattFrac: Float = 0.63f
 
+    // Phase 09: Adjustable 3D Driver Seat Offsets (clamped to safe ergonomic bounds per vehicle)
+    @Volatile var seatForeAftOffset: Float = 0f
+    @Volatile var seatHeightOffset: Float = 0f
+
     private val pushScratch = FloatArray(2)
+
+    fun adjustDriverSeat(deltaForeAft: Float, deltaHeight: Float) {
+        seatForeAftOffset = (seatForeAftOffset + deltaForeAft)
+            .coerceIn(com.example.engine.SeatAdjustment.MIN_FORE_AFT, com.example.engine.SeatAdjustment.MAX_FORE_AFT)
+        seatHeightOffset = (seatHeightOffset + deltaHeight)
+            .coerceIn(com.example.engine.SeatAdjustment.MIN_HEIGHT, com.example.engine.SeatAdjustment.MAX_HEIGHT)
+    }
+
+    fun applySeatAdjustment(adj: com.example.engine.SeatAdjustment) {
+        val safe = adj.clamped()
+        seatForeAftOffset = safe.foreAft
+        seatHeightOffset = safe.height
+    }
+
+    fun currentSeatAdjustment(): com.example.engine.SeatAdjustment =
+        com.example.engine.SeatAdjustment(seatForeAftOffset, seatHeightOffset).clamped()
 
     fun distanceTo(px: Float, pz: Float): Float = hypot(px - x, pz - z)
 
@@ -188,15 +263,23 @@ class DrivableVehicle(
     }
 
     fun driverSeatWorldPos(): Triple<Float, Float, Float> =
-        localToWorld(category.seatLocalX, category.seatLocalY, category.seatLocalZ)
+        localToWorld(
+            category.seatLocalX,
+            category.seatLocalY + seatHeightOffset,
+            category.seatLocalZ + seatForeAftOffset
+        )
 
     /**
-     * Phase 06 Interior Cockpit Driver Eye Position (world coordinates).
-     * Framed cleanly above the steering hub so all 5 physical 3D dashboard gauges,
-     * indicator bulbs, steering wheel rim, hood, and road ahead are crisp and unobstructed.
+     * Phase 06/09 Interior Cockpit Driver Eye Position (world coordinates).
+     * Dynamically tracks the adjustable 3D driver seat within safe physical limits so the
+     * camera never clips into the steering wheel, dashboard, or roof framing.
      */
     fun cockpitEyeWorldPos(): Triple<Float, Float, Float> =
-        localToWorld(category.seatLocalX, category.seatLocalY + 0.66f, category.seatLocalZ + 0.02f)
+        localToWorld(
+            category.seatLocalX,
+            category.seatLocalY + 0.66f + seatHeightOffset,
+            category.seatLocalZ + 0.02f + seatForeAftOffset
+        )
 
     /**
      * Returns left headlight world pos, right headlight world pos, and downward-angled forward beam direction.
@@ -295,8 +378,13 @@ class DrivableVehicle(
         val fwdX = sin(rad).toFloat()
         val fwdZ = cos(rad).toFloat()
 
-        var nextX = (x + fwdX * speedMps * dt).coerceIn(-154f, 154f)
-        var nextZ = (z + fwdZ * speedMps * dt).coerceIn(-134f, 148f)
+        val rawNextX = x + fwdX * speedMps * dt
+        val rawNextZ = z + fwdZ * speedMps * dt
+        // Phase 09: Expand drivable area seamlessly into East Military Airfield (SEC-K) & Extended Desert Approach Road
+        val maxX = if (rawNextZ in -12f..64f) 222f else 154f
+        val maxZ = if (abs(rawNextX) < 16f) 308f else 148f
+        var nextX = rawNextX.coerceIn(-154f, maxX)
+        var nextZ = rawNextZ.coerceIn(-134f, maxZ)
 
         val bumperOffset = (category.halfLength - category.halfWidth * 0.85f).coerceAtLeast(0.6f)
         val hullRadius = category.halfWidth + 0.12f
@@ -500,6 +588,37 @@ class DrivableVehicleManager {
                 wheelMounts = fourWheelMounts(xOff = 1.04f, yOff = 0.46f, zFront = 1.65f, zRear = -1.65f)
             )
         )
+
+        // === PHASE 09: 3 FICTIONAL MILITARY TRACKED TANKS (Parked in open Motor Pool / Armor Apron) ===
+        // 7. F-90 Falcon Main Tank — Motor Pool Armor Staging Lane
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_tank_falcon",
+                category = VehicleCategory.MBT_FALCON,
+                x = 97.5f, z = -31.0f, yawDeg = -90f,
+                wheelMounts = trackedRoadWheelMounts(xOff = 1.38f, yOff = 0.44f, countPerSide = 6, spanHalfZ = 2.65f)
+            )
+        )
+
+        // 8. J-24 Jackal Recon Tank — Motor Pool Rapid Response Bay
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_tank_jackal",
+                category = VehicleCategory.LT_JACKAL,
+                x = 110.5f, z = -31.0f, yawDeg = -90f,
+                wheelMounts = trackedRoadWheelMounts(xOff = 1.18f, yOff = 0.38f, countPerSide = 5, spanHalfZ = 2.10f)
+            )
+        )
+
+        // 9. T-12 Titan Heavy Tank — East Patrol Staging Apron
+        vehicles.add(
+            DrivableVehicle(
+                id = "veh_tank_titan",
+                category = VehicleCategory.HBT_TITAN,
+                x = 112.0f, z = 22.0f, yawDeg = 180f,
+                wheelMounts = trackedRoadWheelMounts(xOff = 1.48f, yOff = 0.48f, countPerSide = 6, spanHalfZ = 2.95f)
+            )
+        )
     }
 
     fun findNearestEnterableVehicle(px: Float, pz: Float, maxDist: Float = 4.6f): DrivableVehicle? {
@@ -531,4 +650,15 @@ class DrivableVehicleManager {
         WheelMount(-xOff, yOff, zRear, isSteerable = false),
         WheelMount(xOff, yOff, zRear, isSteerable = false)
     )
+
+    private fun trackedRoadWheelMounts(xOff: Float, yOff: Float, countPerSide: Int, spanHalfZ: Float): List<WheelMount> {
+        val list = ArrayList<WheelMount>(countPerSide * 2)
+        val step = if (countPerSide > 1) (spanHalfZ * 2f) / (countPerSide - 1) else 0f
+        for (i in 0 until countPerSide) {
+            val lz = spanHalfZ - i * step
+            list.add(WheelMount(-xOff, yOff, lz, isSteerable = false))
+            list.add(WheelMount(xOff, yOff, lz, isSteerable = false))
+        }
+        return list
+    }
 }

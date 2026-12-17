@@ -44,6 +44,11 @@ class BaseAudioEngine {
     @Volatile private var diningProximity: Float = 0f
     @Volatile private var hospitalProximity: Float = 0f
     @Volatile private var cockpitCabinFactor: Float = 0f
+    // Phase 09 Dynamic Weather & Airfield Helicopter audio factors
+    @Volatile private var weatherRainFactor: Float = 0f
+    @Volatile private var weatherWindFactor: Float = 0.16f
+    @Volatile private var weatherDustFactor: Float = 0f
+    @Volatile private var helicopterRotorFactor: Float = 0f
 
     // Continuous vehicle engine state
     @Volatile private var vehicleEngineActive: Boolean = false
@@ -117,6 +122,18 @@ class BaseAudioEngine {
         vehicleEngineActive = active
         vehicleSpeedNorm = speedNorm.coerceIn(0f, 1f)
         vehicleThrottle = throttle.coerceIn(0f, 1f)
+    }
+
+    fun setPhase09WeatherAndAirfield(
+        rainFactor: Float,
+        windFactor: Float,
+        dustFactor: Float,
+        heliFactor: Float
+    ) {
+        weatherRainFactor = rainFactor.coerceIn(0f, 1f)
+        weatherWindFactor = windFactor.coerceIn(0f, 1f)
+        weatherDustFactor = dustFactor.coerceIn(0f, 1f)
+        helicopterRotorFactor = heliFactor.coerceIn(0f, 1f)
     }
 
     fun start() {
@@ -239,6 +256,12 @@ class BaseAudioEngine {
         var smoothCockpit = 0f
         var smoothEngGain = 0f
         var smoothEngRpm = 0f
+        var smoothRain = 0f
+        var smoothWindBoost = 0.16f
+        var smoothDust = 0f
+        var smoothHeli = 0f
+        var lpRain = 0f
+        var lpHeli = 0f
 
         try {
             track.play()
@@ -261,6 +284,10 @@ class BaseAudioEngine {
                 val targetCockpit = cockpitCabinFactor
                 val targetEngGain = if (vehicleEngineActive) 1f else 0f
                 val targetEngRpm = (vehicleSpeedNorm * 0.72f + vehicleThrottle * 0.45f).coerceIn(0f, 1f)
+                val targetRain = weatherRainFactor
+                val targetWind = weatherWindFactor
+                val targetDust = weatherDustFactor
+                val targetHeli = helicopterRotorFactor
 
                 for (i in 0 until chunkFrames) {
                     timeSec += invSr
@@ -275,16 +302,36 @@ class BaseAudioEngine {
                     smoothCockpit += (targetCockpit - smoothCockpit) * 0.0015f
                     smoothEngGain += (targetEngGain - smoothEngGain) * 0.0018f
                     smoothEngRpm += (targetEngRpm - smoothEngRpm) * 0.0014f
+                    smoothRain += (targetRain - smoothRain) * 0.0009f
+                    smoothWindBoost += (targetWind - smoothWindBoost) * 0.0008f
+                    smoothDust += (targetDust - smoothDust) * 0.0008f
+                    smoothHeli += (targetHeli - smoothHeli) * 0.0012f
 
-                    // 1. Soft desert wind (muffled indoors & inside vehicle cockpit)
+                    // 1. Desert wind modulated dynamically by Weather System (muffled indoors & inside vehicle cockpit)
                     val white = rng.nextFloat() * 2f - 1f
-                    val gust = 0.55f + 0.45f * sin(timeSec * 0.34).toFloat() * cos(timeSec * 0.13).toFloat()
-                    val cutoff = 0.035f + 0.030f * gust
+                    val gust = 0.55f + 0.45f * sin(timeSec * (0.34 + smoothWindBoost * 0.45)).toFloat() * cos(timeSec * 0.13).toFloat()
+                    val cutoff = 0.032f + 0.030f * gust + smoothWindBoost * 0.045f + smoothDust * 0.035f
                     lpWind += (white - lpWind) * cutoff
                     lpWind2 += (lpWind - lpWind2) * (cutoff * 1.4f)
                     val outdoorMask = (1f - smoothIndoors * 0.76f) * (1f - smoothCockpit * 0.65f)
-                    val windAmp = (0.046f + 0.030f * gust) * outdoorMask
+                    val windAmp = (0.042f + 0.032f * gust + smoothWindBoost * 0.068f + smoothDust * 0.042f) * outdoorMask
                     var sample = lpWind2 * windAmp
+
+                    // 1A. Phase 09 Rain Patter Ambience (soft roof patter indoors/cockpit, crisp rainfall outdoors)
+                    if (smoothRain > 0.02f) {
+                        lpRain += (white - lpRain) * (0.28f - smoothIndoors * 0.15f)
+                        val rainHiss = (white * 0.35f + lpRain * 0.65f)
+                        val rainMask = 0.25f + 0.75f * outdoorMask
+                        sample += rainHiss * smoothRain * 0.075f * rainMask
+                    }
+
+                    // 1C. Phase 09 Airfield Helicopter Rotor Thump (positional near airfield during flight)
+                    if (smoothHeli > 0.02f) {
+                        val bladePulse = 0.5f + 0.5f * sin(timeSec * 2.0 * PI * 11.5).toFloat()
+                        lpHeli += (white - lpHeli) * 0.06f
+                        val rotorSub = sin(timeSec * 2.0 * PI * 48.0).toFloat() * 0.035f * bladePulse
+                        sample += (lpHeli * 0.08f * bladePulse + rotorSub) * smoothHeli * (0.4f + 0.6f * outdoorMask)
+                    }
 
                     // 1B. Phase 06 Subtle Nighttime Desert Crickets (outdoors at night only)
                     if (smoothNight > 0.35f && outdoorMask > 0.25f) {

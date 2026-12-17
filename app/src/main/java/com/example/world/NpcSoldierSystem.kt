@@ -42,7 +42,13 @@ enum class NpcRole {
     HOSPITAL_NURSE,
     HOSPITAL_RECEPTIONIST,
     HOSPITAL_PATIENT_BED,
-    HOSPITAL_PATIENT_WAITING
+    HOSPITAL_PATIENT_WAITING,
+    // Phase 09 Military Airfield & Main Gate Inspection Specialists
+    AIRFIELD_MARSHALLER,
+    AIRFIELD_MECHANIC,
+    AIRFIELD_CREW_WAITING,
+    GATE_INSPECTOR,
+    GATE_SUPERVISOR
 }
 
 enum class NpcState {
@@ -123,6 +129,12 @@ class NpcSoldier(
     var lunchState: NpcLunchState = NpcLunchState.NORMAL_DUTY
     var assignedCanteenSeat: CanteenSeatSlot? = null
 
+    // Phase 09 Morning Formation & Troop Transport state
+    var formationState: NpcFormationState = NpcFormationState.NORMAL_DUTY
+    var transportState: PassengerTransportState = PassengerTransportState.NONE
+    var assignedTransportVehicleId: String? = null
+    var assignedTransportSeatSlot: Int = -1
+
     val pose = HumanoidPose()
     private val targetPose = HumanoidPose()
     private val pushScratch = FloatArray(2)
@@ -158,6 +170,11 @@ class NpcSoldier(
         NpcRole.HOSPITAL_RECEPTIONIST -> NpcState.MEDICAL_RECEPTION
         NpcRole.HOSPITAL_PATIENT_BED -> NpcState.PATIENT_BED_REST
         NpcRole.HOSPITAL_PATIENT_WAITING -> NpcState.PATIENT_WAITING
+        NpcRole.AIRFIELD_MARSHALLER -> NpcState.SUPERVISING
+        NpcRole.AIRFIELD_MECHANIC -> NpcState.MAINTENANCE_WORK
+        NpcRole.AIRFIELD_CREW_WAITING -> NpcState.SITTING
+        NpcRole.GATE_INSPECTOR -> NpcState.SUPERVISING
+        NpcRole.GATE_SUPERVISOR -> NpcState.PATROLLING
     }
 
     fun isInIncompatibleActivity(): Boolean {
@@ -1490,10 +1507,131 @@ class NpcSoldierManager {
                 phaseOffset = 2.25f
             )
         )
+
+        // ============================================================
+        // PHASE 09: MILITARY AIRFIELD GROUND CREW (SEC-K, 6 Personnel)
+        // ============================================================
+        soldiers.add(
+            NpcSoldier(
+                id = "airfield_marshaller_1",
+                displayName = "Sgt. Karim (Helipad Marshaller)",
+                role = NpcRole.AIRFIELD_MARSHALLER,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = 175.5f, y = 0.06f, z = 18.0f, yawDeg = 90f,
+                homeX = 175.5f, homeZ = 18.0f, homeYawDeg = 90f,
+                waypoints = listOf(175.5f to 16.0f, 175.5f to 20.5f),
+                carriesWeaponProp = false,
+                saluteEligible = true,
+                phaseOffset = 0.25f,
+                greetingLine = "Sgt. Karim: Helipad 01 clear for flight operations, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "airfield_ops_supervisor",
+                displayName = "Lt. Hassan (Flight Ops Officer)",
+                role = NpcRole.AIRFIELD_MARSHALLER,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = 161.8f, y = 0.06f, z = 26.0f, yawDeg = 90f,
+                homeX = 161.8f, homeZ = 26.0f, homeYawDeg = 90f,
+                waypoints = listOf(161.8f to 23.0f, 161.8f to 29.0f),
+                carriesWeaponProp = false,
+                saluteEligible = true,
+                phaseOffset = 0.85f,
+                greetingLine = "Lt. Hassan: Airfield SEC-K flight schedule on time, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "airfield_mech_1",
+                displayName = "Spc. Tariq (Aircraft Tech)",
+                role = NpcRole.AIRFIELD_MECHANIC,
+                appearance = SoldierAppearance.DESERT_PATROL,
+                x = 164.0f, y = 0.06f, z = 6.5f, yawDeg = 180f,
+                homeX = 164.0f, homeZ = 6.5f, homeYawDeg = 180f,
+                carriesWeaponProp = false,
+                carriesToolbox = true,
+                saluteEligible = false,
+                phaseOffset = 0.4f
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "airfield_mech_2",
+                displayName = "Cpl. Sami (Apron Mechanic)",
+                role = NpcRole.AIRFIELD_MECHANIC,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = 197.5f, y = 0.06f, z = 44.0f, yawDeg = 90f,
+                homeX = 197.5f, homeZ = 44.0f, homeYawDeg = 90f,
+                carriesWeaponProp = false,
+                carriesToolbox = true,
+                saluteEligible = false,
+                phaseOffset = 1.15f
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "airfield_crew_wait_1",
+                displayName = "Pfc. Omar (Flight Crew)",
+                role = NpcRole.AIRFIELD_CREW_WAITING,
+                appearance = SoldierAppearance.REGULAR_OLIVE,
+                x = 158.0f, y = 0.06f, z = 34.0f, yawDeg = 90f,
+                homeX = 158.0f, homeZ = 34.0f, homeYawDeg = 90f,
+                saluteEligible = false,
+                phaseOffset = 0.6f
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "airfield_crew_wait_2",
+                displayName = "Pvt. Bilal (Transport Crew)",
+                role = NpcRole.AIRFIELD_CREW_WAITING,
+                appearance = SoldierAppearance.DESERT_PATROL,
+                x = 158.0f, y = 0.06f, z = 36.2f, yawDeg = 90f,
+                homeX = 158.0f, homeZ = 36.2f, homeYawDeg = 90f,
+                saluteEligible = false,
+                phaseOffset = 1.4f
+            )
+        )
+
+        // ============================================================
+        // PHASE 09: MAIN GATE CHECKPOINT INSPECTION SPECIALISTS (2)
+        // ============================================================
+        soldiers.add(
+            NpcSoldier(
+                id = "gate_inspector_1",
+                displayName = "Cpl. Rashid (Vehicle Inspector)",
+                role = NpcRole.GATE_INSPECTOR,
+                appearance = SoldierAppearance.GUARD_HEAVY,
+                x = 7.2f, y = 0.05f, z = 124.2f, yawDeg = -135f,
+                homeX = 7.2f, homeZ = 124.2f, homeYawDeg = -135f,
+                carriesWeaponProp = false,
+                saluteEligible = true,
+                phaseOffset = 0.35f,
+                greetingLine = "Cpl. Rashid: Checkpoint inspection bay ready for clearance orders, Sir."
+            )
+        )
+        soldiers.add(
+            NpcSoldier(
+                id = "gate_supervisor_1",
+                displayName = "Sgt. Firas (Traffic Control)",
+                role = NpcRole.GATE_SUPERVISOR,
+                appearance = SoldierAppearance.LEADER_OFFICER,
+                x = -7.2f, y = 0.05f, z = 114.8f, yawDeg = 45f,
+                homeX = -7.2f, homeZ = 114.8f, homeYawDeg = 45f,
+                waypoints = listOf(-7.2f to 114.8f, -7.2f to 124.5f),
+                carriesWeaponProp = false,
+                saluteEligible = true,
+                phaseOffset = 0.9f,
+                greetingLine = "Sgt. Firas: Entry and exit lanes flowing smoothly, Sir."
+            )
+        )
     }
 
     val nightlyRoutine = NightlyBaseRoutineCoordinator()
     val lunchRoutine = DailyLunchRoutineCoordinator()
+    val morningFormation = MorningFormationCoordinator()
+    val troopTransport = TroopTransportCoordinator()
 
     fun updateAll(
         dt: Float,
@@ -1506,12 +1644,38 @@ class NpcSoldierManager {
         doors: List<InteractiveDoor> = emptyList(),
         isNightTime: Boolean = false,
         isLunchWindow: Boolean = false,
+        isMorningFormationWindow: Boolean = false,
+        gateTraffic: GateTrafficAndInspectionSystem? = null,
         isMainMenuMode: Boolean = false,
         focusCamX: Float = playerX,
         focusCamZ: Float = playerZ,
         onSaluteSound: () -> Unit
     ) {
         frameCounter++
+
+        // Phase 09: Update Troop Transport passenger boarding/seating first so boarded troops stay locked to vehicle
+        troopTransport.update(
+            dt = dt,
+            worldTime = worldTime,
+            vehicles = vehicles,
+            soldiers = soldiers,
+            colliders = colliders,
+            doors = doors
+        )
+
+        // Phase 09: Drive Daily Morning Formation Routine on Central Parade Ground (06:45–08:15 or Commander order)
+        morningFormation.update(
+            dt = dt,
+            worldTime = worldTime,
+            isMorningWindow = isMorningFormationWindow,
+            isNightTime = isNightTime,
+            playerX = playerX,
+            playerZ = playerZ,
+            soldiers = soldiers,
+            colliders = colliders,
+            doors = doors,
+            vehicles = vehicles
+        )
 
         // Phase 06: Drive the automatic 4-stage Daily Noon Lunch Routine (11:45–13:30)
         lunchRoutine.update(
@@ -1536,14 +1700,42 @@ class NpcSoldierManager {
             vehicles = vehicles
         )
 
+        // Phase 09: Guide the dedicated Gate Inspector NPC smoothly to the stopped incoming vehicle cab (zero clipping!)
+        if (gateTraffic != null) {
+            val inspector = soldiers.firstOrNull { it.id == "gate_inspector_1" }
+            if (inspector != null) {
+                val dx = gateTraffic.inspectorTargetX - inspector.x
+                val dz = gateTraffic.inspectorTargetZ - inspector.z
+                val d = hypot(dx, dz)
+                if (d > 0.25f) {
+                    val step = (1.85f * dt).coerceAtMost(d)
+                    inspector.x += (dx / d) * step
+                    inspector.z += (dz / d) * step
+                    inspector.walkPhase += dt * 6.5f
+                    inspector.isCurrentlyMoving = true
+                } else {
+                    inspector.isCurrentlyMoving = false
+                    inspector.yawDeg = gateTraffic.inspectorTargetYawDeg
+                }
+            }
+        }
+
         val nightActive = nightlyRoutine.phase != NightRoutinePhase.DAYTIME
         val lunchActive = lunchRoutine.phase != LunchRoutinePhase.INACTIVE
+        val formationActive = morningFormation.phase != FormationPhase.INACTIVE
         val refX = if (isMainMenuMode) focusCamX else playerX
         val refZ = if (isMainMenuMode) focusCamZ else playerZ
 
         for (i in soldiers.indices) {
             val npc = soldiers[i]
-            // Participating soldiers in active night or lunch routine are driven directly by their coordinator
+            // Soldiers currently boarding/seated in a Troop Transport vehicle are driven directly by troopTransport
+            if (npc.transportState != PassengerTransportState.NONE) {
+                continue
+            }
+            // Soldiers in active morning formation, night, or lunch routine are driven directly by their coordinator
+            if (formationActive && npc.formationState != NpcFormationState.NORMAL_DUTY) {
+                continue
+            }
             if (nightActive && nightlyRoutine.isRoutineParticipant(npc) && npc.nightState != NpcNightState.DAYTIME_NORMAL) {
                 continue
             }

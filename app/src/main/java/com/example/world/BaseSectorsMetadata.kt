@@ -133,6 +133,17 @@ object BaseSectorsMetadata {
             colorArgb = 0xFF8AA874
         ),
         SectorZoneInfo(
+            id = "airfield",
+            code = "SEC-K",
+            nameResId = R.string.zone_airfield,
+            shortLabel = "AIRFIELD",
+            spawnX = 166f,
+            spawnZ = 24f,
+            spawnYawDeg = 90f,
+            minX = 144f, minZ = -12f, maxX = 228f, maxZ = 66f,
+            colorArgb = 0xFF4CA6D9
+        ),
+        SectorZoneInfo(
             id = "perimeter",
             code = "SEC-B",
             nameResId = R.string.zone_perimeter_tower,

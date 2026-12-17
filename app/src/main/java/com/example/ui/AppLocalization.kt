@@ -9,7 +9,11 @@ import com.example.engine.InteractionType
 import com.example.engine.LaunchSimPhase
 import com.example.engine.PlayerAnimState
 import com.example.engine.TimeOfDay
+import com.example.engine.WeatherCondition
 import com.example.engine.WorldTimePeriod
+import com.example.world.FormationPhase
+import com.example.world.HelicopterFlightPhase
+import com.example.world.InspectionStatus
 import com.example.world.NightRoutinePhase
 
 enum class AppLanguage(
@@ -189,6 +193,77 @@ data class Phase06Strings(
     val commsMsgUnitHospital: String,
     val commsMsgMaintBay: String,
     val commsMsgTrainingDrill: String
+)
+
+data class Phase09Strings(
+    // Time Settings additions (15m Day / 15m Night)
+    val btnResetTime: String,
+    val cycleInfoLabel: String,
+    // Independent Dynamic Weather Settings
+    val labelDynamicWeather: String,
+    val labelWeatherEnabled: String,
+    val labelAutoWeather: String,
+    val labelManualWeather: String,
+    val labelWeatherIntensity: String,
+    val weatherOffTag: String,
+    // Cockpit Adjustable 3D Driver Seat
+    val seatAdjustTitle: String,
+    val seatFwd: String,
+    val seatBack: String,
+    val seatUp: String,
+    val seatDown: String,
+    val seatReset: String,
+    val cdSeatFwd: String,
+    val cdSeatBack: String,
+    val cdSeatUp: String,
+    val cdSeatDown: String,
+    val cdSeatReset: String,
+    // Troop Transport HUD
+    val troopsLabel: String,
+    val btnLoadTroops: String,
+    val btnDismountTroops: String,
+    // Morning Formation HUD
+    val formationBannerTitle: String,
+    val formationPresentLabel: String,
+    val formationInspectedTag: String,
+    val btnCallFormation: String,
+    val btnInspectFormation: String,
+    // Main Gate Traffic & Inspection
+    val gateCheckpointTitle: String,
+    val gateVehicleLabel: String,
+    val gatePassengersLabel: String,
+    val gateCargoLabel: String,
+    val gateApproveBtn: String,
+    val gateDenyBtn: String,
+    val gateIncomingQueueLabel: String,
+    val gateOutgoingQueueLabel: String,
+    val gateApprovedTotalLabel: String,
+    val gateDeniedTotalLabel: String,
+    val gateOutgoingTotalLabel: String,
+    val gateNoPendingText: String,
+    val gateRecentIncomingHeader: String,
+    val gateRecentOutgoingHeader: String,
+    // Commander Mode Overview
+    val btnCommander: String,
+    val cdCommander: String,
+    val commanderTitle: String,
+    val commanderSubtitle: String,
+    val cmdTabOverview: String,
+    val cmdTabFormation: String,
+    val cmdTabWeather: String,
+    val cmdTabAirfield: String,
+    val cmdTabFleet: String,
+    val cmdTabGate: String,
+    val cmdAirfieldStatusHeader: String,
+    val cmdHeliPhaseLabel: String,
+    val cmdHeliAirborneYes: String,
+    val cmdHeliAirborneNo: String,
+    val cmdFlightsCompletedLabel: String,
+    val cmdJumpAirfieldBtn: String,
+    val cmdFleetTanksHeader: String,
+    val cmdTankBadge: String,
+    val cmdTransportBadge: String,
+    val cmdTotalBoardedLabel: String
 )
 
 data class LocalizedStrings(
@@ -430,6 +505,7 @@ data class LocalizedStrings(
     val schedSlot4: String,
     val schedSlot5: String,
     val p6: Phase06Strings,
+    val p9: Phase09Strings,
     val menu: MainMenuStrings
 ) {
     // Delegating Phase 06 getters (keeps primary constructor compact under JVM 255-slot limit)
@@ -541,6 +617,7 @@ data class LocalizedStrings(
             "missile_unit" -> "Ballistic Missile Unit Zone"
             "training_area" -> "Military Training Area"
             "support_facilities" -> "Medical, Canteen & Support"
+            "airfield" -> "Military Airfield (SEC-K)"
             "perimeter" -> "Perimeter Security Road"
             else -> "Base Operations Zone"
         }
@@ -554,6 +631,7 @@ data class LocalizedStrings(
             "missile_unit" -> "قطاع وحدة الصواريخ الباليستية"
             "training_area" -> "منطقة التدريب العسكري"
             "support_facilities" -> "المرافق الطبية والمطعم والدعم"
+            "airfield" -> "المطار العسكري والمهبط (قطاع K)"
             "perimeter" -> "طريق الدوريات والمحيط الأمني"
             else -> "منطقة عمليات القاعدة"
         }
@@ -570,6 +648,7 @@ data class LocalizedStrings(
             "missile_unit" -> "STRAT CMD"
             "training_area" -> "TRAINING"
             "support_facilities" -> "SUPPORT"
+            "airfield" -> "AIRFIELD"
             else -> "PERIMETER"
         }
         AppLanguage.ARABIC -> when (sectorId) {
@@ -582,7 +661,50 @@ data class LocalizedStrings(
             "missile_unit" -> "الصواريخ"
             "training_area" -> "التدريب"
             "support_facilities" -> "الدعم"
+            "airfield" -> "المطار"
             else -> "المحيط"
+        }
+    }
+
+    fun translateWeatherCondition(cond: WeatherCondition): String =
+        if (language == AppLanguage.ARABIC) cond.labelAr else cond.labelEn
+
+    fun translateFormationPhase(phase: FormationPhase): String = when (language) {
+        AppLanguage.ENGLISH -> when (phase) {
+            FormationPhase.INACTIVE -> "Inactive (Next 06:45)"
+            FormationPhase.PREPARATION -> "Preparation"
+            FormationPhase.GATHERING -> "Units Gathering"
+            FormationPhase.ALIGNED_FORMATION -> "Aligned · At Attention"
+            FormationPhase.DISPERSING -> "Dispersing to Duties"
+        }
+        AppLanguage.ARABIC -> when (phase) {
+            FormationPhase.INACTIVE -> "غير نشط (القادم 06:45)"
+            FormationPhase.PREPARATION -> "استعداد للتجمع"
+            FormationPhase.GATHERING -> "تجمع الوحدات"
+            FormationPhase.ALIGNED_FORMATION -> "اصطفاف كامل · استعداد"
+            FormationPhase.DISPERSING -> "انتشار إلى المهام"
+        }
+    }
+
+    fun translateHeliPhase(phase: HelicopterFlightPhase): String =
+        if (language == AppLanguage.ARABIC) phase.labelAr else phase.labelEn
+
+    fun translateInspectionStatus(status: InspectionStatus): String = when (language) {
+        AppLanguage.ENGLISH -> when (status) {
+            InspectionStatus.APPROACHING -> "Approaching"
+            InspectionStatus.PENDING_INSPECTION -> "Pending Check"
+            InspectionStatus.APPROVED -> "Approved"
+            InspectionStatus.DENIED -> "Denied"
+            InspectionStatus.CLEARING -> "Clearing Gate"
+            InspectionStatus.EXITED -> "Cleared"
+        }
+        AppLanguage.ARABIC -> when (status) {
+            InspectionStatus.APPROACHING -> "اقتراب"
+            InspectionStatus.PENDING_INSPECTION -> "بانتظار الفحص"
+            InspectionStatus.APPROVED -> "تمت الموافقة"
+            InspectionStatus.DENIED -> "مرفوض"
+            InspectionStatus.CLEARING -> "يعبر البوابة"
+            InspectionStatus.EXITED -> "تم العبور"
         }
     }
 
@@ -687,6 +809,9 @@ data class LocalizedStrings(
             raw.contains("MV-20", true) -> "شاحنة الصيانة والإنقاذ MV-20"
             raw.contains("HT-10", true) -> "ناقلة الإمداد الثقيلة HT-10"
             raw.contains("SV-9", true) -> "مركبة الاتصالات والدعم SV-9"
+            raw.contains("F-90", true) || raw.contains("Falcon", true) -> "دبابة قتال رئيسية F-90 الصقر"
+            raw.contains("J-24", true) || raw.contains("Jackal", true) -> "دبابة استطلاع خفيفة J-24 ابن آوى"
+            raw.contains("T-12", true) || raw.contains("Titan", true) -> "دبابة مدرعة ثقيلة T-12 تيتان"
             else -> raw
         }
     }
@@ -1124,6 +1249,69 @@ data class LocalizedStrings(
             commsMsgMaintBay = "Motor Pool: Fleet condition monitored live; Bay 01 and Bay 02 servicing operational.",
             commsMsgTrainingDrill = "Training Command: Morning conditioning and afternoon tactical drill lanes cleared."
             ),
+            p9 = Phase09Strings(
+                btnResetTime = "RESET TIME",
+                cycleInfoLabel = "15m Day · 15m Night · 30m Full Cycle",
+                labelDynamicWeather = "DYNAMIC WEATHER",
+                labelWeatherEnabled = "Enable Dynamic Weather",
+                labelAutoWeather = "Automatic Weather Changes",
+                labelManualWeather = "WEATHER CONDITION",
+                labelWeatherIntensity = "WEATHER INTENSITY",
+                weatherOffTag = "OFF",
+                seatAdjustTitle = "SEAT",
+                seatFwd = "FWD",
+                seatBack = "BACK",
+                seatUp = "UP",
+                seatDown = "DN",
+                seatReset = "RST",
+                cdSeatFwd = "Move driver seat forward",
+                cdSeatBack = "Move driver seat backward",
+                cdSeatUp = "Raise driver seat",
+                cdSeatDown = "Lower driver seat",
+                cdSeatReset = "Reset driver seat position",
+                troopsLabel = "TROOPS",
+                btnLoadTroops = "LOAD SQUAD",
+                btnDismountTroops = "DISMOUNT",
+                formationBannerTitle = "MORNING FORMATION · PARADE GROUND",
+                formationPresentLabel = "PRESENT",
+                formationInspectedTag = "INSPECTED",
+                btnCallFormation = "CALL FORMATION",
+                btnInspectFormation = "INSPECT UNITS",
+                gateCheckpointTitle = "MAIN GATE CHECKPOINT INSPECTION",
+                gateVehicleLabel = "VEHICLE",
+                gatePassengersLabel = "PERSONNEL",
+                gateCargoLabel = "SUPPLIES",
+                gateApproveBtn = "APPROVE ENTRY",
+                gateDenyBtn = "DENY ENTRY",
+                gateIncomingQueueLabel = "INBOUND QUEUE",
+                gateOutgoingQueueLabel = "OUTBOUND QUEUE",
+                gateApprovedTotalLabel = "APPROVED",
+                gateDeniedTotalLabel = "DENIED",
+                gateOutgoingTotalLabel = "DEPARTED",
+                gateNoPendingText = "No vehicle currently awaiting manual inspection at the checkpoint.",
+                gateRecentIncomingHeader = "INCOMING CHECKPOINT LOG",
+                gateRecentOutgoingHeader = "OUTGOING DEPARTURE LOG",
+                btnCommander = "COMMANDER",
+                cdCommander = "Open Commander Mode Overview",
+                commanderTitle = "COMMANDER OPERATIONS CENTER",
+                commanderSubtitle = "IRON BASE · LIVE INSTALLATION OVERVIEW",
+                cmdTabOverview = "OVERVIEW",
+                cmdTabFormation = "FORMATION",
+                cmdTabWeather = "WEATHER",
+                cmdTabAirfield = "AIRFIELD",
+                cmdTabFleet = "FLEET & TANKS",
+                cmdTabGate = "GATE TRAFFIC",
+                cmdAirfieldStatusHeader = "MILITARY AIRFIELD (SEC-K) FLIGHT OPS",
+                cmdHeliPhaseLabel = "HELICOPTER STATUS",
+                cmdHeliAirborneYes = "AIRBORNE",
+                cmdHeliAirborneNo = "ON HELIPAD",
+                cmdFlightsCompletedLabel = "SORTIES LOGGED",
+                cmdJumpAirfieldBtn = "GO TO AIRFIELD (SEC-K)",
+                cmdFleetTanksHeader = "MILITARY FLEET, TANKS & TROOP TRANSPORTS",
+                cmdTankBadge = "TANK",
+                cmdTransportBadge = "TROOPS",
+                cmdTotalBoardedLabel = "TROOPS ABOARD VEHICLES"
+            ),
             menu = MainMenuStrings(
                 gameTitle = "IRON BASE",
                 gameSubtitleAr = null,
@@ -1140,11 +1328,11 @@ data class LocalizedStrings(
                 continueSavedSubtitle = "Resume saved deployment",
                 continueDeploySubtitle = "Enter active military base",
                 newGameConfirmTitle = "START NEW GAME?",
-                newGameConfirmBody = "Reset operator position to Main Gate and refresh parked vehicles? Your language, graphics, and time settings will be preserved.",
+                newGameConfirmBody = "Reset operator position to Main Gate and refresh parked vehicles? Your language, graphics, weather, and time settings will be preserved.",
                 btnConfirmStart = "START NEW GAME",
                 btnCancel = "CANCEL",
                 exitConfirmTitle = "EXIT IRON BASE?",
-                exitConfirmBody = "Your current base progress, language, and time settings are saved automatically.",
+                exitConfirmBody = "Your current base progress, language, weather, and time settings are saved automatically.",
                 btnConfirmExit = "EXIT",
                 settingsAudioLabel = "AUDIO & AMBIENCE",
                 settingsAudioOn = "ACTIVE",
@@ -1153,13 +1341,13 @@ data class LocalizedStrings(
                 aboutTagline = "LIVE 3D MILITARY BASE SIMULATION",
                 aboutStudioLabel = "DEVELOPER",
                 aboutStudioValue = "FALCON GAMES",
-                aboutDescription = "Explore a living 3D military installation in landscape third-person view with 10 base sectors, 6 drivable vehicles with physical 3D cockpit gauges, animated garrison personnel, enterable command rooms, and a continuous 24-hour day-night cycle.",
-                aboutFeature1 = "Real-Time 3D Military Installation",
-                aboutFeature2 = "66 Living Personnel & Daily Routines",
-                aboutFeature3 = "6 Drivable Vehicles & 3D Cockpit",
-                aboutFeature4 = "Continuous 24h Day-Night Cycle",
+                aboutDescription = "Command a living 3D military installation in landscape view with 11 sectors including a Military Airfield, 9 drivable vehicles and tracked tanks with adjustable 3D seats, troop transport, dynamic weather, active gate traffic, and an exact 30-minute day-night cycle.",
+                aboutFeature1 = "11 Sectors Including Military Airfield & Desert Approach",
+                aboutFeature2 = "Morning Formations, Troop Transport & Gate Traffic",
+                aboutFeature3 = "9 Drivable Vehicles & Tanks + Adjustable 3D Cockpit Seat",
+                aboutFeature4 = "15m Day / 15m Night Cycle & Dynamic Weather System",
                 aboutVersionLabel = "BUILD",
-                aboutVersionValue = "IRON BASE · LANDSCAPE 3D"
+                aboutVersionValue = "IRON BASE · PHASE 09"
             )
         )
 
@@ -1487,6 +1675,69 @@ data class LocalizedStrings(
             commsMsgMaintBay = "مرآب المركبات: مراقبة حالة الأسطول حية والمنصتان ٠١ و٠٢ قيد التشغيل.",
             commsMsgTrainingDrill = "قيادة التدريب: مسارات اللياقة الصباحية والتدريب التكتيكي مؤمّنة وجاهزة."
             ),
+            p9 = Phase09Strings(
+                btnResetTime = "إعادة ضبط الوقت",
+                cycleInfoLabel = "١٥ د نهار · ١٥ د ليل · ٣٠ د دورة كاملة",
+                labelDynamicWeather = "الطقس الديناميكي",
+                labelWeatherEnabled = "تفعيل الطقس الديناميكي",
+                labelAutoWeather = "تغير الطقس التلقائي",
+                labelManualWeather = "حالة الطقس",
+                labelWeatherIntensity = "شدة الطقس",
+                weatherOffTag = "متوقف",
+                seatAdjustTitle = "المقعد",
+                seatFwd = "أمام",
+                seatBack = "خلف",
+                seatUp = "أعلى",
+                seatDown = "أسفل",
+                seatReset = "ضبط",
+                cdSeatFwd = "تحريك مقعد السائق للأمام",
+                cdSeatBack = "تحريك مقعد السائق للخلف",
+                cdSeatUp = "رفع مقعد السائق",
+                cdSeatDown = "خفض مقعد السائق",
+                cdSeatReset = "إعادة ضبط مقعد السائق",
+                troopsLabel = "الجنود",
+                btnLoadTroops = "صعود الجنود",
+                btnDismountTroops = "نزول الجنود",
+                formationBannerTitle = "الطابور الصباحي · ساحة العرض المركزية",
+                formationPresentLabel = "الحضور",
+                formationInspectedTag = "تم التفتيش",
+                btnCallFormation = "استدعاء الطابور",
+                btnInspectFormation = "تفتيش الوحدات",
+                gateCheckpointTitle = "نقطة تفتيش البوابة الرئيسية",
+                gateVehicleLabel = "المركبة",
+                gatePassengersLabel = "الأفراد",
+                gateCargoLabel = "الإمدادات",
+                gateApproveBtn = "موافقة الدخول",
+                gateDenyBtn = "رفض الدخول",
+                gateIncomingQueueLabel = "طابور الدخول",
+                gateOutgoingQueueLabel = "طابور الخروج",
+                gateApprovedTotalLabel = "موافق عليه",
+                gateDeniedTotalLabel = "مرفوض",
+                gateOutgoingTotalLabel = "غادروا القاعدة",
+                gateNoPendingText = "لا توجد مركبة بانتظار التفتيش اليدوي عند البوابة حالياً.",
+                gateRecentIncomingHeader = "سجل المركبات الداخلة",
+                gateRecentOutgoingHeader = "سجل المركبات الخارجة",
+                btnCommander = "القائد",
+                cdCommander = "فتح مركز عمليات القائد",
+                commanderTitle = "مركز عمليات قائد القاعدة",
+                commanderSubtitle = "القاعدة الحديدية · متابعة مباشرة للأنظمة",
+                cmdTabOverview = "نظرة عامة",
+                cmdTabFormation = "الطابور",
+                cmdTabWeather = "الطقس",
+                cmdTabAirfield = "المطار",
+                cmdTabFleet = "الأسطول والدبابات",
+                cmdTabGate = "حركة البوابة",
+                cmdAirfieldStatusHeader = "عمليات المطار العسكري (قطاع K)",
+                cmdHeliPhaseLabel = "حالة المروحية",
+                cmdHeliAirborneYes = "في الجو",
+                cmdHeliAirborneNo = "على المهبط",
+                cmdFlightsCompletedLabel = "الرحلات المسجلة",
+                cmdJumpAirfieldBtn = "الانتقال إلى المطار (قطاع K)",
+                cmdFleetTanksHeader = "الأسطول العسكري والدبابات ونقل الجنود",
+                cmdTankBadge = "دبابة",
+                cmdTransportBadge = "جنود",
+                cmdTotalBoardedLabel = "الجنود داخل المركبات"
+            ),
             menu = MainMenuStrings(
                 gameTitle = "IRON BASE",
                 gameSubtitleAr = "القاعدة الحديدية",
@@ -1503,11 +1754,11 @@ data class LocalizedStrings(
                 continueSavedSubtitle = "استئناف الموقع المحفوظ",
                 continueDeploySubtitle = "دخول القاعدة العسكرية النشطة",
                 newGameConfirmTitle = "بدء لعبة جديدة؟",
-                newGameConfirmBody = "سيتم إعادة موقع الجندي إلى البوابة الرئيسية وتحديث المركبات، مع الحفاظ على إعدادات اللغة والرسوميات والوقت.",
+                newGameConfirmBody = "سيتم إعادة موقع الجندي إلى البوابة الرئيسية وتحديث المركبات، مع الحفاظ على إعدادات اللغة والرسوميات والطقس والوقت.",
                 btnConfirmStart = "بدء لعبة جديدة",
                 btnCancel = "إلغاء",
                 exitConfirmTitle = "الخروج من IRON BASE؟",
-                exitConfirmBody = "تم حفظ تقدمك الحالي وإعدادات اللغة والوقت تلقائياً.",
+                exitConfirmBody = "تم حفظ تقدمك الحالي وإعدادات اللغة والطقس والوقت تلقائياً.",
                 btnConfirmExit = "خروج",
                 settingsAudioLabel = "الصوت والأجواء المحيطة",
                 settingsAudioOn = "مُفعّل",
@@ -1516,13 +1767,13 @@ data class LocalizedStrings(
                 aboutTagline = "محاكاة قاعدة عسكرية ثلاثية الأبعاد حية",
                 aboutStudioLabel = "الاستوديو المطوّر",
                 aboutStudioValue = "FALCON GAMES",
-                aboutDescription = "استكشف قاعدة عسكرية ثلاثية الأبعاد نابضة بالحياة بالوضع الأفقي ومنظور الشخص الثالث عبر ١٠ قطاعات، و٦ مركبات عسكرية قابلة للقيادة بمقصورة عدادات ثلاثية الأبعاد، وجنود متحركين، وغرف قيادة داخلية، ودورة ليل ونهار مستمرة على مدار ٢٤ ساعة.",
-                aboutFeature1 = "قاعدة عسكرية ثلاثية الأبعاد حية",
-                aboutFeature2 = "٦٦ عنصراً عسكرياً وروتين يومي متكامل",
-                aboutFeature3 = "٦ مركبات قابلة للقيادة ومقصورة ثلاثية الأبعاد",
-                aboutFeature4 = "دورة ليل ونهار مستمرة على مدار ٢٤ ساعة",
+                aboutDescription = "تولّ قيادة قاعدة عسكرية ثلاثية الأبعاد حية بالوضع الأفقي عبر ١١ قطاعاً تشمل المطار العسكري، و٩ مركبات ودبابات بمقعد سائق ثلاثي الأبعاد قابل للتعديل، ونقل الجنود، والطقس الديناميكي، وحركة البوابة الرئيسية، ودورة نهار وليل دقيقة مدتها ٣٠ دقيقة.",
+                aboutFeature1 = "١١ قطاعاً تشمل المطار العسكري والطريق الصحراوي",
+                aboutFeature2 = "الطابور الصباحي ونقل الجنود وتفتيش البوابة الرئيسية",
+                aboutFeature3 = "٩ مركبات ودبابات + مقعد سائق ثلاثي الأبعاد قابل للتعديل",
+                aboutFeature4 = "دورة ١٥ دقيقة نهار / ١٥ دقيقة ليل + نظام طقس ديناميكي",
                 aboutVersionLabel = "الإصدار",
-                aboutVersionValue = "IRON BASE · محاكاة أفقية ثلاثية الأبعاد"
+                aboutVersionValue = "IRON BASE · المرحلة ٠٩"
             )
         )
 
