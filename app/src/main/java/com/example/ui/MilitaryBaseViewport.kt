@@ -31,6 +31,7 @@ fun MilitaryBaseViewport(
     worldTimeController: WorldTimeController,
     graphicsQuality: GraphicsQuality,
     timeOfDay: TimeOfDay,
+    language: AppLanguage = AppLanguage.ENGLISH,
     isMainMenuActive: Boolean = false,
     onTelemetryUpdate: (SimulationSnapshot) -> Unit,
     modifier: Modifier = Modifier
@@ -43,7 +44,8 @@ fun MilitaryBaseViewport(
             controller = controller,
             audioEngine = audioEngine,
             onTelemetryUpdate = onTelemetryUpdate,
-            worldTimeController = worldTimeController
+            worldTimeController = worldTimeController,
+            appContext = context.applicationContext
         )
     }
 
@@ -52,6 +54,9 @@ fun MilitaryBaseViewport(
     }
     LaunchedEffect(timeOfDay) {
         renderer.timeOfDay = timeOfDay
+    }
+    LaunchedEffect(language) {
+        renderer.appLanguage = language
     }
 
     val glSurfaceView = remember(context, renderer) {

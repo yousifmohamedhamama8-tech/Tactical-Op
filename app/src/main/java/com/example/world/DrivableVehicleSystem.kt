@@ -147,11 +147,26 @@ class DrivableVehicle(
     @Volatile var batteryVolts: Float = 13.8f
     @Volatile var conditionPercent: Float = 96f
 
+    // Phase 07: Exponentially smoothed physical 3D gauge needle fractions [0..1] (zero sudden jumps)
+    @Volatile var smoothSpeedFrac: Float = 0f
+    @Volatile var smoothRpmFrac: Float = 0.18f
+    @Volatile var smoothFuelFrac: Float = 0.88f
+    @Volatile var smoothTempFrac: Float = 0.46f
+    @Volatile var smoothBattFrac: Float = 0.63f
+
     private val pushScratch = FloatArray(2)
 
     fun distanceTo(px: Float, pz: Float): Float = hypot(px - x, pz - z)
 
     fun speedKmh(): Int = (abs(speedMps) * 3.6f).toInt()
+
+    fun exactSpeedKmh(): Float = abs(speedMps) * 3.6f
+
+    fun gearCode(): String = when {
+        isReversing -> "R"
+        abs(speedMps) > 0.25f -> "D"
+        else -> "N"
+    }
 
     fun toggleLeftTurnSignal() {
         leftTurnSignalOn = !leftTurnSignalOn
@@ -353,6 +368,21 @@ class DrivableVehicle(
         engineTempC += (targetTemp - engineTempC) * (1f - exp(-0.35f * dt))
         val targetVolts = if (headlightsOn) 13.5f else 14.0f
         batteryVolts += (targetVolts - batteryVolts) * (1f - exp(-2.0f * dt))
+
+        // Phase 07: Exponentially damped needle targets so physical 3D gauge needles sweep smoothly without jumps
+        val targetSpeedFrac = (exactSpeedKmh() / 120f).coerceIn(0f, 1f)
+        val targetRpmFrac = rpmNorm.coerceIn(0f, 1f)
+        val targetFuelFrac = (fuelPercent / 100f).coerceIn(0f, 1f)
+        val targetTempFrac = ((engineTempC - 50f) / 70f).coerceIn(0f, 1f)
+        val targetBattFrac = ((batteryVolts - 10.0f) / 6.0f).coerceIn(0f, 1f)
+
+        val fastNeedleAlpha = 1f - exp(-9.0f * dt)
+        val slowNeedleAlpha = 1f - exp(-3.5f * dt)
+        smoothSpeedFrac += (targetSpeedFrac - smoothSpeedFrac) * fastNeedleAlpha
+        smoothRpmFrac += (targetRpmFrac - smoothRpmFrac) * fastNeedleAlpha
+        smoothFuelFrac += (targetFuelFrac - smoothFuelFrac) * slowNeedleAlpha
+        smoothTempFrac += (targetTempFrac - smoothTempFrac) * slowNeedleAlpha
+        smoothBattFrac += (targetBattFrac - smoothBattFrac) * slowNeedleAlpha
 
         val longAccel = ((speedMps - prevSpeed) / dt.coerceAtLeast(0.005f)).coerceIn(-14f, 14f)
         val targetPitch = (-longAccel * 0.22f).coerceIn(-2.8f, 2.8f)

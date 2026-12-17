@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
                             worldTimeController = viewModel.worldTimeController,
                             graphicsQuality = uiState.graphicsQuality,
                             timeOfDay = uiState.timeOfDay,
+                            language = uiState.language,
                             isMainMenuActive = isMainMenu,
                             onTelemetryUpdate = viewModel::onTelemetryUpdate
                         )

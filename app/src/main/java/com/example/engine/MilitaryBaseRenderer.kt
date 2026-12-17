@@ -1,14 +1,18 @@
 package com.example.engine
 
+import android.content.Context
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.SystemClock
 import android.util.Log
+import com.example.ui.AppLanguage
 import com.example.world.BaseCoreZonesBuilder
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseSpecializedZonesBuilder
 import com.example.world.BuildingInteriorsBuilder
+import com.example.world.ControlRoomDynamicFeed
+import com.example.world.ControlRoomLiveState
 import com.example.world.DrivableVehicleManager
 import com.example.world.EnterableFloorZone
 import com.example.world.InteractiveDoor
@@ -44,16 +48,22 @@ class MilitaryBaseRenderer(
     val controller: TpsController,
     val audioEngine: BaseAudioEngine,
     private val onTelemetryUpdate: (SimulationSnapshot) -> Unit,
-    val worldTimeController: WorldTimeController = WorldTimeController()
+    val worldTimeController: WorldTimeController = WorldTimeController(),
+    private val appContext: Context? = null
 ) : GLSurfaceView.Renderer {
 
     @Volatile var graphicsQuality = GraphicsQuality.HIGH
     @Volatile var timeOfDay = TimeOfDay.MORNING
+    @Volatile var appLanguage = AppLanguage.ENGLISH
     @Volatile private var currentNightFactor = 0f
 
     private val shaders = ShaderLibrary()
     private val textures = ProceduralTextures()
+    private val cockpitAtlas = CockpitInstrumentAtlas()
+    private val controlRoomScreens = ControlRoomScreenRenderer()
     private val frustum = Frustum()
+    private var lastControlScreenCheckSec = -10f
+    private var lastControlScreenLang = AppLanguage.ENGLISH
 
     private val staticChunks = ArrayList<SectorRenderChunk>()
     private val worldColliders = ArrayList<AABB>()
@@ -109,6 +119,7 @@ class MilitaryBaseRenderer(
 
         shaders.init()
         textures.initAll()
+        cockpitAtlas.init(appContext)
         initSkyQuad()
         rebuildWorldGeometry()
         rebuildShadowMap(graphicsQuality.shadowMapSize)
@@ -128,6 +139,7 @@ class MilitaryBaseRenderer(
         interactiveDoors.clear()
         enterableFloorZones.clear()
         interactiveStations.clear()
+        BuildingInteriorsBuilder.clearMonitorRegistry()
         dynamicProps?.release()
         phase3Meshes?.release()
 
@@ -150,6 +162,9 @@ class MilitaryBaseRenderer(
         dynamicProps = DynamicPropsBuilder.buildAll()
         phase3Meshes = VehicleMeshesBuilder.buildAll()
 
+        // 3B. Phase 07 Dynamic 3D Control Room Information Screens bound to exact registered monitor mounts
+        controlRoomScreens.init(appContext, BuildingInteriorsBuilder.controlRoomMonitors)
+
         // 4. Populate all 6 Drivable Military Vehicles + 64 Animated Living Base Personnel
         vehicleManager.populateFleet()
         npcManager.populateBaseSoldiers()
@@ -158,6 +173,7 @@ class MilitaryBaseRenderer(
             TAG,
             "Built ${staticChunks.size} chunks, ${worldColliders.size} colliders, " +
                 "${interactiveDoors.size} enterable doors, ${interactiveStations.size} interactive stations, " +
+                "${BuildingInteriorsBuilder.controlRoomMonitors.size} dynamic 3D control room monitors, " +
                 "${vehicleManager.vehicles.size} drivable vehicles, ${npcManager.soldiers.size} personnel."
         )
     }
@@ -680,6 +696,30 @@ class MilitaryBaseRenderer(
         return draws to tris
     }
 
+    /**
+     * Draws a UV-mapped 3D quad bound to a custom dynamic/atlas GL_TEXTURE_2D (physical cockpit dials
+     * or live 3D control room monitors) with balanced daytime/nighttime emissive readability.
+     */
+    private fun drawCustomTexturedMesh(
+        textureId: Int,
+        mesh: GpuMesh,
+        matM: FloatArray,
+        emissiveFactor: Float
+    ): Pair<Int, Int> {
+        Matrix.multiplyMM(mvpMatrix, 0, viewProjMatrix, 0, matM, 0)
+        GLES30.glUniformMatrix4fv(shaders.uPbrModel, 1, false, matM, 0)
+        GLES30.glUniformMatrix4fv(shaders.uPbrMvp, 1, false, mvpMatrix, 0)
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, textureId)
+        GLES30.glUniform1f(shaders.uPbrRoughness, 0.28f)
+        GLES30.glUniform1f(shaders.uPbrMetallic, 0.0f)
+        GLES30.glUniform1f(shaders.uPbrBumpStrength, 0.0f)
+        GLES30.glUniform1f(shaders.uPbrEmissiveFactor, emissiveFactor)
+        GLES30.glUniform1f(shaders.uPbrNightWindowGlow, 0.0f)
+        mesh.draw()
+        return 1 to mesh.triangleCount
+    }
+
     private data class DynamicStats(val draws: Int, val tris: Int, val visibleNpcs: Int)
 
     private fun drawDynamicEntities(shadowPass: Boolean, quality: GraphicsQuality): DynamicStats {
@@ -814,69 +854,135 @@ class MilitaryBaseRenderer(
                     // Render detailed 3D interior cabin (recessed physical dashboard, mirrors, A-pillars, hood)
                     drawDynamicChunk(meshSet.cockpitInterior, vehicleMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
 
-                    // Animated 3D steering wheel responding smoothly to live steering angle
+                    // Animated 3D steering wheel responding smoothly to live steering angle (lowered slightly for full gauge clarity)
                     System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
-                    Matrix.translateM(modelMatrix, 0, veh.category.seatLocalX, veh.category.seatLocalY + 0.36f, veh.category.seatLocalZ + 0.36f)
+                    Matrix.translateM(
+                        modelMatrix, 0,
+                        veh.category.seatLocalX,
+                        veh.category.seatLocalY + CockpitDashboardLayout.STEER_Y_OFFSET,
+                        veh.category.seatLocalZ + CockpitDashboardLayout.STEER_Z_OFFSET
+                    )
                     Matrix.rotateM(modelMatrix, 0, -22f, 1f, 0f, 0f)
                     Matrix.rotateM(modelMatrix, 0, -veh.steerAngleDeg * 5.2f, 0f, 0f, 1f)
                     drawDynamicChunk(meshSet.steeringWheel, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
 
-                    // Phase 06: Live Physical 3D Dashboard Gauge Needles & Embedded Indicator Bulbs (ZERO floating HUD!)
+                    // Phase 07: High-Resolution Physical 3D Dashboard Dial Faces + Smoothly Damped Needles + Millimeter Indicator Lamps
                     val dxBase = veh.category.seatLocalX
                     val dyBase = veh.category.seatLocalY + CockpitDashboardLayout.BINNACLE_Y_OFFSET
-                    val dzFace = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET + CockpitDashboardLayout.NEEDLE_Z_FRONT
+                    val dzDial = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET + CockpitDashboardLayout.DIAL_FACE_Z_FRONT
+                    val dzNeedle = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET + CockpitDashboardLayout.NEEDLE_Z_FRONT
+                    val dzLed = veh.category.seatLocalZ + CockpitDashboardLayout.BINNACLE_Z_OFFSET + CockpitDashboardLayout.LED_Z_FRONT
+
+                    // Balanced daytime readability + subtle, non-blinding nighttime cockpit instrument backlighting
+                    val nightF = currentNightFactor.coerceIn(0f, 1f)
+                    val dialEmissive = 0.44f * (1f - nightF) + 0.36f * nightF
+                    val radioEmissive = 0.34f * (1f - nightF) + 0.28f * nightF
+
+                    val dialQuad = cockpitAtlas.getQuadMesh()
+                    if (dialQuad != null && cockpitAtlas.isInitialized()) {
+                        fun drawPhysicalDialFace(
+                            localXOff: Float,
+                            localYOff: Float,
+                            widthM: Float,
+                            heightM: Float,
+                            dial: CockpitInstrumentAtlas.DialTexture,
+                            zPos: Float = dzDial,
+                            emissive: Float = dialEmissive
+                        ) {
+                            System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
+                            Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, zPos)
+                            Matrix.scaleM(modelMatrix, 0, widthM, heightM, 1f)
+                            drawCustomTexturedMesh(cockpitAtlas.getTextureId(dial), dialQuad, modelMatrix, emissive)
+                                .let { draws += it.first; tris += it.second }
+                        }
+
+                        // 5 Circular Physical Instrument Dial Faces (crisp numerals, tick marks & redlines)
+                        drawPhysicalDialFace(CockpitDashboardLayout.SPEEDO_DX, CockpitDashboardLayout.SPEEDO_DY, CockpitDashboardLayout.SPEEDO_RADIUS * 1.92f, CockpitDashboardLayout.SPEEDO_RADIUS * 1.92f, CockpitInstrumentAtlas.DialTexture.SPEEDO)
+                        drawPhysicalDialFace(CockpitDashboardLayout.RPM_DX, CockpitDashboardLayout.RPM_DY, CockpitDashboardLayout.RPM_RADIUS * 1.92f, CockpitDashboardLayout.RPM_RADIUS * 1.92f, CockpitInstrumentAtlas.DialTexture.RPM)
+                        drawPhysicalDialFace(CockpitDashboardLayout.FUEL_DX, CockpitDashboardLayout.FUEL_DY, CockpitDashboardLayout.FUEL_RADIUS * 1.92f, CockpitDashboardLayout.FUEL_RADIUS * 1.92f, CockpitInstrumentAtlas.DialTexture.FUEL)
+                        drawPhysicalDialFace(CockpitDashboardLayout.TEMP_DX, CockpitDashboardLayout.TEMP_DY, CockpitDashboardLayout.TEMP_RADIUS * 1.92f, CockpitDashboardLayout.TEMP_RADIUS * 1.92f, CockpitInstrumentAtlas.DialTexture.TEMP)
+                        drawPhysicalDialFace(CockpitDashboardLayout.BATT_DX, CockpitDashboardLayout.BATT_DY, CockpitDashboardLayout.BATT_RADIUS * 1.92f, CockpitDashboardLayout.BATT_RADIUS * 1.92f, CockpitInstrumentAtlas.DialTexture.BATTERY)
+
+                        // Center Signals & Gear Selector Legend Faceplate
+                        drawPhysicalDialFace(
+                            localXOff = 0f,
+                            localYOff = CockpitDashboardLayout.CENTER_BEZEL_DY,
+                            widthM = CockpitDashboardLayout.CENTER_BEZEL_W,
+                            heightM = CockpitDashboardLayout.CENTER_BEZEL_H,
+                            dial = CockpitInstrumentAtlas.DialTexture.CENTER_BEZEL
+                        )
+
+                        // Center Console Ruggedized Military Radio Panel (replaces old solid cyan rectangle!)
+                        val dashZ = veh.category.seatLocalZ + 0.72f
+                        System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
+                        Matrix.translateM(
+                            modelMatrix, 0,
+                            CockpitDashboardLayout.RADIO_X,
+                            veh.category.seatLocalY + CockpitDashboardLayout.RADIO_Y_OFFSET,
+                            dashZ - 0.251f
+                        )
+                        Matrix.scaleM(modelMatrix, 0, CockpitDashboardLayout.RADIO_W, CockpitDashboardLayout.RADIO_H, 1f)
+                        drawCustomTexturedMesh(
+                            cockpitAtlas.getTextureId(CockpitInstrumentAtlas.DialTexture.RADIO_PANEL),
+                            dialQuad,
+                            modelMatrix,
+                            radioEmissive
+                        ).let { draws += it.first; tris += it.second }
+                    }
 
                     fun drawPhysicalDialNeedle(localXOff: Float, localYOff: Float, normFrac: Float, needleScale: Float) {
                         val f = normFrac.coerceIn(0f, 1f)
-                        val sweepDeg = 125f - f * 250f
+                        // Clockwise sweep from bottom-left (-130°) through 12 o'clock (0°) to bottom-right (+130°)
+                        val sweepDeg = -130f + f * 260f
                         System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
-                        Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, dzFace)
+                        Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, dzNeedle)
                         Matrix.rotateM(modelMatrix, 0, sweepDeg, 0f, 0f, 1f)
                         Matrix.scaleM(modelMatrix, 0, needleScale, needleScale, 1f)
                         drawDynamicChunk(p3.gaugeNeedle, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                     }
 
-                    fun drawPhysicalLed(localXOff: Float, localYOff: Float, ledChunk: SectorRenderChunk) {
+                    fun drawPhysicalLed(
+                        localXOff: Float,
+                        localYOff: Float,
+                        ledChunk: SectorRenderChunk,
+                        scaleX: Float = 1.0f,
+                        scaleY: Float = 1.0f
+                    ) {
                         System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
-                        Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, dzFace)
+                        Matrix.translateM(modelMatrix, 0, dxBase + localXOff, dyBase + localYOff, dzLed)
+                        Matrix.scaleM(modelMatrix, 0, scaleX, scaleY, 1.0f)
                         drawDynamicChunk(ledChunk, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                     }
 
-                    // 5 Real Rotating 3D Needles (Speedometer, RPM, Fuel, Engine Temp, Battery)
-                    val speedFrac = (veh.speedKmh().toFloat() / 90f).coerceIn(0f, 1f)
-                    val rpmFrac = veh.rpmNorm.coerceIn(0f, 1f)
-                    val fuelFrac = (veh.fuelPercent / 100f).coerceIn(0f, 1f)
-                    val tempFrac = ((veh.engineTempC - 50f) / 65f).coerceIn(0f, 1f)
-                    val battFrac = ((veh.batteryVolts - 11.0f) / 4.0f).coerceIn(0f, 1f)
+                    // 5 Smoothly Damped Real Rotating 3D Needles (Speedo 0..120, RPM 0..6, Fuel E..F, Temp C..H, Battery 10..16V)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.SPEEDO_DX, CockpitDashboardLayout.SPEEDO_DY, veh.smoothSpeedFrac, CockpitDashboardLayout.SPEEDO_RADIUS * 0.80f)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.RPM_DX, CockpitDashboardLayout.RPM_DY, veh.smoothRpmFrac, CockpitDashboardLayout.RPM_RADIUS * 0.80f)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.FUEL_DX, CockpitDashboardLayout.FUEL_DY, veh.smoothFuelFrac, CockpitDashboardLayout.FUEL_RADIUS * 0.78f)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.TEMP_DX, CockpitDashboardLayout.TEMP_DY, veh.smoothTempFrac, CockpitDashboardLayout.TEMP_RADIUS * 0.78f)
+                    drawPhysicalDialNeedle(CockpitDashboardLayout.BATT_DX, CockpitDashboardLayout.BATT_DY, veh.smoothBattFrac, CockpitDashboardLayout.BATT_RADIUS * 0.78f)
 
-                    drawPhysicalDialNeedle(CockpitDashboardLayout.SPEEDO_DX, CockpitDashboardLayout.SPEEDO_DY, speedFrac, CockpitDashboardLayout.SPEEDO_RADIUS * 0.85f)
-                    drawPhysicalDialNeedle(CockpitDashboardLayout.RPM_DX, CockpitDashboardLayout.RPM_DY, rpmFrac, CockpitDashboardLayout.RPM_RADIUS * 0.85f)
-                    drawPhysicalDialNeedle(CockpitDashboardLayout.FUEL_DX, CockpitDashboardLayout.FUEL_DY, fuelFrac, CockpitDashboardLayout.FUEL_RADIUS * 0.85f)
-                    drawPhysicalDialNeedle(CockpitDashboardLayout.TEMP_DX, CockpitDashboardLayout.TEMP_DY, tempFrac, CockpitDashboardLayout.TEMP_RADIUS * 0.85f)
-                    drawPhysicalDialNeedle(CockpitDashboardLayout.BATT_DX, CockpitDashboardLayout.BATT_DY, battFrac, CockpitDashboardLayout.BATT_RADIUS * 0.85f)
-
-                    // Top Physical Indicator Row (Turn Signals, Headlights, Brake, System Warning)
+                    // Top Physical Indicator Row (Turn Signals, Headlights, Brake, System Warning — millimeter-scale!)
                     if (veh.leftTurnSignalOn && blinkOn) {
-                        drawPhysicalLed(CockpitDashboardLayout.LED_LEFT_TURN_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedAmber)
+                        drawPhysicalLed(CockpitDashboardLayout.LED_LEFT_TURN_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedAmber, 0.95f, 0.95f)
                     }
                     if (veh.headlightsOn) {
-                        drawPhysicalLed(CockpitDashboardLayout.LED_HEADLIGHT_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedCyan)
+                        drawPhysicalLed(CockpitDashboardLayout.LED_HEADLIGHT_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedCyan, 0.95f, 0.95f)
                     }
                     if (veh.isBraking) {
-                        drawPhysicalLed(CockpitDashboardLayout.LED_BRAKE_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedRed)
+                        drawPhysicalLed(CockpitDashboardLayout.LED_BRAKE_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedRed, 0.95f, 0.95f)
                     }
                     if (veh.rightTurnSignalOn && blinkOn) {
-                        drawPhysicalLed(CockpitDashboardLayout.LED_RIGHT_TURN_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedAmber)
+                        drawPhysicalLed(CockpitDashboardLayout.LED_RIGHT_TURN_DX, CockpitDashboardLayout.LED_TOP_ROW_DY, p3.dashLedAmber, 0.95f, 0.95f)
                     }
                     if (veh.fuelPercent < 20f || veh.conditionPercent < 55f) {
-                        drawPhysicalLed(CockpitDashboardLayout.LED_WARN_DX, CockpitDashboardLayout.LED_WARN_DY, p3.dashLedRed)
+                        drawPhysicalLed(CockpitDashboardLayout.LED_WARN_DX, CockpitDashboardLayout.LED_WARN_DY, p3.dashLedRed, 1.05f, 0.85f)
                     }
 
-                    // Active Gear Illuminated Physical Slot (R = Amber, N = Cyan, D = Green)
+                    // Active Gear Illuminated Physical Indicator Pip (R = Amber, N = Cyan, D = Green)
                     when {
-                        veh.isReversing -> drawPhysicalLed(CockpitDashboardLayout.GEAR_R_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedAmber)
-                        abs(veh.speedMps) > 0.25f -> drawPhysicalLed(CockpitDashboardLayout.GEAR_D_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedGreen)
-                        else -> drawPhysicalLed(CockpitDashboardLayout.GEAR_N_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedCyan)
+                        veh.isReversing -> drawPhysicalLed(CockpitDashboardLayout.GEAR_R_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedAmber, 1.35f, 0.80f)
+                        abs(veh.speedMps) > 0.25f -> drawPhysicalLed(CockpitDashboardLayout.GEAR_D_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedGreen, 1.35f, 0.80f)
+                        else -> drawPhysicalLed(CockpitDashboardLayout.GEAR_N_DX, CockpitDashboardLayout.GEAR_ROW_DY, p3.dashLedCyan, 1.35f, 0.80f)
                     }
                 } else {
                     drawDynamicChunk(meshSet.chassis, vehicleMatrix, shadowPass).let { draws += it.first; tris += it.second }
@@ -1004,6 +1110,76 @@ class MilitaryBaseRenderer(
                     Matrix.scaleM(modelMatrix, 0, flameScaleXZ, flameScaleY, flameScaleXZ)
                     drawDynamicChunk(p3.simFlame, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                 }
+            }
+        }
+
+        // G2. Phase 07 Dynamic 3D Control Room Information Screens (6 Distinct Live Bilingual Screens!)
+        // Distance-culled when far outdoors; only re-uploads dirty textures when content/clock/language changes.
+        if (!shadowPass && controlRoomScreens.isNearAnyControlRoom(controller.camPosX, controller.camPosZ)) {
+            val lang = appLanguage
+            if (elapsedSeconds - lastControlScreenCheckSec >= 0.45f || lang != lastControlScreenLang) {
+                lastControlScreenCheckSec = elapsedSeconds
+                lastControlScreenLang = lang
+                val liveFleet = vehicleManager.vehicles.map { v ->
+                    VehicleFleetTelemetry(
+                        shortCode = v.category.shortCode,
+                        displayName = v.category.displayName,
+                        fuelPercent = v.fuelPercent.roundToInt(),
+                        conditionPercent = v.conditionPercent.roundToInt(),
+                        headlightsOn = v.headlightsOn,
+                        isOccupied = v.isOccupied,
+                        speedKmh = v.speedKmh()
+                    )
+                }
+                val liveState = ControlRoomLiveState(
+                    worldClockFormatted = worldTimeController.formattedClock24(),
+                    worldDateFormatted = worldTimeController.formattedWorldDate(),
+                    worldTimeHours = worldTimeController.worldTimeHours,
+                    worldTimePeriod = worldTimeController.currentPeriod(),
+                    commandRoomPersonnelCount = npcManager.soldiers.count {
+                        it.role == NpcRole.MISSILE_OPERATOR ||
+                            it.role == NpcRole.MISSILE_COMMANDER ||
+                            it.role == NpcRole.MISSILE_DISPLAY_ANALYST ||
+                            it.id == "missile_support_officer" ||
+                            it.id == "missile_desk_runner"
+                    },
+                    totalPersonnelCount = npcManager.soldiers.size,
+                    kitchenStaffCount = npcManager.soldiers.count {
+                        it.role == NpcRole.KITCHEN_HEAD_CHEF ||
+                            it.role == NpcRole.KITCHEN_ASSISTANT_CHEF ||
+                            it.role == NpcRole.KITCHEN_PREP_STAFF ||
+                            it.role == NpcRole.KITCHEN_SERVING_STAFF ||
+                            it.role == NpcRole.KITCHEN_CLEANING_STAFF
+                    },
+                    hospitalStaffCount = npcManager.soldiers.count {
+                        it.role == NpcRole.HOSPITAL_DOCTOR ||
+                            it.role == NpcRole.HOSPITAL_NURSE ||
+                            it.role == NpcRole.HOSPITAL_RECEPTIONIST
+                    },
+                    hospitalPatientCount = npcManager.soldiers.count {
+                        it.role == NpcRole.HOSPITAL_PATIENT_BED ||
+                            it.role == NpcRole.HOSPITAL_PATIENT_WAITING
+                    },
+                    lunchRoutineActive = npcManager.lunchRoutine.phase != LunchRoutinePhase.INACTIVE,
+                    lunchDiningCount = npcManager.lunchRoutine.diningSoldierCount,
+                    lunchQueueCount = npcManager.lunchRoutine.queuingSoldierCount + npcManager.lunchRoutine.headingToCanteenCount,
+                    nightRoutinePhase = npcManager.nightlyRoutine.phase,
+                    nightSleepingCount = npcManager.nightlyRoutine.sleepingSoldierCount,
+                    nightGuardCount = npcManager.nightlyRoutine.onDutyGuardCount,
+                    maintRepairActive = controller.maintRepairActive,
+                    maintConditionPercent = controller.currentMaintenanceCondition(),
+                    fleetStatus = liveFleet,
+                    launchPhase = controller.launchPhase,
+                    rotationTick = ControlRoomDynamicFeed.rotationTickForElapsed(elapsedSeconds)
+                )
+                controlRoomScreens.updateIfDirty(liveState, lang)
+            }
+            val nightF = currentNightFactor.coerceIn(0f, 1f)
+            val monitorEmissive = 1.15f * (1f - nightF) + 0.44f * nightF
+            for ((_, pair) in controlRoomScreens.getScreenBatches()) {
+                val (texId, screenMesh) = pair
+                drawCustomTexturedMesh(texId, screenMesh, identityMatrix, monitorEmissive)
+                    .let { draws += it.first; tris += it.second }
             }
         }
 

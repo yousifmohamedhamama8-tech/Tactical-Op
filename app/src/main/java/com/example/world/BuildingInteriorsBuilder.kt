@@ -116,6 +116,17 @@ class InteractiveDoor(
  */
 object BuildingInteriorsBuilder {
 
+    /**
+     * Phase 07 Registry of exact physical 3D Control Room monitor surfaces populated during world build.
+     * Preserves 100% of existing monitor positions, sizes, and orientations while allowing
+     * ControlRoomScreenRenderer to render crisp, dynamic bilingual text directly onto the 3D screens.
+     */
+    val controlRoomMonitors = ArrayList<ControlRoomMonitorMount>()
+
+    fun clearMonitorRegistry() {
+        controlRoomMonitors.clear()
+    }
+
     fun buildInteriorInsideBuilding(
         mb: MeshBuilder,
         colliders: MutableList<AABB>,
@@ -653,13 +664,17 @@ object BuildingInteriorsBuilder {
         innerD: Float,
         yawDeg: Float
     ) {
-        // 1. Massive Rear Panoramic Wall Radar Display Array (3 emissive teal/cyan tactical screens)
+        // 1. Massive Rear Panoramic Wall Radar Display Array (dark matte bezels hosting live dynamic 3D screens)
         val wallZ = -innerD * 0.45f
         mb.addBox(wx(0f, wallZ), floorY + 0.85f, wz(0f, wallZ), 11.4f, 2.05f, 0.20f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.BASE)
-        // Center main radar sweep screen + left & right telemetry screens
-        mb.addBox(wx(0f, wallZ + 0.12f), floorY + 1.02f, wz(0f, wallZ + 0.12f), 4.8f, 1.68f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.14f, 0.78f, 0.82f, yawDeg, 1.5f, LodTier.BASE)
-        mb.addBox(wx(-3.8f, wallZ + 0.12f), floorY + 1.08f, wz(-3.8f, wallZ + 0.12f), 2.3f, 1.50f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.18f, 0.58f, 0.74f, yawDeg, 1.5f, LodTier.DETAIL)
-        mb.addBox(wx(3.8f, wallZ + 0.12f), floorY + 1.08f, wz(3.8f, wallZ + 0.12f), 2.3f, 1.50f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.24f, 0.72f, 0.56f, yawDeg, 1.5f, LodTier.DETAIL)
+        // Dark matte backing panels behind the 3 dynamic wall displays
+        mb.addBox(wx(0f, wallZ + 0.11f), floorY + 1.02f, wz(0f, wallZ + 0.11f), 4.8f, 1.68f, 0.04f, MaterialType.METAL_PAINTED, 0.05f, 0.08f, 0.09f, yawDeg, 1.5f, LodTier.BASE)
+        mb.addBox(wx(-3.8f, wallZ + 0.11f), floorY + 1.08f, wz(-3.8f, wallZ + 0.11f), 2.3f, 1.50f, 0.04f, MaterialType.METAL_PAINTED, 0.05f, 0.08f, 0.09f, yawDeg, 1.5f, LodTier.DETAIL)
+        mb.addBox(wx(3.8f, wallZ + 0.11f), floorY + 1.08f, wz(3.8f, wallZ + 0.11f), 2.3f, 1.50f, 0.04f, MaterialType.METAL_PAINTED, 0.05f, 0.08f, 0.09f, yawDeg, 1.5f, LodTier.DETAIL)
+        // Register live dynamic 3D screens on exact existing rear wall monitors
+        controlRoomMonitors.add(ControlRoomMonitorMount(ControlRoomScreenKind.BASE_ACTIVITY, wx(0f, wallZ + 0.14f), floorY + 1.02f, wz(0f, wallZ + 0.14f), 4.72f, 1.64f, yawDeg, buildingId))
+        controlRoomMonitors.add(ControlRoomMonitorMount(ControlRoomScreenKind.EQUIPMENT, wx(-3.8f, wallZ + 0.14f), floorY + 1.08f, wz(-3.8f, wallZ + 0.14f), 2.24f, 1.46f, yawDeg, buildingId))
+        controlRoomMonitors.add(ControlRoomMonitorMount(ControlRoomScreenKind.COMMUNICATIONS, wx(3.8f, wallZ + 0.14f), floorY + 1.08f, wz(3.8f, wallZ + 0.14f), 2.24f, 1.46f, yawDeg, buildingId))
 
         // 2. Floor Cable Conduits running from operator consoles to server racks
         mb.addBox(wx(-2.2f, -0.8f), floorY, wz(-2.2f, -0.8f), 0.34f, 0.05f, innerD * 0.55f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
@@ -668,13 +683,22 @@ object BuildingInteriorsBuilder {
         // 3. Four Operator Console Desks (2 front row facing rear wall display, 2 side wing stations)
         val frontRowZ = -1.6f
         val deskXs = floatArrayOf(-4.2f, -1.4f, 1.4f, 4.2f)
+        val radarDeskScreens = arrayOf(
+            ControlRoomScreenKind.OVERVIEW to ControlRoomScreenKind.EQUIPMENT,
+            ControlRoomScreenKind.PERSONNEL to ControlRoomScreenKind.BASE_ACTIVITY,
+            ControlRoomScreenKind.BASE_ACTIVITY to ControlRoomScreenKind.COMMUNICATIONS,
+            ControlRoomScreenKind.MAINTENANCE to ControlRoomScreenKind.EQUIPMENT
+        )
         for ((idx, dx) in deskXs.withIndex()) {
+            val (leftScr, rightScr) = radarDeskScreens[idx % radarDeskScreens.size]
             addControlConsoleDesk(
                 mb = mb, colliders = colliders,
                 x = wx(dx, frontRowZ), z = wz(dx, frontRowZ),
                 floorY = floorY, w = 2.35f, d = 1.05f,
                 yawDeg = (yawDeg + 180f) % 360f,
-                screenR = 0.16f, screenG = 0.76f, screenB = 0.84f
+                leftScreenKind = leftScr,
+                rightScreenKind = rightScr,
+                roomId = buildingId
             )
             // Register Station #3 (dx = +1.4f) as the Player's Interactive Radar Operator Station!
             if (idx == 2) {
@@ -718,38 +742,46 @@ object BuildingInteriorsBuilder {
         innerD: Float,
         yawDeg: Float
     ) {
-        // 1. Upgraded Panoramic Rear Wall Display System + Architectural Frame & Multi-Color Indicator Strips
+        // 1. Upgraded Panoramic Rear Wall Display System + Architectural Frame (exact positions preserved!)
         val wallZ = -innerD * 0.45f
         // Main heavy matte-steel wall backing frame & beveled display surround
         mb.addBox(wx(0f, wallZ), floorY + 0.72f, wz(0f, wallZ), 12.2f, 2.38f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.BASE)
         // Architectural lower console dado / cable baseboard beneath wall displays
         mb.addBox(wx(0f, wallZ + 0.12f), floorY, wz(0f, wallZ + 0.12f), 12.4f, 0.72f, 0.34f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], yawDeg, 2f, LodTier.DETAIL)
-        // Center Strategic Base Map & Telemetry Display (dark framed panoramic screen with crisp chart/sector accents)
-        mb.addBox(wx(0f, wallZ + 0.14f), floorY + 0.94f, wz(0f, wallZ + 0.14f), 4.9f, 1.84f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.10f, 0.24f, 0.26f, yawDeg, 1.5f, LodTier.BASE)
-        // Distinct map grid lines & amber/cyan KPI telemetry bars overlaid cleanly on center panoramic display
-        mb.addBox(wx(-1.55f, wallZ + 0.18f), floorY + 1.08f, wz(-1.55f, wallZ + 0.18f), 1.45f, 0.20f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.95f, 0.68f, 0.20f, yawDeg, 1f, LodTier.DETAIL)
-        mb.addBox(wx(0.15f, wallZ + 0.18f), floorY + 1.12f, wz(0.15f, wallZ + 0.18f), 1.40f, 1.38f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.16f, 0.62f, 0.58f, yawDeg, 1f, LodTier.DETAIL)
-        mb.addBox(wx(1.68f, wallZ + 0.18f), floorY + 1.98f, wz(1.68f, wallZ + 0.18f), 1.15f, 0.56f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.24f, 0.88f, 0.54f, yawDeg, 1f, LodTier.DETAIL)
-        mb.addBox(wx(1.68f, wallZ + 0.18f), floorY + 1.24f, wz(1.68f, wallZ + 0.18f), 1.15f, 0.56f, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.92f, 0.54f, 0.18f, yawDeg, 1f, LodTier.DETAIL)
-        // Header ticker bar above center screen
-        mb.addBox(wx(0f, wallZ + 0.15f), floorY + 2.82f, wz(0f, wallZ + 0.15f), 4.9f, 0.16f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.82f, 0.84f, yawDeg, 1f, LodTier.DETAIL)
-        // Left Display: Unit Readiness & Fleet Telemetry Screen (distinct dark-slate backing + segmented status bars)
-        mb.addBox(wx(-4.15f, wallZ + 0.14f), floorY + 1.00f, wz(-4.15f, wallZ + 0.14f), 2.75f, 1.62f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.18f, 0.16f, 0.22f, yawDeg, 1.5f, LodTier.DETAIL)
-        for (rowIdx in 0..3) {
-            val ry = floorY + 1.18f + rowIdx * 0.34f
-            val barW = 1.65f + (rowIdx % 2) * 0.45f
-            val rC = if (rowIdx == 3) 0.96f else 0.92f
-            val gC = if (rowIdx == 3) 0.36f else 0.72f
-            val bC = if (rowIdx == 3) 0.22f else 0.22f
-            mb.addBox(wx(-4.15f, wallZ + 0.18f), ry, wz(-4.15f, wallZ + 0.18f), barW, 0.16f, 0.02f, MaterialType.EMISSIVE_LIGHT, rC, gC, bC, yawDeg, 1f, LodTier.DETAIL)
-        }
-        // Right Display: Comms Waveform & Environmental Diagnostics Screen
-        mb.addBox(wx(4.15f, wallZ + 0.14f), floorY + 1.00f, wz(4.15f, wallZ + 0.14f), 2.75f, 1.62f, 0.06f, MaterialType.EMISSIVE_LIGHT, 0.09f, 0.24f, 0.22f, yawDeg, 1.5f, LodTier.DETAIL)
-        for (barIdx in 0..4) {
-            val bxOff = 4.15f - 0.88f + barIdx * 0.44f
-            val bh = 0.45f + ((barIdx * 37 + 19) % 5) * 0.18f
-            mb.addBox(wx(bxOff, wallZ + 0.18f), floorY + 1.14f, wz(bxOff, wallZ + 0.18f), 0.26f, bh, 0.02f, MaterialType.EMISSIVE_LIGHT, 0.20f, 0.88f, 0.72f, yawDeg, 1f, LodTier.DETAIL)
-        }
+
+        // Dark matte recessed monitor backings (ZERO static colored blocks — real readable 3D screens mounted flush in front!)
+        // Screen 1 (Center Panoramic): CONTROL ROOM OVERVIEW
+        mb.addBox(wx(0f, wallZ + 0.13f), floorY + 0.94f, wz(0f, wallZ + 0.13f), 4.94f, 1.88f, 0.04f, MaterialType.METAL_PAINTED, 0.05f, 0.07f, 0.08f, yawDeg, 1.5f, LodTier.BASE)
+        controlRoomMonitors.add(
+            ControlRoomMonitorMount(
+                screenKind = ControlRoomScreenKind.OVERVIEW,
+                cx = wx(0f, wallZ + 0.155f), bottomY = floorY + 0.96f, cz = wz(0f, wallZ + 0.155f),
+                width = 4.86f, height = 1.84f, yawDeg = yawDeg, roomId = buildingId
+            )
+        )
+        // Subtle header accent trim bar above center screen
+        mb.addBox(wx(0f, wallZ + 0.15f), floorY + 2.86f, wz(0f, wallZ + 0.15f), 4.9f, 0.08f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+
+        // Screen 2 (Rear Left Display): PERSONNEL RECORDS
+        mb.addBox(wx(-4.15f, wallZ + 0.13f), floorY + 1.00f, wz(-4.15f, wallZ + 0.13f), 2.79f, 1.66f, 0.04f, MaterialType.METAL_PAINTED, 0.05f, 0.07f, 0.08f, yawDeg, 1.5f, LodTier.DETAIL)
+        controlRoomMonitors.add(
+            ControlRoomMonitorMount(
+                screenKind = ControlRoomScreenKind.PERSONNEL,
+                cx = wx(-4.15f, wallZ + 0.155f), bottomY = floorY + 1.02f, cz = wz(-4.15f, wallZ + 0.155f),
+                width = 2.72f, height = 1.62f, yawDeg = yawDeg, roomId = buildingId
+            )
+        )
+
+        // Screen 3 (Rear Right Display): EQUIPMENT STATUS
+        mb.addBox(wx(4.15f, wallZ + 0.13f), floorY + 1.00f, wz(4.15f, wallZ + 0.13f), 2.79f, 1.66f, 0.04f, MaterialType.METAL_PAINTED, 0.05f, 0.07f, 0.08f, yawDeg, 1.5f, LodTier.DETAIL)
+        controlRoomMonitors.add(
+            ControlRoomMonitorMount(
+                screenKind = ControlRoomScreenKind.EQUIPMENT,
+                cx = wx(4.15f, wallZ + 0.155f), bottomY = floorY + 1.02f, cz = wz(4.15f, wallZ + 0.155f),
+                width = 2.72f, height = 1.62f, yawDeg = yawDeg, roomId = buildingId
+            )
+        )
+
         // Equipment Label Plaques & Multi-Color Status Indicator LED Banks along Display Frame
         for (px in floatArrayOf(-4.15f, 0f, 4.15f)) {
             mb.addBox(wx(px, wallZ + 0.20f), floorY + 0.78f, wz(px, wallZ + 0.20f), 1.45f, 0.10f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
@@ -769,12 +801,13 @@ object BuildingInteriorsBuilder {
                 )
             }
         }
-        // Overhead visual warning light beacons & recessed cornice glow flanking the main display
+        // Overhead visual warning light beacons flanking the main display
         for (bx in floatArrayOf(-5.55f, 5.55f)) {
             mb.addBox(wx(bx, wallZ + 0.18f), floorY + 2.86f, wz(bx, wallZ + 0.18f), 0.38f, 0.24f, 0.22f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], yawDeg, 1f, LodTier.DETAIL)
         }
 
         // 1B. Architectural Acoustic Wall Panels & 4 Secondary Side-Wall Information Monitors
+        // (Screens 4, 5, 6: Maintenance Reports, Base Activity, Communications!)
         val sideWallX = innerW * 0.475f
         for (side in floatArrayOf(-1f, 1f)) {
             val sx = side * sideWallX
@@ -787,14 +820,23 @@ object BuildingInteriorsBuilder {
             for (az in floatArrayOf(-2.7f, 0.3f, 2.95f)) {
                 mb.addBox(wx(sx - side * 0.02f, az), floorY + 0.25f, wz(sx - side * 0.02f, az), 2.55f, 2.65f, 0.08f, MaterialType.METAL_CORRUGATED, 0.22f, 0.25f, 0.27f, sideYaw, 2f, LodTier.DETAIL)
             }
-            // Two Secondary Wall-Mounted Information Displays per Side Wall (4 total)
+            // Two Secondary Wall-Mounted Information Displays per Side Wall (4 total, exact positions preserved!)
             for ((mIdx, mz) in floatArrayOf(-3.25f, 2.85f).withIndex()) {
                 val screenX = sx - side * 0.12f
                 mb.addBox(wx(screenX, mz), floorY + 1.38f, wz(screenX, mz), 1.92f, 1.12f, 0.12f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], sideYaw, 1.5f, LodTier.DETAIL)
-                val sr = if (mIdx == 0) 0.18f else 0.92f
-                val sg = if (mIdx == 0) 0.78f else 0.62f
-                val sb = if (mIdx == 0) 0.88f else 0.20f
-                mb.addBox(wx(screenX - side * 0.07f, mz), floorY + 1.48f, wz(screenX - side * 0.07f, mz), 1.72f, 0.92f, 0.05f, MaterialType.EMISSIVE_LIGHT, sr, sg, sb, sideYaw, 1f, LodTier.DETAIL)
+                mb.addBox(wx(screenX - side * 0.06f, mz), floorY + 1.48f, wz(screenX - side * 0.06f, mz), 1.74f, 0.94f, 0.03f, MaterialType.METAL_PAINTED, 0.05f, 0.07f, 0.08f, sideYaw, 1f, LodTier.DETAIL)
+                val sideKind = when {
+                    side < 0f && mIdx == 0 -> ControlRoomScreenKind.MAINTENANCE
+                    side > 0f && mIdx == 0 -> ControlRoomScreenKind.BASE_ACTIVITY
+                    else -> ControlRoomScreenKind.COMMUNICATIONS
+                }
+                controlRoomMonitors.add(
+                    ControlRoomMonitorMount(
+                        screenKind = sideKind,
+                        cx = wx(screenX - side * 0.082f, mz), bottomY = floorY + 1.49f, cz = wz(screenX - side * 0.082f, mz),
+                        width = 1.72f, height = 0.92f, yawDeg = sideYaw, roomId = buildingId
+                    )
+                )
                 // Equipment plaque + green ready LED below side monitor
                 mb.addBox(wx(screenX - side * 0.05f, mz), floorY + 1.24f, wz(screenX - side * 0.05f, mz), 0.72f, 0.08f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], sideYaw, 1f, LodTier.DETAIL)
                 mb.addBox(wx(screenX - side * 0.07f, mz + 0.72f), floorY + 1.24f, wz(screenX - side * 0.07f, mz + 0.72f), 0.10f, 0.08f, 0.05f, MaterialType.EMISSIVE_LIGHT, 0.20f, 0.94f, 0.48f, sideYaw, 1f, LodTier.DETAIL)
@@ -803,13 +845,21 @@ object BuildingInteriorsBuilder {
 
         // 2. Front Row: 3 Operator Telemetry Consoles facing rear wall display (+ PC towers & desk radios)
         val opRowZ = -1.9f
-        for (ox in floatArrayOf(-3.6f, 0f, 3.6f)) {
+        val frontDeskPairs = arrayOf(
+            ControlRoomScreenKind.PERSONNEL to ControlRoomScreenKind.MAINTENANCE,
+            ControlRoomScreenKind.OVERVIEW to ControlRoomScreenKind.BASE_ACTIVITY,
+            ControlRoomScreenKind.EQUIPMENT to ControlRoomScreenKind.COMMUNICATIONS
+        )
+        for ((idx, ox) in floatArrayOf(-3.6f, 0f, 3.6f).withIndex()) {
+            val (lKind, rKind) = frontDeskPairs[idx]
             addControlConsoleDesk(
                 mb = mb, colliders = colliders,
                 x = wx(ox, opRowZ), z = wz(ox, opRowZ),
                 floorY = floorY, w = 2.6f, d = 1.05f,
                 yawDeg = (yawDeg + 180f) % 360f,
-                screenR = 0.95f, screenG = 0.56f, screenB = 0.18f
+                leftScreenKind = lKind,
+                rightScreenKind = rKind,
+                roomId = buildingId
             )
             // Under-desk PC tower workstation + desk comms transceiver unit
             mb.addBox(wx(ox + 0.98f, opRowZ + 0.18f), floorY, wz(ox + 0.98f, opRowZ + 0.18f), 0.28f, 0.56f, 0.52f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
@@ -826,9 +876,9 @@ object BuildingInteriorsBuilder {
                 x = wx(wingX, wingZ), z = wz(wingX, wingZ),
                 floorY = floorY, w = 2.25f, d = 1.00f,
                 yawDeg = (yawDeg + 180f) % 360f,
-                screenR = if (side < 0f) 0.22f else 0.92f,
-                screenG = if (side < 0f) 0.80f else 0.68f,
-                screenB = if (side < 0f) 0.86f else 0.22f
+                leftScreenKind = if (side < 0f) ControlRoomScreenKind.MAINTENANCE else ControlRoomScreenKind.BASE_ACTIVITY,
+                rightScreenKind = if (side < 0f) ControlRoomScreenKind.PERSONNEL else ControlRoomScreenKind.COMMUNICATIONS,
+                roomId = buildingId
             )
             // Under-desk PC tower + glowing status bar
             mb.addBox(wx(wingX + side * 0.82f, wingZ + 0.18f), floorY, wz(wingX + side * 0.82f, wingZ + 0.18f), 0.26f, 0.54f, 0.48f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
@@ -844,7 +894,9 @@ object BuildingInteriorsBuilder {
             x = wx(0f, cmdZ), z = wz(0f, cmdZ),
             floorY = floorY + 0.06f, w = 3.0f, d = 1.10f,
             yawDeg = (yawDeg + 180f) % 360f,
-            screenR = 0.96f, screenG = 0.32f, screenB = 0.20f
+            leftScreenKind = ControlRoomScreenKind.OVERVIEW,
+            rightScreenKind = ControlRoomScreenKind.COMMUNICATIONS,
+            roomId = buildingId
         )
         // Commander desk dual-channel status beacon & tactical binder prop
         mb.addBox(wx(-1.18f, cmdZ + 0.18f), floorY + 0.84f, wz(-1.18f, cmdZ + 0.18f), 0.32f, 0.16f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
@@ -896,26 +948,40 @@ object BuildingInteriorsBuilder {
         w: Float,
         d: Float,
         yawDeg: Float,
-        screenR: Float,
-        screenG: Float,
-        screenB: Float
+        leftScreenKind: ControlRoomScreenKind,
+        rightScreenKind: ControlRoomScreenKind,
+        roomId: String
     ) {
         val rad = yawDeg * (PI / 180.0)
         val sinA = sin(rad).toFloat()
         val cosA = cos(rad).toFloat()
         val rightX = cosA
         val rightZ = -sinA
+        val facingYaw = (yawDeg + 180f) % 360f
 
         // Console steel desk pedestal & angled control deck
         mb.addBox(x, floorY, z, w, 0.82f, d, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
-        // Glowing keyboard / control switch deck
+        // Dark keyboard / control switch deck
         mb.addBox(x - sinA * 0.14f, floorY + 0.82f, z - cosA * 0.14f, w * 0.78f, 0.06f, 0.42f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, yawDeg, 1.5f, LodTier.DETAIL)
-        // Dual tactical computer monitors along front edge (+local Z)
-        for (mOff in floatArrayOf(-w * 0.22f, w * 0.22f)) {
+        // Dual tactical computer monitors along front edge (+local Z) hosting live readable 3D displays!
+        val monitorSpecs = listOf(-w * 0.22f to rightScreenKind, w * 0.22f to leftScreenKind)
+        for ((mOff, kind) in monitorSpecs) {
             val mx = x + rightX * mOff + sinA * 0.24f
             val mz = z + rightZ * mOff + cosA * 0.24f
             mb.addBox(mx, floorY + 0.82f, mz, 0.76f, 0.50f, 0.10f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(mx - sinA * 0.06f, floorY + 0.88f, mz - cosA * 0.06f, 0.66f, 0.38f, 0.04f, MaterialType.EMISSIVE_LIGHT, screenR, screenG, screenB, yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(mx - sinA * 0.05f, floorY + 0.88f, mz - cosA * 0.05f, 0.68f, 0.40f, 0.02f, MaterialType.METAL_PAINTED, 0.05f, 0.07f, 0.08f, yawDeg, 1f, LodTier.DETAIL)
+            controlRoomMonitors.add(
+                ControlRoomMonitorMount(
+                    screenKind = kind,
+                    cx = mx - sinA * 0.064f,
+                    bottomY = floorY + 0.89f,
+                    cz = mz - cosA * 0.064f,
+                    width = 0.66f,
+                    height = 0.38f,
+                    yawDeg = facingYaw,
+                    roomId = roomId
+                )
+            )
         }
         // Operator swivel chair behind desk (-local Z)
         val chX = x - sinA * (d * 0.5f + 0.48f)

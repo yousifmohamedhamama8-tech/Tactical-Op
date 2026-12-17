@@ -76,46 +76,68 @@ data class Phase3DynamicMeshes(
  * Note: Vehicle forward is +Z; looking forward (+Z), driver's LEFT is +X and RIGHT is -X.
  */
 object CockpitDashboardLayout {
-    const val BINNACLE_Y_OFFSET = 0.545f   // Above seatLocalY (clearly visible above steering hub)
+    const val BINNACLE_Y_OFFSET = 0.555f   // Above seatLocalY (clearly visible above steering hub)
     const val BINNACLE_Z_OFFSET = 0.515f   // Ahead of seatLocalZ (face of physical instrument dials)
-    const val NEEDLE_Z_FRONT = -0.012f     // Slightly toward driver in front of dark dial plate
+    const val DIAL_FACE_Z_FRONT = -0.004f  // Textured physical dial plate seated inside metallic bezel
+    const val NEEDLE_Z_FRONT = -0.011f     // Precision 3D needle hovering cleanly in front of dial face
+    const val LED_Z_FRONT = -0.008f        // Physical indicator pips seated cleanly in center bezel
 
     // 5 Physical Dial Offsets (dx relative to seatLocalX, dy relative to baseY + BINNACLE_Y_OFFSET, radius)
-    const val SPEEDO_DX = 0.105f
-    const val SPEEDO_DY = 0.005f
-    const val SPEEDO_RADIUS = 0.068f
+    const val SPEEDO_DX = 0.112f
+    const val SPEEDO_DY = 0.006f
+    const val SPEEDO_RADIUS = 0.070f
 
-    const val RPM_DX = -0.105f
-    const val RPM_DY = 0.005f
-    const val RPM_RADIUS = 0.068f
+    const val RPM_DX = -0.112f
+    const val RPM_DY = 0.006f
+    const val RPM_RADIUS = 0.070f
 
-    const val FUEL_DX = 0.228f
-    const val FUEL_DY = -0.004f
+    const val FUEL_DX = 0.236f
+    const val FUEL_DY = -0.002f
     const val FUEL_RADIUS = 0.044f
 
-    const val TEMP_DX = -0.224f
-    const val TEMP_DY = 0.028f
-    const val TEMP_RADIUS = 0.034f
+    const val TEMP_DX = -0.232f
+    const val TEMP_DY = 0.032f
+    const val TEMP_RADIUS = 0.035f
 
-    const val BATT_DX = -0.224f
-    const val BATT_DY = -0.038f
-    const val BATT_RADIUS = 0.032f
+    const val BATT_DX = -0.232f
+    const val BATT_DY = -0.036f
+    const val BATT_RADIUS = 0.034f
+
+    // Center Indicator & Gear Bezel Quad dimensions (seated between Speedometer and RPM)
+    const val CENTER_BEZEL_W = 0.084f
+    const val CENTER_BEZEL_H = 0.130f
+    const val CENTER_BEZEL_DY = 0.004f
 
     // Physical Center Indicator Lamps & Gear Display Slots (dx relative to seatLocalX)
-    const val LED_LEFT_TURN_DX = 0.032f
-    const val LED_HEADLIGHT_DX = 0.011f
-    const val LED_BRAKE_DX = -0.011f
-    const val LED_RIGHT_TURN_DX = -0.032f
-    const val LED_TOP_ROW_DY = 0.052f
+    const val LED_LEFT_TURN_DX = 0.029f
+    const val LED_HEADLIGHT_DX = 0.010f
+    const val LED_BRAKE_DX = -0.010f
+    const val LED_RIGHT_TURN_DX = -0.029f
+    const val LED_TOP_ROW_DY = 0.042f
 
     const val LED_WARN_DX = 0.0f
-    const val LED_WARN_DY = 0.022f
+    const val LED_WARN_DY = 0.011f
 
     // Gear R / N / D physical lit indicator slots
-    const val GEAR_R_DX = 0.024f
+    const val GEAR_R_DX = 0.023f
     const val GEAR_N_DX = 0.0f
-    const val GEAR_D_DX = -0.024f
-    const val GEAR_ROW_DY = -0.030f
+    const val GEAR_D_DX = -0.023f
+    const val GEAR_ROW_DY = -0.036f
+
+    // Physical Millimeter Dimensions of Indicator Bulbs (eliminates the old 1.0m unscaled cyan cube bug!)
+    const val LED_UNIT_WIDTH = 0.010f
+    const val LED_UNIT_HEIGHT = 0.010f
+    const val LED_UNIT_DEPTH = 0.005f
+
+    // Center Console Ruggedized Military Radio Faceplate (relative to vehicle origin)
+    const val RADIO_X = 0.08f
+    const val RADIO_Y_OFFSET = 0.34f       // Relative to seatLocalY
+    const val RADIO_W = 0.27f
+    const val RADIO_H = 0.14f
+
+    // Steering wheel mount (lowered slightly so upper rim never obscures gauges)
+    const val STEER_Y_OFFSET = 0.325f
+    const val STEER_Z_OFFSET = 0.355f
 }
 
 /**
@@ -392,19 +414,7 @@ object VehicleMeshesBuilder {
         )
 
         // Recessed physical center indicator bezel housing (Left Turn, Headlight, Brake, Right Turn, Warning & Gear R/N/D)
-        mb.addBox(seatX, binnacleY - 0.068f, faceZ + 0.008f, 0.088f, 0.145f, 0.018f, MaterialType.METAL_PAINTED, 0.08f, 0.10f, 0.09f, 0f, 1f, skipBottom = false)
-        // Subtle dark unlit bulb sockets so active 3D LEDs pop crisply when illuminated
-        for (lx in floatArrayOf(
-            CockpitDashboardLayout.LED_LEFT_TURN_DX,
-            CockpitDashboardLayout.LED_HEADLIGHT_DX,
-            CockpitDashboardLayout.LED_BRAKE_DX,
-            CockpitDashboardLayout.LED_RIGHT_TURN_DX
-        )) {
-            mb.addBox(seatX + lx, binnacleY + CockpitDashboardLayout.LED_TOP_ROW_DY - 0.006f, faceZ - 0.001f, 0.013f, 0.012f, 0.008f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.17f, 0f, 1f, skipBottom = false)
-        }
-        for (gx in floatArrayOf(CockpitDashboardLayout.GEAR_R_DX, CockpitDashboardLayout.GEAR_N_DX, CockpitDashboardLayout.GEAR_D_DX)) {
-            mb.addBox(seatX + gx, binnacleY + CockpitDashboardLayout.GEAR_ROW_DY - 0.012f, faceZ - 0.001f, 0.018f, 0.024f, 0.008f, MaterialType.METAL_PAINTED, 0.13f, 0.15f, 0.14f, 0f, 1f, skipBottom = false)
-        }
+        mb.addBox(seatX, binnacleY - 0.066f, faceZ + 0.008f, 0.090f, 0.140f, 0.018f, MaterialType.METAL_PAINTED, 0.07f, 0.09f, 0.08f, 0f, 1f, skipBottom = false)
 
         // Physical HVAC Louver Vents flanking the dashboard (driver outer side & center console)
         val ventSides = floatArrayOf(seatX - 0.36f, seatX + 0.36f, 0.24f)
@@ -417,20 +427,27 @@ object VehicleMeshesBuilder {
             }
         }
 
-        // 3. Center Tactical Console, Radio Unit, Physical Switches, Buttons & Gear Shifter
+        // 3. Center Tactical Console, Ruggedized Military Radio Frame, Physical Toggle Switches, Rotary Knobs & Gear Shifter
         mb.addBox(0.06f, baseY - 0.18f, cat.seatLocalZ + 0.34f, 0.36f, 0.42f, 0.86f, MaterialType.METAL_PAINTED, trimMid[0], trimMid[1], trimMid[2], 0f, 1.5f, skipBottom = false)
-        // Center dash tactical radio display & glowing switch LEDs
-        mb.addBox(0.08f, baseY + 0.27f, dashZ - 0.24f, 0.28f, 0.14f, 0.03f, MaterialType.EMISSIVE_LIGHT, 0.14f, 0.52f, 0.48f, 0f, 1f, skipBottom = false)
+        // Dark recessed metallic military radio bezel (hosts high-res textured tactical radio faceplate — ZERO flat cyan slab!)
+        mb.addBox(CockpitDashboardLayout.RADIO_X, baseY + 0.265f, dashZ - 0.235f, 0.29f, 0.155f, 0.026f, MaterialType.METAL_PAINTED, 0.08f, 0.10f, 0.09f, 0f, 1f, skipBottom = false)
+        // 5 physical metallic toggle switches with recessed switch guards + tiny subtle status pips
         for (swIdx in 0..4) {
             val sx = -0.04f + swIdx * 0.056f
-            mb.addBox(sx, baseY + 0.14f, dashZ - 0.24f, 0.022f, 0.042f, 0.032f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
-            mb.addBox(sx, baseY + 0.195f, dashZ - 0.245f, 0.012f, 0.010f, 0.010f, MaterialType.EMISSIVE_LIGHT, if (swIdx == 0) 0.95f else 0.25f, if (swIdx == 0) 0.65f else 0.82f, 0.35f, 0f, 1f, skipBottom = false)
+            mb.addBox(sx, baseY + 0.14f, dashZ - 0.24f, 0.024f, 0.044f, 0.024f, MaterialType.METAL_PAINTED, 0.14f, 0.16f, 0.15f, 0f, 1f, skipBottom = false)
+            mb.addBox(sx, baseY + 0.155f, dashZ - 0.254f, 0.008f, 0.022f, 0.020f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+            mb.addBox(sx, baseY + 0.194f, dashZ - 0.246f, 0.009f, 0.008f, 0.008f, MaterialType.EMISSIVE_LIGHT, if (swIdx == 0) 0.92f else 0.24f, if (swIdx == 0) 0.62f else 0.78f, 0.32f, 0f, 1f, skipBottom = false)
+        }
+        // 3 physical climate/control rotary knobs along lower center stack
+        for (kIdx in 0..2) {
+            val kx = -0.01f + kIdx * 0.085f
+            mb.addCylinderHorizontal(kx, baseY + 0.228f, dashZ - 0.252f, 0.018f, 0.018f, 10, 0f, MaterialType.METAL_PAINTED, 0.20f, 0.22f, 0.21f)
         }
         // Gear shift lever stalk & knob
         mb.addCylinderY(0.06f, baseY + 0.22f, cat.seatLocalZ + 0.42f, 0.018f, 0.018f, 0.24f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
         mb.addDome(0.06f, baseY + 0.47f, cat.seatLocalZ + 0.42f, 0.04f, 0.04f, 0.04f, 4, 6, MaterialType.METAL_PAINTED, 0.10f, 0.10f, 0.10f, fullSphere = true)
         // Steering column housing connecting dash to wheel hub
-        mb.addCylinderHorizontal(seatX, baseY + 0.36f, dashZ - 0.20f, 0.055f, 0.26f, 8, 0f, MaterialType.METAL_PAINTED, dashDark[0], dashDark[1], dashDark[2])
+        mb.addCylinderHorizontal(seatX, baseY + CockpitDashboardLayout.STEER_Y_OFFSET, dashZ - 0.20f, 0.052f, 0.26f, 8, 0f, MaterialType.METAL_PAINTED, dashDark[0], dashDark[1], dashDark[2])
 
         // 4. Windshield Frame (Left & Right A-Pillars + Top Header + Sun Visors — Open View Window!)
         val pillarH = roofY - (baseY + 0.44f)
@@ -487,9 +504,9 @@ object VehicleMeshesBuilder {
      */
     private fun buildSteeringWheelMesh(): SectorRenderChunk {
         val mb = MeshBuilder("veh_steering_wheel")
-        val r = 0.21f
+        val r = 0.195f
         val segs = 16
-        val rimThick = 0.028f
+        val rimThick = 0.026f
         // Segmented circular grip rim
         for (i in 0 until segs) {
             val a0 = (i.toFloat() / segs) * (2.0 * PI)
@@ -497,15 +514,15 @@ object VehicleMeshesBuilder {
             val am = (a0 + a1) * 0.5
             val mx = (cos(am) * r).toFloat()
             val my = (sin(am) * r).toFloat()
-            mb.addBox(mx, my - rimThick * 0.5f, 0f, 0.095f, rimThick, rimThick, MaterialType.METAL_PAINTED, 0.12f, 0.13f, 0.12f, 0f, 1f, skipBottom = false)
+            mb.addBox(mx, my - rimThick * 0.5f, 0f, 0.088f, rimThick, rimThick, MaterialType.METAL_PAINTED, 0.12f, 0.13f, 0.12f, 0f, 1f, skipBottom = false)
         }
         // Top-center desert-gold alignment marker (makes steering rotation super clear!)
-        mb.addBox(0f, r - 0.015f, -0.01f, 0.038f, 0.034f, 0.034f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, r - 0.014f, -0.008f, 0.034f, 0.030f, 0.030f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, skipBottom = false)
         // 3 heavy steel spokes + center horn hub
-        mb.addBox(-r * 0.48f, -0.018f, 0f, r * 0.94f, 0.036f, 0.022f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
-        mb.addBox(r * 0.48f, -0.018f, 0f, r * 0.94f, 0.036f, 0.022f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
-        mb.addBox(0f, -r * 0.95f, 0f, 0.042f, r * 0.95f, 0.022f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
-        mb.addCylinderHorizontal(0f, 0f, -0.01f, 0.068f, 0.048f, 10, 0f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.16f)
+        mb.addBox(-r * 0.48f, -0.016f, 0f, r * 0.94f, 0.032f, 0.020f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(r * 0.48f, -0.016f, 0f, r * 0.94f, 0.032f, 0.020f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, -r * 0.95f, 0f, 0.038f, r * 0.95f, 0.020f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addCylinderHorizontal(0f, 0f, -0.01f, 0.062f, 0.044f, 10, 0f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.16f)
         return mb.buildAndUpload()
     }
 
@@ -542,8 +559,9 @@ object VehicleMeshesBuilder {
     }
 
     /**
-     * Adds a recessed 3D physical circular instrument dial (metallic bezel ring, dark gauge backing,
-     * radial illuminated scale ticks, optional high-zone redline ticks, and center needle hub cap).
+     * Adds a deep recessed 3D physical circular instrument housing (machined metallic outer bezel
+     * ring with recessed depth shadow, dark matte backing well, and central metallic needle hub cap).
+     * High-resolution readable numbers & scale ticks are mapped cleanly onto the recessed face via CockpitInstrumentAtlas.
      */
     private fun addPhysicalGaugeDial(
         mb: MeshBuilder,
@@ -551,62 +569,54 @@ object VehicleMeshesBuilder {
         cy: Float,
         faceZ: Float,
         radius: Float,
-        tickCount: Int,
-        rimR: Float,
-        rimG: Float,
-        rimB: Float,
-        hasRedline: Boolean
+        @Suppress("UNUSED_PARAMETER") tickCount: Int,
+        @Suppress("UNUSED_PARAMETER") rimR: Float,
+        @Suppress("UNUSED_PARAMETER") rimG: Float,
+        @Suppress("UNUSED_PARAMETER") rimB: Float,
+        @Suppress("UNUSED_PARAMETER") hasRedline: Boolean
     ) {
-        // Dark matte recessed circular dial face
-        mb.addCylinderHorizontal(cx, cy, faceZ + 0.004f, radius * 0.94f, 0.012f, 16, 0f, MaterialType.METAL_PAINTED, 0.03f, 0.04f, 0.04f)
-        // Metallic outer circular bezel ring segments around perimeter
-        val segs = 14
-        val bezelW = (2.0 * PI * radius / segs).toFloat() * 1.08f
-        val bezelThick = (radius * 0.14f).coerceIn(0.005f, 0.010f)
+        // Deep matte recessed circular dial backing cylinder (behind the textured dial face)
+        mb.addCylinderHorizontal(cx, cy, faceZ + 0.006f, radius * 0.96f, 0.014f, 18, 0f, MaterialType.METAL_PAINTED, 0.04f, 0.05f, 0.05f)
+        // Machined metallic outer circular 3D bezel ring protruding slightly toward driver for physical depth
+        val segs = 18
+        val bezelW = (2.0 * PI * radius / segs).toFloat() * 1.15f
+        val bezelThick = (radius * 0.12f).coerceIn(0.0045f, 0.0085f)
         for (i in 0 until segs) {
             val a = (i.toFloat() / segs) * (2.0 * PI)
-            val bx = cx + (cos(a) * radius).toFloat()
-            val by = cy + (sin(a) * radius).toFloat()
-            mb.addBox(bx, by - bezelThick * 0.5f, faceZ - 0.002f, bezelW * 0.65f, bezelThick, 0.014f, MaterialType.METAL_PAINTED, 0.34f, 0.37f, 0.35f, 0f, 1f, skipBottom = false)
+            val bx = cx + (cos(a) * (radius * 0.99f)).toFloat()
+            val by = cy + (sin(a) * (radius * 0.99f)).toFloat()
+            mb.addBox(bx, by - bezelThick * 0.5f, faceZ - 0.006f, bezelW * 0.72f, bezelThick, 0.018f, MaterialType.METAL_PAINTED, 0.38f, 0.42f, 0.40f, 0f, 1f, skipBottom = false)
         }
-        // Softly backlit radial scale ticks (sweep from bottom-left +125 deg to bottom-right -125 deg in driver view)
-        val tickR = radius * 0.77f
-        val tickSize = (radius * 0.14f).coerceIn(0.0045f, 0.009f)
-        for (i in 0 until tickCount) {
-            val frac = i.toFloat() / (tickCount - 1).coerceAtLeast(1)
-            // Driver view: +X is left, -X is right. Start at bottom-left (-125 deg from +Y toward +X) -> sweep to bottom-right (+125 deg toward -X)
-            val sweepDeg = -125f + frac * 250f
-            val rad = sweepDeg * (PI / 180.0)
-            val tx = cx - (sin(rad) * tickR).toFloat()
-            val ty = cy + (cos(rad) * tickR).toFloat()
-            val isRed = hasRedline && frac >= 0.78f
-            val tr = if (isRed) 1.0f else rimR
-            val tg = if (isRed) 0.22f else rimG
-            val tb = if (isRed) 0.16f else rimB
-            mb.addBox(tx, ty - tickSize * 0.5f, faceZ - 0.005f, tickSize, tickSize, 0.005f, MaterialType.EMISSIVE_LIGHT, tr, tg, tb, 0f, 1f, skipBottom = false)
-        }
-        // Center metallic needle pivot cap
-        mb.addCylinderHorizontal(cx, cy, faceZ - 0.013f, radius * 0.15f, 0.009f, 8, 0f, MaterialType.METAL_PAINTED, 0.24f, 0.26f, 0.25f)
+        // Center brushed-metal needle pivot cap sitting cleanly over the moving needle hub
+        mb.addCylinderHorizontal(cx, cy, faceZ - 0.013f, radius * 0.14f, 0.007f, 10, 0f, MaterialType.METAL_PAINTED, 0.22f, 0.25f, 0.24f)
     }
 
     /**
      * Reusable physical 3D gauge needle pivoted at (0,0,0), pointing straight UP (+Y) with unit length 1.0.
-     * Rendered scaled by dialRadius and rotated around Z in [-125°..+125°] for real-time physical motion.
+     * Slim tapered luminous red-orange pointer with dark counterweight tail so it sweeps crisply across dials.
      */
     private fun buildGaugeNeedleMesh(): SectorRenderChunk {
         val mb = MeshBuilder("veh_gauge_needle")
-        // Tail counterweight slightly below pivot + long slim luminous orange-red pointer up to +0.86
-        mb.addBox(0f, -0.18f, 0f, 0.09f, 0.96f, 0.05f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.32f, 0.14f, 0f, 1f, skipBottom = false)
-        mb.addBox(0f, 0.76f, 0f, 0.055f, 0.18f, 0.05f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.62f, 0.24f, 0f, 1f, skipBottom = false)
+        // Dark matte counterweight tail behind pivot
+        mb.addBox(0f, -0.20f, 0f, 0.068f, 0.24f, 0.003f, MaterialType.METAL_PAINTED, 0.14f, 0.15f, 0.15f, 0f, 1f, skipBottom = false)
+        // Slim tapered high-visibility orange-red pointer shaft + bright tip
+        mb.addBox(0f, 0.0f, -0.0005f, 0.056f, 0.58f, 0.0035f, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.28f, 0.12f, 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.56f, -0.0005f, 0.032f, 0.30f, 0.0035f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.56f, 0.20f, 0f, 1f, skipBottom = false)
         return mb.buildAndUpload()
     }
 
     /**
-     * Reusable glowing physical dashboard indicator bulb (Gear slot, Headlight, Turn, Brake, Warning LED).
+     * Reusable millimeter-scaled glowing physical dashboard indicator bulb
+     * (Gear R/N/D slot, Headlight, Turn Signals, Brake, System Warning LED).
+     * Fixed in Phase 07: sized at realistic physical dimensions (0.010m x 0.010m x 0.005m)
+     * instead of the broken 1.0m cube that previously filled the entire cockpit viewport!
      */
     private fun buildDashLedMesh(r: Float, g: Float, b: Float): SectorRenderChunk {
         val mb = MeshBuilder("veh_dash_led")
-        mb.addBox(0f, -0.5f, 0f, 1.0f, 1.0f, 0.6f, MaterialType.EMISSIVE_LIGHT, r, g, b, 0f, 1f, skipBottom = false)
+        val w = CockpitDashboardLayout.LED_UNIT_WIDTH
+        val h = CockpitDashboardLayout.LED_UNIT_HEIGHT
+        val d = CockpitDashboardLayout.LED_UNIT_DEPTH
+        mb.addBox(0f, -h * 0.5f, 0f, w, h, d, MaterialType.EMISSIVE_LIGHT, r, g, b, 0f, 1f, skipBottom = false)
         return mb.buildAndUpload()
     }
 
