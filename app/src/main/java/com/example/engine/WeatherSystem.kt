@@ -110,7 +110,9 @@ data class WeatherSettings(
     val dynamicWeatherEnabled: Boolean = true,
     val autoWeatherChanges: Boolean = true,
     val selectedCondition: WeatherCondition = WeatherCondition.PARTLY_CLOUDY,
-    val weatherIntensity: Float = 0.75f
+    val weatherIntensity: Float = 0.75f,
+    val rainIntensityScale: Float = 0.85f,
+    val windIntensityScale: Float = 0.75f
 )
 
 object WeatherPreferences {
@@ -119,6 +121,8 @@ object WeatherPreferences {
     private const val KEY_WEATHER_AUTO = "phase09_weather_auto"
     private const val KEY_WEATHER_COND = "phase09_weather_condition"
     private const val KEY_WEATHER_INTENSITY = "phase09_weather_intensity"
+    private const val KEY_RAIN_INTENSITY = "u12_rain_intensity_scale"
+    private const val KEY_WIND_INTENSITY = "u12_wind_intensity_scale"
 
     fun load(context: Context): WeatherSettings {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -127,11 +131,15 @@ object WeatherPreferences {
         val condName = prefs.getString(KEY_WEATHER_COND, WeatherCondition.PARTLY_CLOUDY.name)
         val cond = WeatherCondition.entries.firstOrNull { it.name == condName } ?: WeatherCondition.PARTLY_CLOUDY
         val intensity = prefs.getFloat(KEY_WEATHER_INTENSITY, 0.75f).coerceIn(0.2f, 1.0f)
+        val rainScale = prefs.getFloat(KEY_RAIN_INTENSITY, 0.85f).coerceIn(0.1f, 1.0f)
+        val windScale = prefs.getFloat(KEY_WIND_INTENSITY, 0.75f).coerceIn(0.1f, 1.0f)
         return WeatherSettings(
             dynamicWeatherEnabled = enabled,
             autoWeatherChanges = auto,
             selectedCondition = cond,
-            weatherIntensity = intensity
+            weatherIntensity = intensity,
+            rainIntensityScale = rainScale,
+            windIntensityScale = windScale
         )
     }
 
@@ -142,6 +150,8 @@ object WeatherPreferences {
             .putBoolean(KEY_WEATHER_AUTO, settings.autoWeatherChanges)
             .putString(KEY_WEATHER_COND, settings.selectedCondition.name)
             .putFloat(KEY_WEATHER_INTENSITY, settings.weatherIntensity.coerceIn(0.2f, 1.0f))
+            .putFloat(KEY_RAIN_INTENSITY, settings.rainIntensityScale.coerceIn(0.1f, 1.0f))
+            .putFloat(KEY_WIND_INTENSITY, settings.windIntensityScale.coerceIn(0.1f, 1.0f))
             .apply()
     }
 }
@@ -160,11 +170,13 @@ data class WeatherRenderSample(
     val dustIntensity: Float,
     val windStrength: Float,
     val sunDimFactor: Float,
-    val windFlagWaveAmp: Float
+    val windFlagWaveAmp: Float,
+    val puddleCoverage: Float = 0f,
+    val cloudShadowFactor: Float = 0f
 )
 
 /**
- * Manages the Phase 09 Dynamic Weather System completely independently from the 24-hour clock.
+ * Manages the Phase 09 + Update 12 Physical Dynamic Weather System completely independently from the 24-hour clock.
  * Disabling Dynamic Weather cleanly halts weather transitions & particles while preserving game time.
  */
 class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSettings()) {
@@ -172,14 +184,17 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
     @Volatile var autoWeatherChanges: Boolean = initialSettings.autoWeatherChanges
     @Volatile var activeCondition: WeatherCondition = initialSettings.selectedCondition
     @Volatile var weatherIntensity: Float = initialSettings.weatherIntensity.coerceIn(0.2f, 1.0f)
+    @Volatile var rainIntensityScale: Float = initialSettings.rainIntensityScale.coerceIn(0.1f, 1.0f)
+    @Volatile var windIntensityScale: Float = initialSettings.windIntensityScale.coerceIn(0.1f, 1.0f)
 
     // Smoothly blended runtime state (zero harsh pops)
     @Volatile var cloudCover: Float = initialSettings.selectedCondition.targetCloudCover; private set
-    @Volatile var rainIntensity: Float = initialSettings.selectedCondition.targetRain * initialSettings.weatherIntensity; private set
+    @Volatile var rainIntensity: Float = initialSettings.selectedCondition.targetRain * initialSettings.weatherIntensity * initialSettings.rainIntensityScale; private set
     @Volatile var rainWetness: Float = if (initialSettings.selectedCondition.targetRain > 0.1f) 0.5f else 0f; private set
+    @Volatile var puddleCoverage: Float = if (initialSettings.selectedCondition.targetRain > 0.1f) 0.4f else 0f; private set
     @Volatile var fogDensityBoost: Float = initialSettings.selectedCondition.targetFogBoost * initialSettings.weatherIntensity; private set
     @Volatile var dustIntensity: Float = initialSettings.selectedCondition.targetDust * initialSettings.weatherIntensity; private set
-    @Volatile var windStrength: Float = initialSettings.selectedCondition.targetWind; private set
+    @Volatile var windStrength: Float = initialSettings.selectedCondition.targetWind * initialSettings.windIntensityScale; private set
     @Volatile var sunDimFactor: Float = initialSettings.selectedCondition.targetSunDim * initialSettings.weatherIntensity; private set
 
     private var autoCycleTimerSec: Float = 0f
@@ -204,6 +219,8 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
         autoWeatherChanges = settings.autoWeatherChanges
         activeCondition = settings.selectedCondition
         weatherIntensity = settings.weatherIntensity.coerceIn(0.2f, 1.0f)
+        rainIntensityScale = settings.rainIntensityScale.coerceIn(0.1f, 1.0f)
+        windIntensityScale = settings.windIntensityScale.coerceIn(0.1f, 1.0f)
         if (!dynamicWeatherEnabled) {
             clearActiveEffectsImmediate()
         }
@@ -213,7 +230,9 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
         dynamicWeatherEnabled = dynamicWeatherEnabled,
         autoWeatherChanges = autoWeatherChanges,
         selectedCondition = activeCondition,
-        weatherIntensity = weatherIntensity
+        weatherIntensity = weatherIntensity,
+        rainIntensityScale = rainIntensityScale,
+        windIntensityScale = windIntensityScale
     )
 
     fun setEnabled(enabled: Boolean) {
@@ -237,12 +256,26 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
         weatherIntensity = intensity.coerceIn(0.2f, 1.0f)
     }
 
+    fun setRainIntensity(scale: Float) {
+        rainIntensityScale = scale.coerceIn(0.1f, 1.0f)
+    }
+
+    fun setWindIntensity(scale: Float) {
+        windIntensityScale = scale.coerceIn(0.1f, 1.0f)
+    }
+
+    fun resetWeather() {
+        applySettings(WeatherSettings())
+        autoCycleTimerSec = 0f
+    }
+
     private fun clearActiveEffectsImmediate() {
         rainIntensity = 0f
         dustIntensity = 0f
         fogDensityBoost = 0f
         sunDimFactor = 0f
         rainWetness = 0f
+        puddleCoverage = 0f
         cloudCover = WeatherCondition.CLEAR.targetCloudCover
         windStrength = WeatherCondition.CLEAR.targetWind
     }
@@ -254,6 +287,7 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
             cloudCover += (WeatherCondition.CLEAR.targetCloudCover - cloudCover) * fade
             rainIntensity += (0f - rainIntensity) * fade
             rainWetness += (0f - rainWetness) * fade
+            puddleCoverage += (0f - puddleCoverage) * fade
             fogDensityBoost += (0f - fogDensityBoost) * fade
             dustIntensity += (0f - dustIntensity) * fade
             windStrength += (WeatherCondition.CLEAR.targetWind - windStrength) * fade
@@ -272,12 +306,14 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
         }
 
         val scale = weatherIntensity.coerceIn(0.2f, 1.0f)
+        val rainScale = rainIntensityScale.coerceIn(0.1f, 1.0f)
+        val windScale = windIntensityScale.coerceIn(0.1f, 1.0f)
         val cond = activeCondition
         val targetCloud = (cond.targetCloudCover * (0.65f + 0.35f * scale)).coerceIn(0.08f, 0.98f)
-        val targetRain = (cond.targetRain * scale).coerceIn(0f, 1f)
+        val targetRain = (cond.targetRain * scale * rainScale).coerceIn(0f, 1f)
         val targetFog = (cond.targetFogBoost * scale).coerceIn(0f, 0.0085f)
-        val targetDust = (cond.targetDust * scale).coerceIn(0f, 1f)
-        val targetWind = (cond.targetWind * (0.55f + 0.45f * scale)).coerceIn(0.10f, 1f)
+        val targetDust = (cond.targetDust * scale * (0.55f + 0.45f * windScale)).coerceIn(0f, 1f)
+        val targetWind = (cond.targetWind * (0.45f + 0.55f * scale) * windScale).coerceIn(0.08f, 1f)
         val targetSunDim = (cond.targetSunDim * scale).coerceIn(0f, 0.68f)
 
         val blend = 1f - exp(-0.48f * dtSeconds)
@@ -288,14 +324,19 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
         windStrength += (targetWind - windStrength) * blend
         sunDimFactor += (targetSunDim - sunDimFactor) * blend
 
-        // Roads get wet fairly quickly in rain and dry gradually after rain stops
-        val wetTarget = if (rainIntensity > 0.08f) (0.45f + rainIntensity * 0.55f).coerceIn(0f, 1f) else 0f
-        val wetRate = if (wetTarget > rainWetness) 0.35f else 0.09f
+        // Roads & roofs get wet quickly in rain and dry gradually; puddles accumulate & linger slightly longer
+        val wetTarget = if (rainIntensity > 0.06f) (0.45f + rainIntensity * 0.55f).coerceIn(0f, 1f) else 0f
+        val wetRate = if (wetTarget > rainWetness) 0.38f else 0.085f
         rainWetness += (wetTarget - rainWetness) * (1f - exp(-wetRate * dtSeconds))
+
+        val puddleTarget = if (rainIntensity > 0.14f) ((rainIntensity - 0.10f) * 1.12f).coerceIn(0f, 1f) else 0f
+        val puddleRate = if (puddleTarget > puddleCoverage) 0.24f else 0.055f
+        puddleCoverage += (puddleTarget - puddleCoverage) * (1f - exp(-puddleRate * dtSeconds))
     }
 
     fun sample(): WeatherRenderSample {
         val effectiveCondition = if (dynamicWeatherEnabled) activeCondition else WeatherCondition.CLEAR
+        val cloudShadow = if (dynamicWeatherEnabled) ((cloudCover - 0.28f) / 0.72f).coerceIn(0f, 1f) else 0f
         return WeatherRenderSample(
             activeCondition = effectiveCondition,
             dynamicWeatherEnabled = dynamicWeatherEnabled,
@@ -306,7 +347,9 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
             dustIntensity = if (dynamicWeatherEnabled) dustIntensity else 0f,
             windStrength = windStrength,
             sunDimFactor = if (dynamicWeatherEnabled) sunDimFactor else 0f,
-            windFlagWaveAmp = 0.65f + windStrength * 1.45f
+            windFlagWaveAmp = 0.65f + windStrength * 1.65f,
+            puddleCoverage = if (dynamicWeatherEnabled) puddleCoverage else 0f,
+            cloudShadowFactor = cloudShadow
         )
     }
 

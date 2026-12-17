@@ -233,7 +233,17 @@ data class SimulationSnapshot(
     val selectedSingleCompartment: Int = 1,   // 1..4 for independent single-bay showcase
     val isSingleCompartmentMode: Boolean = false,
     val trafficRecoveryCount: Int = 0,
-    val missileTransferShuttleTrips: Int = 0
+    val missileTransferShuttleTrips: Int = 0,
+    // Update 12: Towns, Daily 5-Group Training, HQ Meetings, Official Visitors, Dynamic Maintenance & Physical Weather
+    val currentTownNameEn: String? = null,
+    val currentTownNameAr: String? = null,
+    val dailyRoutinePhase: com.example.world.DailyRoutinePhase = com.example.world.DailyRoutinePhase.MORNING_PARADE,
+    val trainingGroupStatuses: List<com.example.world.TrainingGroupStatus> = emptyList(),
+    val commandHqStatus: com.example.world.CommandHqStatusSnapshot? = null,
+    val maintenanceStatus: com.example.world.MaintenanceSystemSnapshot? = null,
+    val rainIntensityScale: Float = 0.85f,
+    val windIntensityScale: Float = 0.75f,
+    val reverseManeuversCompleted: Int = 0
 )
 
 /**
@@ -695,8 +705,8 @@ class TpsController {
                 vehicleCameraMode = VehicleCameraMode.TPS_CHASE
             }
             activeStation = null
-            playerX = pose[0].coerceIn(-162f, 268f)
-            playerZ = pose[2].coerceIn(-140f, 320f)
+            playerX = pose[0].coerceIn(com.example.world.WorldExpansionTownsBuilder.WORLD_MIN_X, com.example.world.WorldExpansionTownsBuilder.WORLD_MAX_X)
+            playerZ = pose[2].coerceIn(com.example.world.WorldExpansionTownsBuilder.WORLD_MIN_Z, com.example.world.WorldExpansionTownsBuilder.WORLD_MAX_Z)
             playerY = sampleFloorY(playerX, playerZ, floorZones).coerceAtLeast(pose[1].coerceIn(0f, 12f))
             playerYawDeg = pose[3]
             cameraYawDeg = pose[3]
@@ -1559,11 +1569,9 @@ class TpsController {
             val speed = baseSpeed * inputMag
             val rawNextX = playerX + nx * speed * dt
             val rawNextZ = playerZ + nz * speed * dt
-            // Update 11: Expand on-foot walkable bounds seamlessly across Expanded East Airfield (SEC-K) & Northern Industrial Sector
-            val maxWalkX = if (rawNextZ in -62f..68f) 268f else 162f
-            val maxWalkZ = if (abs(rawNextX) < 18f) 312f else 155f
-            var nextX = rawNextX.coerceIn(-162f, maxWalkX)
-            var nextZ = rawNextZ.coerceIn(-142f, maxWalkZ)
+            // Update 12: Expand walkable bounds seamlessly across Base, East Airfield, and all 3 connected towns
+            var nextX = rawNextX.coerceIn(com.example.world.WorldExpansionTownsBuilder.WORLD_MIN_X, com.example.world.WorldExpansionTownsBuilder.WORLD_MAX_X)
+            var nextZ = rawNextZ.coerceIn(com.example.world.WorldExpansionTownsBuilder.WORLD_MIN_Z, com.example.world.WorldExpansionTownsBuilder.WORLD_MAX_Z)
 
             // Smooth AABB collision sliding against static walls, closed doors, AND parked drivable vehicles
             val playerRadius = 0.50f
@@ -1745,7 +1753,7 @@ class TpsController {
                     audioEngine?.playConsoleBeep()
                 }
                 nearestDoor != null -> {
-                    nearestDoor.isOpen = !nearestDoor.isOpen
+                    nearestDoor.toggleManual()
                     doorReachTimer = 0.38f
                     audioEngine?.playDoorToggle(nearestDoor.isOpen)
                 }

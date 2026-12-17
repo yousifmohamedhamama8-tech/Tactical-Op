@@ -52,6 +52,13 @@ class ShaderLibrary {
     var uPbrSecSpotPos1 = -1
     var uPbrSecSpotDir1 = -1
     var uPbrSecSpotIntensity = -1
+    var uPbrTime = -1
+    var uPbrWindStrength = -1
+    var uPbrWindSwayEnabled = -1
+    var uPbrPuddleCoverage = -1
+    var uPbrCloudShadow = -1
+    var uPbrBuildingLightMult = -1
+    var uPbrEmergencyAmber = -1
 
     // Shadow Uniforms
     var uShadowLightMvp = -1
@@ -111,6 +118,13 @@ class ShaderLibrary {
         uPbrSecSpotPos1 = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotPos1")
         uPbrSecSpotDir1 = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotDir1")
         uPbrSecSpotIntensity = GLES30.glGetUniformLocation(pbrProgram, "uSecSpotIntensity")
+        uPbrTime = GLES30.glGetUniformLocation(pbrProgram, "uTime")
+        uPbrWindStrength = GLES30.glGetUniformLocation(pbrProgram, "uWindStrength")
+        uPbrWindSwayEnabled = GLES30.glGetUniformLocation(pbrProgram, "uWindSwayEnabled")
+        uPbrPuddleCoverage = GLES30.glGetUniformLocation(pbrProgram, "uPuddleCoverage")
+        uPbrCloudShadow = GLES30.glGetUniformLocation(pbrProgram, "uCloudShadow")
+        uPbrBuildingLightMult = GLES30.glGetUniformLocation(pbrProgram, "uBuildingLightMult")
+        uPbrEmergencyAmber = GLES30.glGetUniformLocation(pbrProgram, "uEmergencyAmber")
 
         uShadowLightMvp = GLES30.glGetUniformLocation(shadowProgram, "uLightMVP")
 
@@ -336,6 +350,9 @@ class ShaderLibrary {
             uniform mat4 uMVP;
             uniform mat4 uModel;
             uniform mat4 uLightVP;
+            uniform float uTime;
+            uniform float uWindStrength;
+            uniform int uWindSwayEnabled;
 
             out vec3 vWorldPos;
             out vec3 vWorldNormal;
@@ -344,7 +361,19 @@ class ShaderLibrary {
             out vec4 vLightSpacePos;
 
             void main() {
-                vec4 worldPos = uModel * vec4(aPos, 1.0);
+                vec3 localPos = aPos;
+                vec4 worldPos = uModel * vec4(localPos, 1.0);
+                // Update 12: Wind-reactive foliage & tree canopy sway
+                if (uWindSwayEnabled == 1 && uWindStrength > 0.02) {
+                    float canopyFactor = clamp(worldPos.y * 0.28, 0.0, 1.25);
+                    float phase = uTime * (1.85 + uWindStrength * 2.4) + worldPos.x * 0.38 + worldPos.z * 0.31;
+                    float swayX = sin(phase) * uWindStrength * 0.24 * canopyFactor;
+                    float swayZ = cos(phase * 0.83) * uWindStrength * 0.16 * canopyFactor;
+                    localPos.x += swayX;
+                    localPos.z += swayZ;
+                    worldPos.x += swayX;
+                    worldPos.z += swayZ;
+                }
                 vWorldPos = worldPos.xyz;
                 vWorldNormal = normalize(mat3(uModel) * aNormal);
                 vUV = aUV;
@@ -352,7 +381,7 @@ class ShaderLibrary {
                 // Slight normal offset prevents shadow acne on sloped surfaces
                 vec4 offsetWorld = vec4(worldPos.xyz + vWorldNormal * 0.14, 1.0);
                 vLightSpacePos = uLightVP * offsetWorld;
-                gl_Position = uMVP * vec4(aPos, 1.0);
+                gl_Position = uMVP * vec4(localPos, 1.0);
             }
         """.trimIndent()
 
@@ -403,6 +432,11 @@ class ShaderLibrary {
             uniform vec3 uSecSpotPos1;
             uniform vec3 uSecSpotDir1;
             uniform float uSecSpotIntensity;
+            uniform float uTime;
+            uniform float uPuddleCoverage;
+            uniform float uCloudShadow;
+            uniform float uBuildingLightMult;
+            uniform float uEmergencyAmber;
 
             const float PI = 3.14159265359;
 
@@ -535,18 +569,36 @@ class ShaderLibrary {
 
                 float rough = clamp(uRoughness, 0.06, 0.98);
                 float metal = clamp(uMetallic, 0.0, 1.0);
-                // Phase 09 Dynamic Rain Wetness: upward-facing exterior roads/aprons darken slightly & gain glossy reflections
-                float wetSurfaceMask = clamp(uRainWetness, 0.0, 1.0) * smoothstep(0.75, 0.96, N.y) * smoothstep(0.50, 0.0, vWorldPos.y - 0.18);
+                // Update 12 Physical Weather: Wet roads, wet roofs & procedural mirror puddles with subtle ripples
+                float upMask = smoothstep(0.75, 0.96, N.y);
+                float wetGroundMask = clamp(uRainWetness, 0.0, 1.0) * upMask * smoothstep(0.55, 0.0, vWorldPos.y - 0.18);
+                float wetRoofMask = clamp(uRainWetness, 0.0, 1.0) * upMask * smoothstep(2.4, 3.6, vWorldPos.y) * 0.82;
+                float wetSurfaceMask = max(wetGroundMask, wetRoofMask);
+
+                float puddleMask = 0.0;
+                if (uPuddleCoverage > 0.02 && wetGroundMask > 0.05) {
+                    vec2 pUv = vWorldPos.xz * 0.16;
+                    float wave = sin(pUv.x * 1.7 + cos(pUv.y * 1.4)) * 0.5 + sin(pUv.y * 2.3 - pUv.x * 0.9) * 0.5;
+                    float patchVal = wave * 0.5 + 0.5;
+                    puddleMask = smoothstep(0.68 - uPuddleCoverage * 0.34, 0.84 - uPuddleCoverage * 0.24, patchVal) * wetGroundMask;
+                    if (puddleMask > 0.05) {
+                        // Subtle raindrop ripple disturbance on puddle normals
+                        float rip = sin(vWorldPos.x * 7.5 + uTime * 8.0) * cos(vWorldPos.z * 7.5 - uTime * 7.2);
+                        N = normalize(N + vec3(rip * 0.022, 0.0, -rip * 0.022) * puddleMask);
+                    }
+                }
                 if (wetSurfaceMask > 0.01) {
-                    albedo *= mix(1.0, 0.66, wetSurfaceMask);
+                    albedo *= mix(1.0, 0.62, wetSurfaceMask);
                     rough = mix(rough, 0.14, wetSurfaceMask * 0.85);
+                    rough = mix(rough, 0.045, puddleMask * 0.92);
                 }
                 vec3 F0 = mix(vec3(0.04), albedo, metal);
                 if (wetSurfaceMask > 0.01) {
                     F0 = mix(F0, vec3(0.085), wetSurfaceMask);
+                    F0 = mix(F0, vec3(0.16), puddleMask);
                 }
 
-                // Cook-Torrance Direct Sun BRDF
+                // Cook-Torrance Direct Sun BRDF with dynamic cloud shadow response
                 float NDF = DistributionGGX(N, H, rough);
                 float G = GeometrySmith(N, V, L, rough);
                 vec3 F = FresnelSchlick(max(dot(H, V), 0.0), F0);
@@ -558,7 +610,9 @@ class ShaderLibrary {
                 vec3 specular = numerator / denom;
 
                 float visibility = computeShadow(vLightSpacePos, NdotL);
-                vec3 directLight = (kD * albedo / PI + specular) * (uSunColor * uSunIntensity) * NdotL * visibility;
+                float cloudWave = 0.5 + 0.5 * sin(vWorldPos.x * 0.018 + uTime * 0.14) * cos(vWorldPos.z * 0.016 - uTime * 0.11);
+                float cloudAtten = mix(1.0, 0.52 + 0.24 * cloudWave, clamp(uCloudShadow, 0.0, 1.0));
+                vec3 directLight = (kD * albedo / PI + specular) * (uSunColor * uSunIntensity * cloudAtten) * NdotL * visibility;
 
                 // Hemisphere Sky/Ground Ambient + Environment Fresnel Reflection
                 float hemi = N.y * 0.5 + 0.5;
@@ -566,24 +620,25 @@ class ShaderLibrary {
                 vec3 ambientIrradiance = mix(uGroundAmbient, skyAmb, hemi) * 0.62;
                 vec3 ambientDiffuse = kD * albedo * ambientIrradiance * ao;
 
-                // Approximate environment specular reflection for glass, metallic vehicles & wet roads
+                // Approximate environment specular reflection for glass, metallic vehicles, wet roofs & puddles
                 vec3 R = reflect(-V, N);
                 float rElev = clamp(R.y * 0.5 + 0.5, 0.0, 1.0);
                 vec3 envColor = mix(uGroundAmbient * 0.7, mix(uSkyHorizon, uSkyZenith, clamp(R.y, 0.0, 1.0)), rElev);
                 vec3 envFresnel = FresnelSchlick(NdotV, F0);
-                vec3 ambientSpec = envColor * envFresnel * (1.0 - rough * 0.85) * (0.45 + 0.55 * ao) * (1.0 + wetSurfaceMask * 1.45);
+                vec3 ambientSpec = envColor * envFresnel * (1.0 - rough * 0.85) * (0.45 + 0.55 * ao) * (1.0 + wetSurfaceMask * 1.45 + puddleMask * 1.75);
 
-                // Emissive lights & interior lit windows at golden hour / dusk
+                // Emissive lights, power-outage dimming, emergency amber lighting & interior lit windows
+                float bldgMult = clamp(uBuildingLightMult, 0.08, 1.0);
                 vec3 emissive = vec3(0.0);
                 if (uEmissiveFactor > 0.01) {
-                    float boost = mix(0.55, 2.4, uNightFactor);
+                    float boost = mix(0.55, 2.4, uNightFactor) * bldgMult;
                     emissive += albedo * uEmissiveFactor * boost;
                 }
                 if (uNightWindowGlow > 0.01 && uNightFactor > 0.05) {
-                    // Subtle warm interior light behind architectural glass panes
+                    // Subtle warm interior light behind architectural glass panes (dims during outage, glows amber on backup generator)
                     float paneMask = smoothstep(0.35, 0.55, texSample.b);
-                    vec3 warmOffice = vec3(1.0, 0.76, 0.42);
-                    emissive += warmOffice * (uNightWindowGlow * uNightFactor * 0.75 * paneMask);
+                    vec3 warmOffice = mix(vec3(1.0, 0.76, 0.42), vec3(1.0, 0.46, 0.14), clamp(uEmergencyAmber, 0.0, 1.0));
+                    emissive += warmOffice * (uNightWindowGlow * uNightFactor * 0.75 * paneMask * max(bldgMult, uEmergencyAmber * 0.62));
                 }
 
                 vec3 vehicleLight = vec3(0.0);

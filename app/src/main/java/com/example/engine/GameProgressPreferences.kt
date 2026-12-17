@@ -7,6 +7,12 @@ import android.content.Context
  * Preserves saved position, facing yaw, active sector, graphics quality, and mute state
  * cleanly across app restarts, CONTINUE, and NEW GAME flows.
  */
+enum class IntroPlayMode(val labelEn: String, val labelAr: String) {
+    EVERY_LAUNCH("Every Launch", "في كل تشغيل"),
+    FIRST_LAUNCH_ONLY("First Launch Only", "التشغيل الأول فقط"),
+    DISABLED("Disabled", "معطّل")
+}
+
 data class SavedGameProgress(
     val hasSavedSession: Boolean = false,
     val playerX: Float = 0f,
@@ -16,8 +22,19 @@ data class SavedGameProgress(
     val sectorId: String = "main_entrance",
     val graphicsQuality: GraphicsQuality = GraphicsQuality.HIGH,
     val isAudioMuted: Boolean = false,
-    val introCinematicEnabled: Boolean = true
-)
+    val introCinematicEnabled: Boolean = true,
+    val introPlayMode: IntroPlayMode = IntroPlayMode.EVERY_LAUNCH,
+    val hasCompletedFirstLaunchIntro: Boolean = false
+) {
+    fun shouldPlayIntroOnLaunch(): Boolean {
+        if (!introCinematicEnabled) return false
+        return when (introPlayMode) {
+            IntroPlayMode.EVERY_LAUNCH -> true
+            IntroPlayMode.FIRST_LAUNCH_ONLY -> !hasCompletedFirstLaunchIntro
+            IntroPlayMode.DISABLED -> false
+        }
+    }
+}
 
 object GameProgressPreferences {
     private const val PREFS_NAME = "base_command_prefs"
@@ -30,19 +47,25 @@ object GameProgressPreferences {
     private const val KEY_QUALITY = "iron_base_graphics_quality"
     private const val KEY_AUDIO_MUTED = "iron_base_audio_muted"
     private const val KEY_INTRO_ENABLED = "iron_base_intro_cinematic_enabled"
+    private const val KEY_INTRO_MODE = "u12_intro_play_mode"
+    private const val KEY_INTRO_SEEN_ONCE = "u12_intro_seen_once"
 
     fun load(context: Context): SavedGameProgress {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val hasSaved = prefs.getBoolean(KEY_HAS_SAVED, false)
-        val px = prefs.getFloat(KEY_PLAYER_X, 0f).coerceIn(-160f, 268f)
+        val px = prefs.getFloat(KEY_PLAYER_X, 0f).coerceIn(-248f, 272f)
         val py = prefs.getFloat(KEY_PLAYER_Y, 0f).coerceIn(0f, 12f)
-        val pz = prefs.getFloat(KEY_PLAYER_Z, 104f).coerceIn(-140f, 320f)
+        val pz = prefs.getFloat(KEY_PLAYER_Z, 104f).coerceIn(-146f, 312f)
         val yaw = prefs.getFloat(KEY_PLAYER_YAW, 180f)
         val sectorId = prefs.getString(KEY_SECTOR_ID, "main_entrance") ?: "main_entrance"
         val qualityName = prefs.getString(KEY_QUALITY, GraphicsQuality.HIGH.name)
         val quality = GraphicsQuality.entries.firstOrNull { it.name == qualityName } ?: GraphicsQuality.HIGH
         val muted = prefs.getBoolean(KEY_AUDIO_MUTED, false)
         val introEnabled = prefs.getBoolean(KEY_INTRO_ENABLED, true)
+        val modeName = prefs.getString(KEY_INTRO_MODE, if (introEnabled) IntroPlayMode.EVERY_LAUNCH.name else IntroPlayMode.DISABLED.name)
+        val introMode = IntroPlayMode.entries.firstOrNull { it.name == modeName }
+            ?: if (introEnabled) IntroPlayMode.EVERY_LAUNCH else IntroPlayMode.DISABLED
+        val seenOnce = prefs.getBoolean(KEY_INTRO_SEEN_ONCE, false)
         return SavedGameProgress(
             hasSavedSession = hasSaved,
             playerX = px,
@@ -52,7 +75,9 @@ object GameProgressPreferences {
             sectorId = sectorId,
             graphicsQuality = quality,
             isAudioMuted = muted,
-            introCinematicEnabled = introEnabled
+            introCinematicEnabled = introEnabled && introMode != IntroPlayMode.DISABLED,
+            introPlayMode = introMode,
+            hasCompletedFirstLaunchIntro = seenOnce
         )
     }
 
@@ -65,10 +90,11 @@ object GameProgressPreferences {
         sectorId: String,
         graphicsQuality: GraphicsQuality,
         isAudioMuted: Boolean,
-        introCinematicEnabled: Boolean = true
+        introCinematicEnabled: Boolean = true,
+        introPlayMode: IntroPlayMode? = null
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        prefs.edit()
+        val editor = prefs.edit()
             .putBoolean(KEY_HAS_SAVED, true)
             .putFloat(KEY_PLAYER_X, playerX)
             .putFloat(KEY_PLAYER_Y, playerY)
@@ -78,6 +104,16 @@ object GameProgressPreferences {
             .putString(KEY_QUALITY, graphicsQuality.name)
             .putBoolean(KEY_AUDIO_MUTED, isAudioMuted)
             .putBoolean(KEY_INTRO_ENABLED, introCinematicEnabled)
+        if (introPlayMode != null) {
+            editor.putString(KEY_INTRO_MODE, introPlayMode.name)
+        }
+        editor.apply()
+    }
+
+    fun markFirstLaunchIntroCompleted(context: Context) {
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putBoolean(KEY_INTRO_SEEN_ONCE, true)
             .apply()
     }
 
@@ -85,7 +121,8 @@ object GameProgressPreferences {
         context: Context,
         graphicsQuality: GraphicsQuality,
         isAudioMuted: Boolean,
-        introCinematicEnabled: Boolean? = null
+        introCinematicEnabled: Boolean? = null,
+        introPlayMode: IntroPlayMode? = null
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val editor = prefs.edit()
@@ -93,6 +130,10 @@ object GameProgressPreferences {
             .putBoolean(KEY_AUDIO_MUTED, isAudioMuted)
         if (introCinematicEnabled != null) {
             editor.putBoolean(KEY_INTRO_ENABLED, introCinematicEnabled)
+        }
+        if (introPlayMode != null) {
+            editor.putString(KEY_INTRO_MODE, introPlayMode.name)
+            editor.putBoolean(KEY_INTRO_ENABLED, introPlayMode != IntroPlayMode.DISABLED)
         }
         editor.apply()
     }
@@ -164,13 +205,21 @@ enum class EffectsQualitySetting(val particleScale: Float) {
     HIGH(1.0f)
 }
 
+enum class TextureQualitySetting {
+    LOW,
+    MEDIUM,
+    HIGH
+}
+
 data class AdvancedGraphicsSettings(
     val targetFps: Int = 60, // Supported: 30, 45, 60, 90, 120 (clamped honestly to display refresh rate)
     val resolutionScale: Float = 0.90f, // 0.65..1.0
     val dynamicResolution: Boolean = true,
     val shadowQuality: ShadowQualitySetting = ShadowQualitySetting.HIGH,
     val viewDistance: ViewDistanceSetting = ViewDistanceSetting.FAR,
-    val effectsQuality: EffectsQualitySetting = EffectsQualitySetting.HIGH
+    val effectsQuality: EffectsQualitySetting = EffectsQualitySetting.HIGH,
+    val textureQuality: TextureQualitySetting = TextureQualitySetting.HIGH,
+    val performanceMode: Boolean = false
 ) {
     fun clampedForDisplay(maxDisplayHz: Float): AdvancedGraphicsSettings {
         val maxSupported = maxDisplayHz.toInt().coerceIn(30, 120)
@@ -282,7 +331,10 @@ object AdvancedGraphicsPreferences {
             ?: ViewDistanceSetting.FAR
         val fx = EffectsQualitySetting.entries.firstOrNull { it.name == prefs.getString("effects", null) }
             ?: EffectsQualitySetting.HIGH
-        return AdvancedGraphicsSettings(fps, res, dyn, shad, dist, fx).clampedForDisplay(maxDisplayHz)
+        val tex = TextureQualitySetting.entries.firstOrNull { it.name == prefs.getString("tex_qual", null) }
+            ?: TextureQualitySetting.HIGH
+        val perf = prefs.getBoolean("perf_mode", false)
+        return AdvancedGraphicsSettings(fps, res, dyn, shad, dist, fx, tex, perf).clampedForDisplay(maxDisplayHz)
     }
 
     fun save(context: Context, settings: AdvancedGraphicsSettings) {
@@ -295,6 +347,8 @@ object AdvancedGraphicsPreferences {
             .putString("shadow", settings.shadowQuality.name)
             .putString("view_dist", settings.viewDistance.name)
             .putString("effects", settings.effectsQuality.name)
+            .putString("tex_qual", settings.textureQuality.name)
+            .putBoolean("perf_mode", settings.performanceMode)
             .apply()
     }
 }
@@ -310,8 +364,67 @@ data class HudControlOffset(
 }
 
 /**
- * Update 11 Part 2: User-customizable HUD layout with safe anti-overlap clamping,
- * button scale, transparency, camera sensitivity, and one-tap Restore Defaults.
+ * Update 12 Part 3: Safe HUD button actions for duplication & customization.
+ * Primary movement joystick is explicitly marked non-duplicable so control layout remains conflict-free.
+ */
+enum class HudButtonAction(
+    val labelEn: String,
+    val labelAr: String,
+    val isSafeToDuplicate: Boolean
+) {
+    INTERACT("Interact", "تفاعل", true),
+    CAMERA("Camera", "الكاميرا", true),
+    JUMP("Jump", "قفز", true),
+    CROUCH("Crouch", "انحناء", true),
+    SPRINT("Sprint", "ركض", true),
+    SALUTE("Salute", "تحية", true),
+    FIRE("Fire", "إطلاق", true),
+    AIM("Aim", "تصويب", true),
+    RELOAD("Reload", "تلقيم", true),
+    MAP("Map", "الخريطة", true),
+    WEAPON("Weapon", "السلاح", true),
+    JOYSTICK("Move Stick", "عصا الحركة", false)
+}
+
+data class HudDuplicateButton(
+    val id: String,
+    val action: HudButtonAction,
+    val xFrac: Float = 0.50f,
+    val yFrac: Float = 0.72f,
+    val scale: Float = 1.0f,
+    val alpha: Float = 0.90f
+) {
+    fun clamped(): HudDuplicateButton = copy(
+        xFrac = xFrac.coerceIn(0.08f, 0.92f),
+        yFrac = yFrac.coerceIn(0.16f, 0.86f),
+        scale = scale.coerceIn(0.80f, 1.35f),
+        alpha = alpha.coerceIn(0.40f, 1.0f)
+    )
+}
+
+/**
+ * Prevents duplicate action execution when a player taps an original button and its HUD duplicate nearly simultaneously.
+ */
+class HudActionDebouncer(private val minIntervalMs: Long = 95L) {
+    private val lastTriggerMap = HashMap<HudButtonAction, Long>()
+
+    fun allowTrigger(action: HudButtonAction, nowMs: Long): Boolean {
+        val prev = lastTriggerMap[action]
+        if (prev != null && (nowMs - prev) < minIntervalMs) {
+            return false
+        }
+        lastTriggerMap[action] = nowMs
+        return true
+    }
+
+    fun reset() {
+        lastTriggerMap.clear()
+    }
+}
+
+/**
+ * Update 11 + Update 12 Part 3: User-customizable HUD layout with safe anti-overlap clamping,
+ * button scale, transparency, spacing, camera sensitivity, safe button duplication, and Restore Defaults.
  */
 data class HudCustomLayout(
     val buttonScale: Float = 1.0f,
@@ -321,7 +434,9 @@ data class HudCustomLayout(
     val joystickOffset: HudControlOffset = HudControlOffset(),
     val actionClusterOffset: HudControlOffset = HudControlOffset(),
     val minimapOffset: HudControlOffset = HudControlOffset(),
-    val summonBtnOffset: HudControlOffset = HudControlOffset()
+    val summonBtnOffset: HudControlOffset = HudControlOffset(),
+    val buttonSpacingDp: Float = 8f,
+    val duplicateButtons: List<HudDuplicateButton> = emptyList()
 ) {
     fun clamped(): HudCustomLayout = HudCustomLayout(
         buttonScale = buttonScale.coerceIn(0.82f, 1.28f),
@@ -331,10 +446,47 @@ data class HudCustomLayout(
         joystickOffset = joystickOffset.clamped(64f, 48f),
         actionClusterOffset = actionClusterOffset.clamped(64f, 48f),
         minimapOffset = minimapOffset.clamped(48f, 42f),
-        summonBtnOffset = summonBtnOffset.clamped(72f, 48f)
+        summonBtnOffset = summonBtnOffset.clamped(72f, 48f),
+        buttonSpacingDp = buttonSpacingDp.coerceIn(4f, 18f),
+        duplicateButtons = duplicateButtons
+            .filter { it.action.isSafeToDuplicate }
+            .take(MAX_DUPLICATES)
+            .map { it.clamped() }
     )
 
+    fun addDuplicate(action: HudButtonAction): HudCustomLayout {
+        if (!action.isSafeToDuplicate || duplicateButtons.size >= MAX_DUPLICATES) return this
+        val idx = duplicateButtons.size
+        val nextId = "dup_${action.name.lowercase()}_${System.nanoTime() and 0xFFFF}_$idx"
+        val offsetX = (0.36f + (idx % 3) * 0.14f).coerceIn(0.14f, 0.86f)
+        val offsetY = (0.64f - (idx / 3) * 0.18f).coerceIn(0.22f, 0.82f)
+        val newBtn = HudDuplicateButton(
+            id = nextId,
+            action = action,
+            xFrac = offsetX,
+            yFrac = offsetY,
+            scale = buttonScale,
+            alpha = buttonAlpha
+        ).clamped()
+        return copy(duplicateButtons = duplicateButtons + newBtn).clamped()
+    }
+
+    fun updateDuplicate(id: String, updater: (HudDuplicateButton) -> HudDuplicateButton): HudCustomLayout {
+        return copy(
+            duplicateButtons = duplicateButtons.map { btn ->
+                if (btn.id == id) updater(btn).clamped() else btn
+            }
+        ).clamped()
+    }
+
+    fun removeDuplicate(id: String): HudCustomLayout {
+        return copy(duplicateButtons = duplicateButtons.filterNot { it.id == id }).clamped()
+    }
+
+    fun restoreOriginal(): HudCustomLayout = DEFAULT
+
     companion object {
+        const val MAX_DUPLICATES = 6
         val DEFAULT = HudCustomLayout()
     }
 }
@@ -344,6 +496,8 @@ object HudLayoutPreferences {
 
     fun load(context: Context): HudCustomLayout {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        val rawDups = prefs.getString("dup_buttons_v12", "") ?: ""
+        val parsedDups = deserializeDuplicates(rawDups)
         return HudCustomLayout(
             buttonScale = prefs.getFloat("btn_scale", 1.0f),
             buttonAlpha = prefs.getFloat("btn_alpha", 0.92f),
@@ -352,7 +506,9 @@ object HudLayoutPreferences {
             joystickOffset = HudControlOffset(prefs.getFloat("joy_x", 0f), prefs.getFloat("joy_y", 0f)),
             actionClusterOffset = HudControlOffset(prefs.getFloat("act_x", 0f), prefs.getFloat("act_y", 0f)),
             minimapOffset = HudControlOffset(prefs.getFloat("map_x", 0f), prefs.getFloat("map_y", 0f)),
-            summonBtnOffset = HudControlOffset(prefs.getFloat("sum_x", 0f), prefs.getFloat("sum_y", 0f))
+            summonBtnOffset = HudControlOffset(prefs.getFloat("sum_x", 0f), prefs.getFloat("sum_y", 0f)),
+            buttonSpacingDp = prefs.getFloat("btn_spacing_dp", 8f),
+            duplicateButtons = parsedDups
         ).clamped()
     }
 
@@ -372,6 +528,29 @@ object HudLayoutPreferences {
             .putFloat("map_y", safe.minimapOffset.yDp)
             .putFloat("sum_x", safe.summonBtnOffset.xDp)
             .putFloat("sum_y", safe.summonBtnOffset.yDp)
+            .putFloat("btn_spacing_dp", safe.buttonSpacingDp)
+            .putString("dup_buttons_v12", serializeDuplicates(safe.duplicateButtons))
             .apply()
+    }
+
+    fun serializeDuplicates(list: List<HudDuplicateButton>): String {
+        return list.joinToString(";") { b ->
+            "${b.id}|${b.action.name}|${b.xFrac}|${b.yFrac}|${b.scale}|${b.alpha}"
+        }
+    }
+
+    fun deserializeDuplicates(raw: String): List<HudDuplicateButton> {
+        if (raw.isBlank()) return emptyList()
+        return raw.split(";").mapNotNull { entry ->
+            val parts = entry.split("|")
+            if (parts.size < 6) return@mapNotNull null
+            val action = HudButtonAction.entries.firstOrNull { it.name == parts[1] } ?: return@mapNotNull null
+            if (!action.isSafeToDuplicate) return@mapNotNull null
+            val x = parts[2].toFloatOrNull() ?: return@mapNotNull null
+            val y = parts[3].toFloatOrNull() ?: return@mapNotNull null
+            val sc = parts[4].toFloatOrNull() ?: 1.0f
+            val al = parts[5].toFloatOrNull() ?: 0.90f
+            HudDuplicateButton(parts[0], action, x, y, sc, al).clamped()
+        }
     }
 }

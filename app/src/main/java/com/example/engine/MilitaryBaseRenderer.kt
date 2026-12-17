@@ -93,12 +93,26 @@ class MilitaryBaseRenderer(
     val gateTraffic = GateTrafficAndInspectionSystem()
     val logisticsManager = LogisticsTrafficManager()
     val nightSecurity = NightSecuritySystem()
+    val dailyLife = DailySoldierLifeCoordinator()
+    val commandHqOps = CommandHqOperationsSystem()
+    val maintenanceEvents = BaseMaintenanceEventsSystem()
     private var dynamicProps: DynamicPropMeshes? = null
     private var phase3Meshes: Phase3DynamicMeshes? = null
     private var airfieldMeshes: AirfieldMeshes? = null
     private var gateBarrierMeshes: GateBarrierMeshes? = null
     private var rainStreakMesh: SectorRenderChunk? = null
     private var dustSpeckMesh: SectorRenderChunk? = null
+    private var industrialShutterMesh: SectorRenderChunk? = null
+    private var reverseLightMesh: SectorRenderChunk? = null
+    private var cameraFlashMesh: SectorRenderChunk? = null
+    private val update12CommandLock = Any()
+    private val pendingUpdate12Actions = ArrayDeque<() -> Unit>()
+
+    fun enqueueSimulationAction(action: () -> Unit) {
+        synchronized(update12CommandLock) {
+            pendingUpdate12Actions.addLast(action)
+        }
+    }
 
     // Sky fullscreen triangle VAO
     private var skyVao = 0
@@ -172,6 +186,9 @@ class MilitaryBaseRenderer(
         gateBarrierMeshes?.release()
         rainStreakMesh?.release()
         dustSpeckMesh?.release()
+        industrialShutterMesh?.release()
+        reverseLightMesh?.release()
+        cameraFlashMesh?.release()
 
         // 1. All 10 locked military base zones + Phase 09 Military Airfield (SEC-K)
         staticChunks.add(BaseCoreZonesBuilder.buildTerrainAndRoadsChunk())
@@ -210,6 +227,10 @@ class MilitaryBaseRenderer(
         signageSystem.init(appContext, appLanguage)
         signageSystem.getHardwareChunk()?.let { staticChunks.add(it) }
 
+        // 1D. Update 12 Part 2: In-Base Swimming Pool & Weightlifting Pad + 3 Connected Surrounding Fictional Towns & Regional Highways
+        staticChunks.add(WorldExpansionTownsBuilder.buildTrainingAquaticsAndGymChunk(worldColliders))
+        staticChunks.addAll(WorldExpansionTownsBuilder.buildAllTownChunks(worldColliders))
+
         // 2. Natural Desert Mountain, Mesa, Rock & Arid Vegetation Surroundings outside perimeter
         staticChunks.addAll(NaturalSurroundingsBuilder.buildAllQuadrants())
 
@@ -223,6 +244,18 @@ class MilitaryBaseRenderer(
         }.buildAndUpload()
         dustSpeckMesh = MeshBuilder("fx_weather_dust_speck").apply {
             addBox(0f, -0.06f, 0f, 0.22f, 0.12f, 0.22f, MaterialType.TERRAIN_GROUND, 0.78f, 0.66f, 0.46f, 0f, 1f, skipBottom = false)
+        }.buildAndUpload()
+        industrialShutterMesh = MeshBuilder("u12_industrial_rollup_shutter").apply {
+            addBox(0f, 0f, 0f, 1.0f, 1.0f, 0.16f, MaterialType.METAL_PAINTED, 0.46f, 0.49f, 0.52f, 0f, 2f, skipBottom = false)
+            // Subtle yellow-black industrial safety bottom rail
+            addBox(0f, 0.0f, 0.01f, 1.0f, 0.09f, 0.18f, MaterialType.MARKING_PAINT, 0.92f, 0.74f, 0.14f, 0f, 2f, skipBottom = false)
+        }.buildAndUpload()
+        reverseLightMesh = MeshBuilder("u12_vehicle_reverse_lights").apply {
+            addBox(-0.68f, 0.95f, -0.04f, 0.26f, 0.16f, 0.08f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.98f, 0.92f, 0f, 1f, skipBottom = false)
+            addBox(0.68f, 0.95f, -0.04f, 0.26f, 0.16f, 0.08f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.98f, 0.92f, 0f, 1f, skipBottom = false)
+        }.buildAndUpload()
+        cameraFlashMesh = MeshBuilder("u12_photographer_flash").apply {
+            addBox(0f, 0f, 0f, 0.45f, 0.45f, 0.45f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.99f, 0.95f, 0f, 1f, skipBottom = false)
         }.buildAndUpload()
 
         // 3B. Phase 07 + Update 11 Dynamic 3D Control Room & Facility Information Screens
@@ -351,11 +384,28 @@ class MilitaryBaseRenderer(
             dynamicResScaleCurrent = advGfx.resolutionScale
         }
 
-        // 1. Update Animated Doors, Airfield Flight Ops, Gate Traffic & Inspection, Player/Vehicle Controller & NPCs
+        // 1. Update Animated Doors (with proximity auto-open for industrial factory doors + auto-close after passage)
+        val allLogistics = logisticsManager.allRenderableVehicles()
         for (door in interactiveDoors) {
+            if (door.motionType == DoorMotionType.INDUSTRIAL_ROLLUP) {
+                val playerNear = door.distanceTo(controller.playerX, controller.playerZ) < 5.2f
+                val vehNear = allLogistics.any { door.distanceTo(it.x, it.z) < 7.8f } ||
+                    vehicleManager.vehicles.any { door.distanceTo(it.x, it.z) < 7.2f }
+                val npcNear = npcManager.soldiers.any { door.distanceTo(it.x, it.z) < 4.2f }
+                if (playerNear || vehNear || npcNear) {
+                    door.requestPassageOpen(holdSec = 3.2f)
+                }
+            }
             door.update(dt)
         }
         val clockLabel = worldTimeController.formattedClock24()
+        // Drain any UI-triggered Update 12 Commander actions on GL thread
+        while (true) {
+            val act = synchronized(update12CommandLock) {
+                if (pendingUpdate12Actions.isNotEmpty()) pendingUpdate12Actions.removeFirst() else null
+            } ?: break
+            act()
+        }
         airfieldActivity.update(dt)
         logisticsManager.update(
             dt = dt,
@@ -364,6 +414,9 @@ class MilitaryBaseRenderer(
             playerVehicles = vehicleManager.vehicles
         )
         nightSecurity.update(dt, lighting.nightFactor)
+        dailyLife.update(dt, worldTimeController.worldTimeHours, npcManager.soldiers, worldColliders)
+        commandHqOps.update(dt, npcManager.soldiers, clockLabel)
+        maintenanceEvents.update(dt, clockLabel)
         gateTraffic.update(
             dt = dt,
             clockLabel = clockLabel,
@@ -651,6 +704,13 @@ class MilitaryBaseRenderer(
         GLES30.glUniform1f(shaders.uPbrFogDensity, lighting.fogDensity)
         GLES30.glUniform1f(shaders.uPbrNightFactor, lighting.nightFactor)
         GLES30.glUniform1f(shaders.uPbrRainWetness, weatherSample.rainWetness)
+        GLES30.glUniform1f(shaders.uPbrTime, elapsedSeconds)
+        GLES30.glUniform1f(shaders.uPbrWindStrength, weatherSample.windStrength)
+        GLES30.glUniform1f(shaders.uPbrPuddleCoverage, weatherSample.puddleCoverage)
+        GLES30.glUniform1f(shaders.uPbrCloudShadow, weatherSample.cloudShadowFactor)
+        GLES30.glUniform1f(shaders.uPbrBuildingLightMult, maintenanceEvents.buildingLightMultiplier)
+        GLES30.glUniform1f(shaders.uPbrEmergencyAmber, if (maintenanceEvents.emergencyLightingActive) 1.0f else 0.0f)
+        GLES30.glUniform1i(shaders.uPbrWindSwayEnabled, 0)
         GLES30.glUniform1i(shaders.uPbrShadowsEnabled, if (useShadows) 1 else 0)
         GLES30.glUniform1i(shaders.uPbrPcfEnabled, if (quality.pcfShadows) 1 else 0)
         GLES30.glUniform1f(shaders.uPbrShadowTexelSize, 1f / currentShadowSize.coerceAtLeast(256))
@@ -915,7 +975,16 @@ class MilitaryBaseRenderer(
                     selectedSingleCompartment = controller.selectedSingleCompartment,
                     isSingleCompartmentMode = controller.isSingleCompartmentMode,
                     trafficRecoveryCount = logisticsManager.totalTrafficRecoveries,
-                    missileTransferShuttleTrips = logisticsManager.missileTransferShuttles.sumOf { it.tripsCompleted }
+                    missileTransferShuttleTrips = logisticsManager.missileTransferShuttles.sumOf { it.tripsCompleted },
+                    currentTownNameEn = WorldExpansionTownsBuilder.nearestTownName(controller.playerX, controller.playerZ, isArabic = false),
+                    currentTownNameAr = WorldExpansionTownsBuilder.nearestTownName(controller.playerX, controller.playerZ, isArabic = true),
+                    dailyRoutinePhase = dailyLife.currentPhase,
+                    trainingGroupStatuses = dailyLife.getTrainingGroupStatuses(),
+                    commandHqStatus = commandHqOps.snapshot(),
+                    maintenanceStatus = maintenanceEvents.snapshot(),
+                    rainIntensityScale = wSettings.rainIntensityScale,
+                    windIntensityScale = wSettings.windIntensityScale,
+                    reverseManeuversCompleted = logisticsManager.allRenderableVehicles().sumOf { it.reverseManeuversCompleted }
                 )
             )
         }
@@ -929,6 +998,7 @@ class MilitaryBaseRenderer(
         GLES30.glUniform1f(shaders.uPbrBumpStrength, mat.bumpStrength)
         GLES30.glUniform1f(shaders.uPbrEmissiveFactor, mat.emissiveFactor)
         GLES30.glUniform1f(shaders.uPbrNightWindowGlow, mat.nightWindowGlow)
+        GLES30.glUniform1i(shaders.uPbrWindSwayEnabled, if (mat == MaterialType.FOLIAGE) 1 else 0)
     }
 
     private fun drawDynamicChunk(chunk: SectorRenderChunk, matM: FloatArray, shadowPass: Boolean): Pair<Int, Int> {
@@ -1065,6 +1135,40 @@ class MilitaryBaseRenderer(
                 shadowPass = shadowPass,
                 useLod = useLod
             ).let { draws += it.first; tris += it.second }
+        }
+
+        // B1B. Update 12 Dynamic 3D Humanoids: Official Visitor + Escort + 3 Media Photographers + Active Maintenance Techs
+        val officerRig = props.soldierRigs[SoldierAppearance.OFFICER_GOLD] ?: props.playerRig
+        val techRig = props.soldierRigs[SoldierAppearance.MECHANIC_GRAY] ?: props.playerRig
+        val mediaRig = props.soldierRigs[SoldierAppearance.RADAR_TECH_TEAL] ?: props.playerRig
+        val tempPose = HumanoidPose()
+        if (commandHqOps.activeVisitor != null) {
+            HumanoidPose.setIdle(tempPose, elapsedSeconds, 1.3f, holdingWeapon = false)
+            drawHumanoid(officerRig, props.fictionalRifleProp, null, null, commandHqOps.visitorX, 0f, commandHqOps.visitorZ, commandHqOps.visitorYawDeg, tempPose, false, false, false, shadowPass, useLod = false)
+                .let { draws += it.first; tris += it.second }
+            drawHumanoid(props.playerRig, props.fictionalRifleProp, null, null, commandHqOps.escortX, 0f, commandHqOps.escortZ, commandHqOps.escortYawDeg, tempPose, false, false, false, shadowPass, useLod = false)
+                .let { draws += it.first; tris += it.second }
+            for (photo in commandHqOps.photographers) {
+                tempPose.leftArmPitchDeg = -64f
+                tempPose.rightArmPitchDeg = -68f
+                tempPose.leftArmRollDeg = 14f
+                tempPose.rightArmRollDeg = -14f
+                drawHumanoid(mediaRig, props.fictionalRifleProp, null, null, photo.x, 0f, photo.z, photo.yawDeg, tempPose, false, false, false, shadowPass, useLod = false)
+                    .let { draws += it.first; tris += it.second }
+            }
+        }
+        val activeMaint = maintenanceEvents.snapshot().activeEvents
+        for (ev in activeMaint) {
+            if (ev.status == MaintenanceEventStatus.TECH_DISPATCHED || ev.status == MaintenanceEventStatus.REPAIRING) {
+                HumanoidPose.setIdle(tempPose, elapsedSeconds * 1.5f, 2.7f, holdingWeapon = false)
+                if (ev.status == MaintenanceEventStatus.REPAIRING) {
+                    tempPose.torsoPitchDeg = 18f
+                    tempPose.rightArmPitchDeg = -54f + sin(elapsedSeconds * 5.2f) * 14f
+                    tempPose.leftArmPitchDeg = -46f
+                }
+                drawHumanoid(techRig, props.fictionalRifleProp, p3?.mechanicToolbox, null, ev.techX, 0f, ev.techZ, ev.techYawDeg, tempPose, false, false, carryingToolbox = true, shadowPass, useLod = false)
+                    .let { draws += it.first; tris += it.second }
+            }
         }
 
         // B2. Phase 05 Armory Stored Weapons visually racked inside the Barracks Armory Storage Racks during Night Routine
@@ -1320,7 +1424,7 @@ class MilitaryBaseRenderer(
             }
         }
 
-        // D. Interactive Swinging Double Doors on all 9 Enterable Buildings
+        // D. Interactive Doors (Swinging Double Doors + Repaired Overhead INDUSTRIAL_ROLLUP Factory Shutters!)
         val doorMaxDistSq = (quality.detailLodDistance + 45f) * (quality.detailLodDistance + 45f)
         for (door in interactiveDoors) {
             val dx = door.centerX - controller.camPosX
@@ -1330,16 +1434,29 @@ class MilitaryBaseRenderer(
                 (door.centerZ - controller.playerZ) * (door.centerZ - controller.playerZ) > 70f * 70f
             ) continue
 
-            val swingDeg = door.openFraction * 92f
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, door.leftHingeX, door.centerY, door.leftHingeZ)
-            Matrix.rotateM(modelMatrix, 0, door.yawDeg - swingDeg, 0f, 1f, 0f)
-            drawDynamicChunk(props.doorLeafLeft, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+            if (door.motionType == DoorMotionType.INDUSTRIAL_ROLLUP) {
+                val shutter = industrialShutterMesh ?: continue
+                // Overhead roll-up shutter compresses cleanly into header box above the doorway (zero floor/wall overlap!)
+                val remainingFrac = (1f - door.openFraction * 0.90f).coerceIn(0.10f, 1.0f)
+                val visibleHeight = door.doorHeight * remainingFrac
+                val bottomY = door.centerY + (door.doorHeight - visibleHeight)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, door.centerX, bottomY, door.centerZ)
+                Matrix.rotateM(modelMatrix, 0, door.yawDeg, 0f, 1f, 0f)
+                Matrix.scaleM(modelMatrix, 0, door.doorWidth, visibleHeight, 1.0f)
+                drawDynamicChunk(shutter, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+            } else {
+                val swingDeg = door.openFraction * 92f
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, door.leftHingeX, door.centerY, door.leftHingeZ)
+                Matrix.rotateM(modelMatrix, 0, door.yawDeg - swingDeg, 0f, 1f, 0f)
+                drawDynamicChunk(props.doorLeafLeft, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
 
-            Matrix.setIdentityM(modelMatrix, 0)
-            Matrix.translateM(modelMatrix, 0, door.rightHingeX, door.centerY, door.rightHingeZ)
-            Matrix.rotateM(modelMatrix, 0, door.yawDeg + swingDeg, 0f, 1f, 0f)
-            drawDynamicChunk(props.doorLeafRight, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, door.rightHingeX, door.centerY, door.rightHingeZ)
+                Matrix.rotateM(modelMatrix, 0, door.yawDeg + swingDeg, 0f, 1f, 0f)
+                drawDynamicChunk(props.doorLeafRight, modelMatrix, shadowPass).let { draws += it.first; tris += it.second }
+            }
         }
 
         // E. Rotating Surveillance Radar Dish in Air Defense Unit Area
@@ -1478,9 +1595,18 @@ class MilitaryBaseRenderer(
                     val nightLights = currentNightFactor > 0.25f || currentWeatherSample.rainIntensity > 0.2f
                     drawDynamicChunk(if (nightLights) meshSet.headlightsOn else meshSet.headlightsOff, vehicleMatrix, shadowPass = false)
                         .let { draws += it.first; tris += it.second }
-                    val isStopped = lVeh.speedMps < 0.2f
+                    val isStopped = lVeh.speedMps < 0.2f && !lVeh.isReversing
                     drawDynamicChunk(if (isStopped) meshSet.brakeLightsOn else if (nightLights) meshSet.tailLightsOn else meshSet.brakeLightsOff, vehicleMatrix, shadowPass = false)
                         .let { draws += it.first; tris += it.second }
+
+                    // Update 12: Bright white reverse tail-lights when backing into loading/storage bays
+                    if (lVeh.reverseLightsOn) {
+                        reverseLightMesh?.let { rl ->
+                            System.arraycopy(vehicleMatrix, 0, modelMatrix, 0, 16)
+                            Matrix.translateM(modelMatrix, 0, 0f, 0f, -(cat.halfLength + 0.04f))
+                            drawDynamicChunk(rl, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                        }
+                    }
 
                     // Animated cargo crate moving cleanly beside the truck rear during LOADING_UNLOADING!
                     if (lVeh.state == LogisticsVehicleState.LOADING_UNLOADING && lVeh.fleet != LogisticsFleetType.SOLDIER_TRANSPORT) {
@@ -1803,13 +1929,15 @@ class MilitaryBaseRenderer(
                 }
             }
 
-            // 2d. Phase 09 Lightweight Dynamic Rain Streaks & Desert Dust Particles (zero overhead when disabled or clear!)
+            // 2d. Phase 09 + Update 12 Physical Dynamic Rain Streaks (illuminated at night!) & Desert Dust Particles
             if (controller.insideBuildingName == null && weatherController.dynamicWeatherEnabled) {
                 val rainMesh = rainStreakMesh
                 if (rainMesh != null && currentWeatherSample.rainIntensity > 0.05f) {
-                    val count = (26 + (currentWeatherSample.rainIntensity * 42f).toInt())
-                        .coerceAtMost(if (quality == GraphicsQuality.LOW) 28 else 68)
-                    val rainAlpha = (0.20f + currentWeatherSample.rainIntensity * 0.28f).coerceIn(0.15f, 0.52f)
+                    val count = (28 + (currentWeatherSample.rainIntensity * 46f).toInt())
+                        .coerceAtMost(if (quality == GraphicsQuality.LOW) 30 else 74)
+                    // Night rain streaks brighten subtly under base streetlights & active vehicle headlights
+                    val nightRainBoost = currentNightFactor * (if (controller.activeVehicle?.headlightsOn == true) 0.22f else 0.14f)
+                    val rainAlpha = (0.20f + currentWeatherSample.rainIntensity * 0.28f + nightRainBoost).coerceIn(0.16f, 0.66f)
                     GLES30.glUniform1f(shaders.uPbrAlpha, rainAlpha)
                     val offsetBuf = FloatArray(3)
                     for (pIdx in 0 until count) {
@@ -1821,15 +1949,15 @@ class MilitaryBaseRenderer(
                             (controller.camPosY + offsetBuf[1]).coerceAtLeast(0.4f),
                             controller.camPosZ + offsetBuf[2]
                         )
-                        Matrix.rotateM(modelMatrix, 0, currentWeatherSample.windStrength * 14f, 0f, 0f, 1f)
+                        Matrix.rotateM(modelMatrix, 0, currentWeatherSample.windStrength * 16f, 0f, 0f, 1f)
                         drawDynamicChunk(rainMesh, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                     }
                 }
                 val dustMesh = dustSpeckMesh
                 if (dustMesh != null && currentWeatherSample.dustIntensity > 0.06f) {
-                    val count = (18 + (currentWeatherSample.dustIntensity * 30f).toInt())
-                        .coerceAtMost(if (quality == GraphicsQuality.LOW) 20 else 48)
-                    val dustAlpha = (0.16f + currentWeatherSample.dustIntensity * 0.24f).coerceIn(0.12f, 0.42f)
+                    val count = (18 + (currentWeatherSample.dustIntensity * 34f).toInt())
+                        .coerceAtMost(if (quality == GraphicsQuality.LOW) 20 else 52)
+                    val dustAlpha = (0.16f + currentWeatherSample.dustIntensity * 0.26f).coerceIn(0.12f, 0.46f)
                     GLES30.glUniform1f(shaders.uPbrAlpha, dustAlpha)
                     val offsetBuf = FloatArray(3)
                     for (pIdx in 0 until count) {
@@ -1842,6 +1970,22 @@ class MilitaryBaseRenderer(
                             controller.camPosZ + offsetBuf[2]
                         )
                         drawDynamicChunk(dustMesh, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                    }
+                }
+            }
+
+            // 2e. Update 12 Official Visit Media Photographers Camera Flash Bursts
+            if (commandHqOps.activeVisitor != null) {
+                cameraFlashMesh?.let { flash ->
+                    for (photo in commandHqOps.photographers) {
+                        if (photo.flashIntensity > 0.05f) {
+                            GLES30.glUniform1f(shaders.uPbrAlpha, photo.flashIntensity.coerceIn(0.05f, 0.95f))
+                            val fScale = 0.55f + photo.flashIntensity * 1.15f
+                            Matrix.setIdentityM(modelMatrix, 0)
+                            Matrix.translateM(modelMatrix, 0, photo.x, 1.55f, photo.z)
+                            Matrix.scaleM(modelMatrix, 0, fScale, fScale, fScale)
+                            drawDynamicChunk(flash, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                        }
                     }
                 }
             }

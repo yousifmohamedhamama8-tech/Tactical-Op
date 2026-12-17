@@ -16,11 +16,17 @@ import com.example.engine.SimulationSnapshot
 import com.example.engine.TimeControlSettings
 import com.example.engine.TimeOfDay
 import com.example.engine.TpsController
+import com.example.engine.HudActionDebouncer
+import com.example.engine.HudButtonAction
+import com.example.engine.IntroPlayMode
 import com.example.engine.WeatherCondition
 import com.example.engine.WeatherSettings
 import com.example.engine.WorldTimeController
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseUnitId
+import com.example.world.BreakdownEventType
+import com.example.world.CommandMeetingTopic
+import com.example.world.MaintenanceEventFrequency
 import com.example.world.SectorZoneInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -99,8 +105,9 @@ data class BaseHudUiState(
     val isTimePaused: Boolean = false,
     val weatherSettings: WeatherSettings = WeatherSettings(),
     val introCinematicEnabled: Boolean = true,
+    val introPlayMode: IntroPlayMode = IntroPlayMode.EVERY_LAUNCH,
     val introElapsedSec: Float = 0f,
-    // Update 11: Advanced Graphics (up to 120 FPS) & Customizable HUD Layout
+    // Update 11 + 12: Advanced Graphics (up to 120 FPS) & Customizable HUD Layout
     val advancedGraphics: AdvancedGraphicsSettings = AdvancedGraphicsSettings(),
     val maxDisplayRefreshHz: Float = 60f,
     val hudLayout: HudCustomLayout = HudCustomLayout.DEFAULT
@@ -128,6 +135,16 @@ class BaseSimulationViewModel : ViewModel() {
         tpsController.enterMainMenuMode(snapImmediately = true)
     }
 
+    val hudActionDebouncer = HudActionDebouncer()
+    var onStartCommandMeeting: ((CommandMeetingTopic) -> Unit)? = null
+    var onEndCommandMeeting: (() -> Unit)? = null
+    var onTriggerOfficialVisit: (() -> Unit)? = null
+    var onCompleteOfficialVisit: (() -> Unit)? = null
+    var onTriggerBreakdown: ((BreakdownEventType) -> Unit)? = null
+    var onDispatchRepair: ((String) -> Unit)? = null
+    var onSetMaintenanceAuto: ((Boolean) -> Unit)? = null
+    var onSetMaintenanceFreq: ((MaintenanceEventFrequency) -> Unit)? = null
+
     fun initGameProgress(progress: SavedGameProgress) {
         if (!progressInitialized) {
             progressInitialized = true
@@ -140,7 +157,7 @@ class BaseSimulationViewModel : ViewModel() {
                     yawDeg = progress.playerYawDeg
                 )
             }
-            val startMode = if (progress.introCinematicEnabled) {
+            val startMode = if (progress.shouldPlayIntroOnLaunch()) {
                 tpsController.enterIntroCinematicMode()
                 audioEngine.playStartupCinematicSwell()
                 AppScreenMode.INTRO_CINEMATIC
@@ -156,6 +173,7 @@ class BaseSimulationViewModel : ViewModel() {
                     graphicsQuality = progress.graphicsQuality,
                     isAudioMuted = progress.isAudioMuted,
                     introCinematicEnabled = progress.introCinematicEnabled,
+                    introPlayMode = progress.introPlayMode,
                     introElapsedSec = 0f
                 )
             }
@@ -175,7 +193,21 @@ class BaseSimulationViewModel : ViewModel() {
     }
 
     fun setIntroCinematicEnabled(enabled: Boolean) {
-        _uiState.update { it.copy(introCinematicEnabled = enabled) }
+        val nextMode = if (enabled) {
+            if (_uiState.value.introPlayMode == IntroPlayMode.DISABLED) IntroPlayMode.EVERY_LAUNCH else _uiState.value.introPlayMode
+        } else {
+            IntroPlayMode.DISABLED
+        }
+        _uiState.update { it.copy(introCinematicEnabled = enabled, introPlayMode = nextMode) }
+    }
+
+    fun setIntroPlayMode(mode: IntroPlayMode) {
+        _uiState.update {
+            it.copy(
+                introPlayMode = mode,
+                introCinematicEnabled = mode != IntroPlayMode.DISABLED
+            )
+        }
     }
 
     fun initTimeSettings(settings: TimeControlSettings) {
@@ -484,6 +516,90 @@ class BaseSimulationViewModel : ViewModel() {
         val snap = weatherController.snapshotSettings()
         _uiState.update { it.copy(weatherSettings = snap) }
         return snap
+    }
+
+    fun setRainIntensityScale(scale: Float): WeatherSettings {
+        weatherController.setRainIntensity(scale)
+        val snap = weatherController.snapshotSettings()
+        _uiState.update { it.copy(weatherSettings = snap) }
+        return snap
+    }
+
+    fun setWindIntensityScale(scale: Float): WeatherSettings {
+        weatherController.setWindIntensity(scale)
+        val snap = weatherController.snapshotSettings()
+        _uiState.update { it.copy(weatherSettings = snap) }
+        return snap
+    }
+
+    fun resetWeather(): WeatherSettings {
+        weatherController.resetWeather()
+        audioEngine.playNotificationChime()
+        val snap = weatherController.snapshotSettings()
+        _uiState.update { it.copy(weatherSettings = snap) }
+        return snap
+    }
+
+    // Update 12: Shared debounced HUD action dispatcher (safely shared by original + duplicated HUD buttons)
+    fun executeHudButtonAction(action: HudButtonAction, nowMs: Long = System.currentTimeMillis()): Boolean {
+        if (!hudActionDebouncer.allowTrigger(action, nowMs)) return false
+        when (action) {
+            HudButtonAction.INTERACT -> triggerInteract()
+            HudButtonAction.CAMERA -> toggleCameraMode()
+            HudButtonAction.JUMP -> triggerJump()
+            HudButtonAction.CROUCH -> toggleCrouch()
+            HudButtonAction.SPRINT -> toggleSprint()
+            HudButtonAction.SALUTE -> triggerPlayerSalute()
+            HudButtonAction.FIRE -> {
+                setFireHeld(true)
+                setFireHeld(false)
+            }
+            HudButtonAction.AIM -> toggleAim()
+            HudButtonAction.RELOAD -> triggerReload()
+            HudButtonAction.MAP -> togglePanel(HudPanel.TACTICAL_MAP)
+            HudButtonAction.WEAPON -> toggleWeapon()
+            HudButtonAction.JOYSTICK -> return false
+        }
+        return true
+    }
+
+    // Update 12 Part 2: Command HQ Meetings, Official Visitors & Maintenance Events
+    fun startCommandMeeting(topic: CommandMeetingTopic) {
+        onStartCommandMeeting?.invoke(topic)
+        audioEngine.playNotificationChime()
+    }
+
+    fun endCommandMeeting() {
+        onEndCommandMeeting?.invoke()
+        audioEngine.playConsoleBeep()
+    }
+
+    fun triggerOfficialVisit() {
+        onTriggerOfficialVisit?.invoke()
+        audioEngine.playNotificationChime()
+    }
+
+    fun completeOfficialVisit() {
+        onCompleteOfficialVisit?.invoke()
+        audioEngine.playConsoleBeep()
+    }
+
+    fun triggerMaintenanceBreakdown(type: BreakdownEventType) {
+        onTriggerBreakdown?.invoke(type)
+        audioEngine.playNotificationChime()
+    }
+
+    fun dispatchMaintenanceRepair(eventId: String) {
+        onDispatchRepair?.invoke(eventId)
+        audioEngine.playConsoleBeep()
+    }
+
+    fun setMaintenanceAutoEvents(enabled: Boolean) {
+        onSetMaintenanceAuto?.invoke(enabled)
+    }
+
+    fun setMaintenanceFrequency(freq: MaintenanceEventFrequency) {
+        onSetMaintenanceFreq?.invoke(freq)
     }
 
     fun toggleCameraMode() {

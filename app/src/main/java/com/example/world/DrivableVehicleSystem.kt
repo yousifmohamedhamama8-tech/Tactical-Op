@@ -453,11 +453,9 @@ class DrivableVehicle(
 
         val rawNextX = x + fwdX * speedMps * dt
         val rawNextZ = z + fwdZ * speedMps * dt
-        // Update 11: Expand drivable area cleanly across Expanded East Airfield (SEC-K) & Northern Industrial Sector
-        val maxX = if (rawNextZ in -58f..66f) 266f else 156f
-        val maxZ = if (abs(rawNextX) < 16f) 308f else 148f
-        var nextX = rawNextX.coerceIn(-156f, maxX)
-        var nextZ = rawNextZ.coerceIn(-134f, maxZ)
+        // Update 12: Expand drivable area seamlessly across the base, East Airfield, and all 3 connected surrounding towns
+        var nextX = rawNextX.coerceIn(WorldExpansionTownsBuilder.WORLD_MIN_X, WorldExpansionTownsBuilder.WORLD_MAX_X)
+        var nextZ = rawNextZ.coerceIn(WorldExpansionTownsBuilder.WORLD_MIN_Z, WorldExpansionTownsBuilder.WORLD_MAX_Z)
 
         val bumperOffset = (category.halfLength - category.halfWidth * 0.85f).coerceAtLeast(0.6f)
         val hullRadius = category.halfWidth + 0.08f
