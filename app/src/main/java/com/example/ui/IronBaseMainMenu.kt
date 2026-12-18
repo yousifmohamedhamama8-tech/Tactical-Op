@@ -93,6 +93,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.GraphicsQuality
+import com.example.engine.IntroPlayMode
 import com.example.engine.TimeOfDay
 import com.example.engine.WeatherCondition
 import com.example.ui.theme.DesertGold
@@ -152,7 +153,8 @@ fun IronBaseMainMenuOverlay(
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleAudioMute: () -> Unit,
     onSetIntroEnabled: (Boolean) -> Unit = {},
-    onExitApp: () -> Unit
+    onExitApp: () -> Unit,
+    onSetIntroPlayMode: (IntroPlayMode) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val menuStrings = strings.menu
@@ -253,6 +255,7 @@ fun IronBaseMainMenuOverlay(
                                 onSetWeatherIntensity = onSetWeatherIntensity,
                                 onToggleAudioMute = onToggleAudioMute,
                                 onSetIntroEnabled = onSetIntroEnabled,
+                                onSetIntroPlayMode = onSetIntroPlayMode,
                                 onClose = { activeSubPage = MainMenuSubPage.NONE }
                             )
                             MainMenuSubPage.LANGUAGE -> MenuLanguageSubPanel(
@@ -793,6 +796,7 @@ private fun MenuSettingsSubPanel(
     onSetWeatherIntensity: (Float) -> Unit,
     onToggleAudioMute: () -> Unit,
     onSetIntroEnabled: (Boolean) -> Unit,
+    onSetIntroPlayMode: (IntroPlayMode) -> Unit,
     onClose: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -935,6 +939,38 @@ private fun MenuSettingsSubPanel(
                             ),
                             modifier = Modifier.testTag("menu_intro_toggle")
                         )
+                    }
+                }
+                Spacer(modifier = Modifier.height(6.dp))
+                val isArIntro = strings.language == AppLanguage.ARABIC
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    IntroPlayMode.entries.forEach { mode ->
+                        val active = uiState.introPlayMode == mode
+                        Surface(
+                            color = if (active) DesertGold else Color(0x70121A17),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, if (active) DesertGold else TacticalBorder),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onSetIntroPlayMode(mode) }
+                                .testTag("menu_intro_mode_${mode.name.lowercase()}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 4.dp)) {
+                                Text(
+                                    text = if (isArIntro) mode.labelAr else mode.labelEn,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (active) Color(0xFF121714) else TacticalTextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
                     }
                 }
             }

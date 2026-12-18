@@ -41,7 +41,8 @@ fun MilitaryBaseViewport(
     language: AppLanguage = AppLanguage.ENGLISH,
     isMainMenuActive: Boolean = false,
     onTelemetryUpdate: (SimulationSnapshot) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onRendererReady: (MilitaryBaseRenderer) -> Unit = {}
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -55,6 +56,10 @@ fun MilitaryBaseViewport(
             weatherController = weatherController,
             appContext = context.applicationContext
         )
+    }
+
+    LaunchedEffect(renderer) {
+        onRendererReady(renderer)
     }
 
     LaunchedEffect(graphicsQuality) {

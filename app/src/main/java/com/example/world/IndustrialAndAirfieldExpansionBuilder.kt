@@ -335,8 +335,9 @@ object IndustrialAndAirfieldExpansionBuilder {
         colliders.add(AABB(cx - hw - 0.1f, 0f, cz - hd, cx - hw + wallT, floorY + wallH, cz + hd))
         colliders.add(AABB(cx + hw - wallT, 0f, cz - hd, cx + hw + 0.1f, floorY + wallH, cz + hd))
 
-        // Register Interactive Door & Walkable EnterableFloorZone
+        // Register Interactive Door (overhead industrial roll-up shutter for wide factory bays) & Walkable EnterableFloorZone
         val doorZ = cz + hd - 0.08f
+        val doorMotion = if (doorWidth >= 3.6f) DoorMotionType.INDUSTRIAL_ROLLUP else DoorMotionType.SWING_DOUBLE
         doors.add(
             InteractiveDoor(
                 id = doorId,
@@ -349,7 +350,10 @@ object IndustrialAndAirfieldExpansionBuilder {
                 leftHingeZ = doorZ,
                 rightHingeX = cx + doorWidth * 0.5f,
                 rightHingeZ = doorZ,
-                closedCollider = AABB(cx - doorWidth * 0.5f, floorY, cz + hd - 0.35f, cx + doorWidth * 0.5f, floorY + doorHeight, cz + hd + 0.25f)
+                closedCollider = AABB(cx - doorWidth * 0.5f, floorY, cz + hd - 0.35f, cx + doorWidth * 0.5f, floorY + doorHeight, cz + hd + 0.25f),
+                motionType = doorMotion,
+                doorWidth = doorWidth,
+                doorHeight = doorHeight
             )
         )
         floorZones.add(

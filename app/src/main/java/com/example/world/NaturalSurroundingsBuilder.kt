@@ -188,6 +188,7 @@ object NaturalSurroundingsBuilder {
         if (inSouthHighwayCorridor) return false
         val inEastAirfieldZone = (x > (140f - margin) && x < (234f + margin) && z > (-18f - margin) && z < (72f + margin))
         if (inEastAirfieldZone) return false
+        if (WorldExpansionTownsBuilder.isInsideTownOrRegionalCorridor(x, z, margin)) return false
         return true
     }
 

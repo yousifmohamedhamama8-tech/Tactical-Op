@@ -142,32 +142,32 @@ class CommandHqOperationsSystem {
             "أمن القاعدة: جميع أبراج المراقبة الأربعة ونقطة التفتيش الرئيسية تعمل بانتظام."
         ),
         Triple(
-            BaseUnitId.TRAINING_UNIT,
+            BaseUnitId.TRAINING,
             "Training Unit: All 5 daily fitness & tactical drill groups on schedule.",
             "وحدة التدريب: جميع مجموعات التدريب اليومي الخمس تسير وفق الجدول المحدد."
         ),
         Triple(
-            BaseUnitId.LOGISTICS_UNIT,
+            BaseUnitId.LOGISTICS,
             "Logistics Unit: Supply convoys and reverse-bay unloading schedules on time.",
             "وحدة الإمداد: قوافل التموين ومواعيد التفريغ العكسي في الأرصفة منتظمة."
         ),
         Triple(
-            BaseUnitId.MAINTENANCE_UNIT,
+            BaseUnitId.MAINTENANCE,
             "Maintenance Unit: Fleet diagnostics, power grid, and backup generators monitored.",
             "وحدة الصيانة: فحص الأسطول وشبكة الكهرباء والمولدات الاحتياطية تحت المراقبة."
         ),
         Triple(
-            BaseUnitId.MEDICAL_UNIT,
+            BaseUnitId.MEDICAL,
             "Medical Center: Clinic staff on duty; all wards and nursing station stocked.",
             "المركز الطبي: الطاقم الطبي على رأس العمل وجميع الأجنحة ومحطة التمريض مجهزة."
         ),
         Triple(
-            BaseUnitId.AIRFIELD_UNIT,
+            BaseUnitId.AIRFIELD,
             "Airfield Operations: Runway clear, control tower staffed, transport schedule active.",
             "عمليات المطار: المدرج جاهز وبرج المراقبة يعمل وجدول الرحلات نشط."
         ),
         Triple(
-            BaseUnitId.WEAPONS_FACTORY,
+            BaseUnitId.MISSILE_UNIT,
             "Industrial Facilities: Weapons & Missile factory assembly lines running smoothly.",
             "المرافق الصناعية: خطوط مصنع الأسلحة وإنتاج الصواريخ تعمل بكفاءة."
         ),
@@ -420,7 +420,7 @@ class CommandHqOperationsSystem {
         val matchingLeader = assignedLeaders.firstOrNull { id ->
             soldiers.find { it.id == id }?.unitId == template.first
         }?.let { id -> soldiers.find { it.id == id }?.displayName }
-        currentSpeakerName = matchingLeader ?: template.first.titleEn
+        currentSpeakerName = matchingLeader ?: template.first.labelEn
         currentReportEn = template.second
         currentReportAr = template.third
     }

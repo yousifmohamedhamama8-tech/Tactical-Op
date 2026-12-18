@@ -1551,8 +1551,8 @@ data class LocalizedStrings(
                 aboutFeature2 = "90 Active Soldiers, Night Patrols & Rotating Spotlights",
                 aboutFeature3 = "Upgraded Tanks, Tilted 3D Dashboard & Expanded Seat Adjust",
                 aboutFeature4 = "4-Compartment Fictional Launcher & Cinematic Startup Intro",
-                aboutVersionLabel = "BUILD",
-                aboutVersionValue = "IRON BASE · PHASE 10"
+                aboutVersionLabel = "VERSION",
+                aboutVersionValue = "v${com.example.BuildConfig.VERSION_NAME}"
             )
         )
 
@@ -2056,7 +2056,7 @@ data class LocalizedStrings(
                 aboutFeature3 = "دبابات محسّنة ولوحة عدادات مائلة ومقعد سائق أوسع",
                 aboutFeature4 = "منصة عرض ٤ حجرات وعرض افتتاحي سينمائي قابل للتخطي",
                 aboutVersionLabel = "الإصدار",
-                aboutVersionValue = "IRON BASE · المرحلة ١٠"
+                aboutVersionValue = "الإصدار ${com.example.BuildConfig.VERSION_NAME}"
             )
         )
 

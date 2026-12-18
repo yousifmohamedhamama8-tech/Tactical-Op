@@ -89,10 +89,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.BoxWithConstraints
 import com.example.engine.AdvancedGraphicsSettings
 import com.example.engine.CameraMode
 import com.example.engine.GraphicsQuality
+import com.example.engine.HudButtonAction
 import com.example.engine.HudCustomLayout
+import com.example.engine.IntroPlayMode
 import com.example.engine.SimulationSnapshot
 import com.example.engine.TimeOfDay
 import com.example.engine.WeatherCondition
@@ -106,7 +109,10 @@ import com.example.ui.theme.TacticalTextPrimary
 import com.example.ui.theme.TacticalTextSecondary
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseUnitId
+import com.example.world.BreakdownEventType
+import com.example.world.CommandMeetingTopic
 import com.example.world.FormationPhase
+import com.example.world.MaintenanceEventFrequency
 import com.example.world.NightRoutinePhase
 import com.example.world.SectorZoneInfo
 import com.example.world.StationType
@@ -184,9 +190,26 @@ fun TacticalHudOverlay(
     onUpdateAdvancedGraphics: (AdvancedGraphicsSettings) -> Unit = {},
     onApplyRecommendedGraphics: () -> Unit = {},
     onUpdateHudLayout: (HudCustomLayout) -> Unit = {},
-    onResetHudLayout: () -> Unit = {}
+    onResetHudLayout: () -> Unit = {},
+    // Update 12: 7-Option Pause Menu, Physical Weather, Intro Mode, HUD Duplicator & HQ/Maintenance Ops
+    onOpenSettingsTab: (Int) -> Unit = {},
+    onSetRainIntensity: (Float) -> Unit = {},
+    onSetWindIntensity: (Float) -> Unit = {},
+    onResetWeather: () -> Unit = {},
+    onSetIntroPlayMode: (IntroPlayMode) -> Unit = {},
+    onExecuteHudAction: (HudButtonAction) -> Unit = {},
+    onExitApp: () -> Unit = {},
+    onStartCommandMeeting: (CommandMeetingTopic) -> Unit = {},
+    onEndCommandMeeting: () -> Unit = {},
+    onTriggerOfficialVisit: () -> Unit = {},
+    onCompleteOfficialVisit: () -> Unit = {},
+    onTriggerBreakdown: (BreakdownEventType) -> Unit = {},
+    onDispatchRepair: (String) -> Unit = {},
+    onSetMaintenanceAuto: (Boolean) -> Unit = {},
+    onSetMaintenanceFreq: (MaintenanceEventFrequency) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
+    val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
     val density = LocalDensity.current
     val hudLayout = uiState.hudLayout
 
@@ -194,7 +217,7 @@ fun TacticalHudOverlay(
         when {
             uiState.activePanel != HudPanel.NONE -> onClosePanel()
             uiState.snapshot.activeStationType != null -> onExitStation()
-            else -> onReturnToMainMenu()
+            else -> onTogglePanel(HudPanel.PAUSE_MENU)
         }
     }
 
@@ -257,6 +280,24 @@ fun TacticalHudOverlay(
                     !uiState.snapshot.isDrivingVehicle &&
                     uiState.snapshot.activeStationType == null
 
+                val hasPowerOutage = uiState.snapshot.maintenanceStatus != null &&
+                    uiState.snapshot.maintenanceStatus.gridStatus != com.example.world.ElectricalGridStatus.NORMAL
+                if (hasPowerOutage) {
+                    Surface(
+                        color = Color(0xDD2B1B06),
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, Color(0xFFFFB224)),
+                        modifier = Modifier.testTag("hud_power_outage_banner")
+                    ) {
+                        Text(
+                            text = u12.emergencyPowerBanner,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = Color(0xFFFFD070),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
                 if (uiState.snapshot.isAutoDismissRunning && uiState.snapshot.autoDismissCountdownSec > 0) {
                     AutoDismissCountdownBanner(remainingSec = uiState.snapshot.autoDismissCountdownSec)
                 }
@@ -269,7 +310,7 @@ fun TacticalHudOverlay(
                 }
                 SaluteNotificationBanner(
                     message = uiState.snapshot.saluteBannerText,
-                    modifier = Modifier.padding(top = if (!showNightPill && !showFormationPill && !showLunchPill && !uiState.snapshot.isAutoDismissRunning) 46.dp else 0.dp)
+                    modifier = Modifier.padding(top = if (!showNightPill && !showFormationPill && !showLunchPill && !uiState.snapshot.isAutoDismissRunning && !hasPowerOutage) 46.dp else 0.dp)
                 )
             }
 
@@ -368,6 +409,23 @@ fun TacticalHudOverlay(
                             imageVector = Icons.Filled.VisibilityOff,
                             contentDescription = strings.cdHudToggle,
                             tint = TacticalTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                }
+                Surface(
+                    color = TacticalSurface,
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.75f))
+                ) {
+                    IconButton(
+                        onClick = { onTogglePanel(HudPanel.PAUSE_MENU) },
+                        modifier = Modifier.testTag("hud_pause_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Pause,
+                            contentDescription = u12.cdPauseHud,
+                            tint = DesertGold,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -560,6 +618,43 @@ fun TacticalHudOverlay(
                         .testTag("tactical_minimap")
                 )
             }
+
+            // 5B. UPDATE 12: LIVE DUPLICATED HUD BUTTONS (Debounced shared action triggers, >= 48.dp touch target)
+            if (hudLayout.duplicateButtons.isNotEmpty() && uiState.activePanel == HudPanel.NONE) {
+                val isAr = strings.language == AppLanguage.ARABIC
+                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                    val cW = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
+                    val cH = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+                    hudLayout.duplicateButtons.forEach { dup ->
+                        val sizeDp = (52f * dup.scale).coerceAtLeast(48f).dp
+                        val halfPx = with(density) { (sizeDp * 0.5f).toPx() }
+                        val px = (dup.xFrac * cW - halfPx).roundToInt()
+                        val py = (dup.yFrac * cH - halfPx).roundToInt()
+                        Surface(
+                            color = TacticalSurfaceElevated.copy(alpha = 0.88f * dup.alpha),
+                            shape = CircleShape,
+                            border = BorderStroke(1.4.dp, DesertGold.copy(alpha = dup.alpha)),
+                            modifier = Modifier
+                                .offset { IntOffset(px, py) }
+                                .size(sizeDp)
+                                .clip(CircleShape)
+                                .clickable { onExecuteHudAction(dup.action) }
+                                .testTag("hud_dup_${dup.id}")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                                Text(
+                                    text = if (isAr) dup.action.labelAr else dup.action.labelEn,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = DesertGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         // 6. SLIDE-IN SECTORS DRAWER (if toggled directly)
@@ -578,7 +673,7 @@ fun TacticalHudOverlay(
             )
         }
 
-        // 6B. UPDATE 11: REDESIGNED 3-TAB MODERN MILITARY SETTINGS MODAL
+        // 6B. UPDATE 11 + 12: REDESIGNED 4-TAB MODERN MILITARY SETTINGS MODAL
         if (uiState.activePanel == HudPanel.GRAPHICS) {
             RedesignedSettingsModal(
                 uiState = uiState,
@@ -600,7 +695,12 @@ fun TacticalHudOverlay(
                 onUpdateHudLayout = onUpdateHudLayout,
                 onResetHudLayout = onResetHudLayout,
                 onOpenHudCustomizer = { onTogglePanel(HudPanel.HUD_CUSTOMIZER) },
-                onClose = onClosePanel
+                onClose = onClosePanel,
+                initialTab = uiState.settingsInitialTab,
+                onSetRainIntensity = onSetRainIntensity,
+                onSetWindIntensity = onSetWindIntensity,
+                onResetWeather = onResetWeather,
+                onSetIntroPlayMode = onSetIntroPlayMode
             )
         }
 
@@ -625,12 +725,35 @@ fun TacticalHudOverlay(
             )
         }
 
-        // 6E. UPDATE 11: LIVE INTERACTIVE HUD LAYOUT CUSTOMIZER
+        // 6E. UPDATE 11 + 12: LIVE INTERACTIVE HUD LAYOUT CUSTOMIZER & BUTTON DUPLICATOR
         if (uiState.activePanel == HudPanel.HUD_CUSTOMIZER) {
             HudLayoutCustomizerOverlay(
                 initialLayout = uiState.hudLayout,
                 onSaveLayout = onUpdateHudLayout,
                 onResetDefaults = onResetHudLayout,
+                onClose = onClosePanel
+            )
+        }
+
+        // 6F. UPDATE 12: 7-OPTION IN-GAME PAUSE MENU
+        if (uiState.activePanel == HudPanel.PAUSE_MENU) {
+            PauseMenuOverlay(
+                uiState = uiState,
+                onContinue = onClosePanel,
+                onOpenGraphics = { onOpenSettingsTab(0) },
+                onOpenWeather = { onOpenSettingsTab(1) },
+                onOpenTime = { onOpenSettingsTab(2) },
+                onOpenControlsAndHud = { onOpenSettingsTab(3) },
+                onOpenAbout = { onTogglePanel(HudPanel.ABOUT) },
+                onReturnToMainMenu = onReturnToMainMenu,
+                onExitApp = onExitApp
+            )
+        }
+
+        // 6G. UPDATE 12: ABOUT THE GAME PAGE (ACTUAL BUILDCONFIG VERSION)
+        if (uiState.activePanel == HudPanel.ABOUT) {
+            AboutGameOverlay(
+                onBackToPause = { onTogglePanel(HudPanel.PAUSE_MENU) },
                 onClose = onClosePanel
             )
         }
@@ -648,7 +771,15 @@ fun TacticalHudOverlay(
                 onApproveGate = onApproveGate,
                 onDenyGate = onDenyGate,
                 onJumpToSector = onSelectSector,
-                onClose = onClosePanel
+                onClose = onClosePanel,
+                onStartCommandMeeting = onStartCommandMeeting,
+                onEndCommandMeeting = onEndCommandMeeting,
+                onTriggerOfficialVisit = onTriggerOfficialVisit,
+                onCompleteOfficialVisit = onCompleteOfficialVisit,
+                onTriggerBreakdown = onTriggerBreakdown,
+                onDispatchRepair = onDispatchRepair,
+                onSetMaintenanceAuto = onSetMaintenanceAuto,
+                onSetMaintenanceFreq = onSetMaintenanceFreq
             )
         }
         }
@@ -703,14 +834,18 @@ private fun TopLeftTelemetryCard(
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
+                val townName = if (strings.language == AppLanguage.ARABIC) snapshot.currentTownNameAr else snapshot.currentTownNameEn
                 Text(
-                    text = if (snapshot.insideBuildingName != null) {
-                        "${strings.interiorPrefix}  •  ${strings.translateBuildingName(snapshot.insideBuildingName)}"
-                    } else {
-                        "${snapshot.currentSector.code}  ${strings.sectorName(snapshot.currentSector.id)}"
+                    text = when {
+                        snapshot.insideBuildingName != null ->
+                            "${strings.interiorPrefix}  •  ${strings.translateBuildingName(snapshot.insideBuildingName)}"
+                        townName != null ->
+                            "${Update12Strings.forLanguage(strings.language).townBadgePrefix}  •  $townName"
+                        else ->
+                            "${snapshot.currentSector.code}  ${strings.sectorName(snapshot.currentSector.id)}"
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    color = if (snapshot.insideBuildingName != null) TacticalCyan else TacticalTextPrimary
+                    color = if (snapshot.insideBuildingName != null || townName != null) TacticalCyan else TacticalTextPrimary
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),

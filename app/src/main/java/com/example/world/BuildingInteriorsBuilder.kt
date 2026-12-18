@@ -90,6 +90,11 @@ data class EnterableFloorZone(
     }
 }
 
+enum class DoorMotionType {
+    SWING_DOUBLE,
+    INDUSTRIAL_ROLLUP
+}
+
 class InteractiveDoor(
     val id: String,
     val buildingLabel: String,
@@ -101,18 +106,42 @@ class InteractiveDoor(
     val leftHingeZ: Float,
     val rightHingeX: Float,
     val rightHingeZ: Float,
-    val closedCollider: AABB
+    val closedCollider: AABB,
+    val motionType: DoorMotionType = DoorMotionType.SWING_DOUBLE,
+    val doorWidth: Float = 2.6f,
+    val doorHeight: Float = 2.55f
 ) {
     @Volatile var isOpen: Boolean = false
-    @Volatile var openFraction: Float = 0f // 0 = closed, 1 = fully swung open 90 deg
+    @Volatile var openFraction: Float = 0f // 0 = closed, 1 = fully open (90 deg swing or raised overhead)
+    @Volatile var passageHoldTimerSec: Float = 0f
+    @Volatile var manuallyLockedOpen: Boolean = false
 
     fun distanceTo(px: Float, pz: Float): Float = hypot(px - centerX, pz - centerZ)
 
     fun blocksMovement(): Boolean = openFraction < 0.55f
 
+    fun requestPassageOpen(holdSec: Float = 3.0f) {
+        isOpen = true
+        if (holdSec > passageHoldTimerSec) {
+            passageHoldTimerSec = holdSec
+        }
+    }
+
+    fun toggleManual() {
+        isOpen = !isOpen
+        manuallyLockedOpen = isOpen
+        passageHoldTimerSec = 0f
+    }
+
     fun update(dt: Float) {
+        if (motionType == DoorMotionType.INDUSTRIAL_ROLLUP && isOpen && !manuallyLockedOpen && passageHoldTimerSec > 0f) {
+            passageHoldTimerSec = (passageHoldTimerSec - dt).coerceAtLeast(0f)
+            if (passageHoldTimerSec <= 0f) {
+                isOpen = false
+            }
+        }
         val target = if (isOpen) 1f else 0f
-        val speed = 2.6f
+        val speed = if (motionType == DoorMotionType.INDUSTRIAL_ROLLUP) 1.85f else 2.6f
         if (openFraction < target) {
             openFraction = (openFraction + dt * speed).coerceAtMost(target)
         } else if (openFraction > target) {

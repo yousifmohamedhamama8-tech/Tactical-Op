@@ -68,16 +68,26 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.filled.AddCircleOutline
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Schedule
 import com.example.engine.AdvancedGraphicsSettings
 import com.example.engine.EffectsQualitySetting
 import com.example.engine.GraphicsQuality
+import com.example.engine.HudButtonAction
 import com.example.engine.HudControlOffset
 import com.example.engine.HudCustomLayout
+import com.example.engine.IntroPlayMode
 import com.example.engine.ShadowQualitySetting
+import com.example.engine.TextureQualitySetting
 import com.example.engine.TimeOfDay
 import com.example.engine.ViewDistanceSetting
 import com.example.engine.WeatherCondition
 import com.example.ui.theme.DesertGold
+import com.example.ui.theme.TacticalAlert
 import com.example.ui.theme.TacticalBorder
 import com.example.ui.theme.TacticalCyan
 import com.example.ui.theme.TacticalOlive
@@ -115,19 +125,25 @@ fun RedesignedSettingsModal(
     onResetHudLayout: () -> Unit,
     onOpenHudCustomizer: () -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    initialTab: Int = 0,
+    onSetRainIntensity: (Float) -> Unit = {},
+    onSetWindIntensity: (Float) -> Unit = {},
+    onResetWeather: () -> Unit = {},
+    onSetIntroPlayMode: (IntroPlayMode) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
+    val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
     BackHandler(onBack = onClose)
 
-    var activeTab by remember { mutableIntStateOf(0) }
+    var activeTab by remember(initialTab) { mutableIntStateOf(initialTab.coerceIn(0, 3)) }
 
     CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
         Box(
             modifier = modifier
                 .fillMaxSize()
                 .background(Color(0x99060A08))
-                .padding(horizontal = 18.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             contentAlignment = Alignment.Center
         ) {
             Surface(
@@ -135,7 +151,7 @@ fun RedesignedSettingsModal(
                 shape = RoundedCornerShape(16.dp),
                 border = BorderStroke(1.5.dp, DesertGold.copy(alpha = 0.85f)),
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
+                    .fillMaxWidth(0.94f)
                     .fillMaxHeight(0.94f)
                     .testTag("redesigned_settings_modal")
             ) {
@@ -145,7 +161,7 @@ fun RedesignedSettingsModal(
                         .fillMaxSize()
                         .padding(14.dp)
                 ) {
-                    // Header + 3 Distinct Military Command Tabs
+                    // Header + 4 Dedicated Pause-Linked Command Tabs (Graphics, Weather, Time, Controls & HUD)
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -153,41 +169,49 @@ fun RedesignedSettingsModal(
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            Icon(Icons.Filled.Tune, contentDescription = null, tint = DesertGold, modifier = Modifier.size(22.dp))
+                            Icon(Icons.Filled.Tune, contentDescription = null, tint = DesertGold, modifier = Modifier.size(20.dp))
                             Text(
                                 text = strings.panelSettingsTitle,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.ExtraBold,
-                                color = DesertGold
+                                color = DesertGold,
+                                maxLines = 1
                             )
                         }
 
                         Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             SettingsTabButton(
-                                label = strings.u11.settingsTabGraphics,
+                                label = u12.tabGraphics,
                                 icon = Icons.Filled.Tune,
                                 selected = activeTab == 0,
                                 testTag = "settings_tab_graphics",
                                 onClick = { activeTab = 0 }
                             )
                             SettingsTabButton(
-                                label = strings.u11.settingsTabTimeWeather,
+                                label = u12.tabWeather,
                                 icon = Icons.Filled.Cloud,
                                 selected = activeTab == 1,
-                                testTag = "settings_tab_time_weather",
+                                testTag = "settings_tab_weather",
                                 onClick = { activeTab = 1 }
                             )
                             SettingsTabButton(
-                                label = strings.u11.settingsTabControlsHud,
-                                icon = Icons.Filled.Gamepad,
+                                label = u12.tabTime,
+                                icon = Icons.Filled.Schedule,
                                 selected = activeTab == 2,
-                                testTag = "settings_tab_controls_hud",
+                                testTag = "settings_tab_time",
                                 onClick = { activeTab = 2 }
+                            )
+                            SettingsTabButton(
+                                label = u12.tabControlsHud,
+                                icon = Icons.Filled.Gamepad,
+                                selected = activeTab == 3,
+                                testTag = "settings_tab_controls_hud",
+                                onClick = { activeTab = 3 }
                             )
                             IconButton(
                                 onClick = onClose,
@@ -214,23 +238,30 @@ fun RedesignedSettingsModal(
                                 onUpdateAdvancedGraphics = onUpdateAdvancedGraphics,
                                 onApplyRecommendedGraphics = onApplyRecommendedGraphics
                             )
-                            1 -> TimeAndWeatherSettingsTab(
+                            1 -> WeatherSettingsTab(
+                                uiState = uiState,
+                                onSetWeatherEnabled = onSetWeatherEnabled,
+                                onSetWeatherAuto = onSetWeatherAuto,
+                                onSelectWeatherCondition = onSelectWeatherCondition,
+                                onSetWeatherIntensity = onSetWeatherIntensity,
+                                onSetRainIntensity = onSetRainIntensity,
+                                onSetWindIntensity = onSetWindIntensity,
+                                onResetWeather = onResetWeather
+                            )
+                            2 -> TimeSettingsTab(
                                 uiState = uiState,
                                 onSelectTimeOfDay = onSelectTimeOfDay,
                                 onSetAutoTimeProgression = onSetAutoTimeProgression,
                                 onToggleTimePaused = onToggleTimePaused,
                                 onSetManualTimeHours = onSetManualTimeHours,
-                                onResetWorldTime = onResetWorldTime,
-                                onSetWeatherEnabled = onSetWeatherEnabled,
-                                onSetWeatherAuto = onSetWeatherAuto,
-                                onSelectWeatherCondition = onSelectWeatherCondition,
-                                onSetWeatherIntensity = onSetWeatherIntensity
+                                onResetWorldTime = onResetWorldTime
                             )
                             else -> ControlsAndHudSettingsTab(
                                 uiState = uiState,
                                 onSelectLanguage = onSelectLanguage,
                                 onToggleAudioMute = onToggleAudioMute,
                                 onSetIntroEnabled = onSetIntroEnabled,
+                                onSetIntroPlayMode = onSetIntroPlayMode,
                                 onUpdateHudLayout = onUpdateHudLayout,
                                 onResetHudLayout = onResetHudLayout,
                                 onOpenHudCustomizer = onOpenHudCustomizer
@@ -437,6 +468,38 @@ private fun GraphicsSettingsTab(
                     modifier = Modifier.testTag("settings_dynamic_res_switch")
                 )
             }
+
+            // Update 12: Performance Mode Toggle
+            val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = u12.labelPerformanceMode,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TacticalTextPrimary
+                )
+                Switch(
+                    checked = gfx.performanceMode,
+                    onCheckedChange = { perf ->
+                        val updated = if (perf) {
+                            gfx.copy(
+                                performanceMode = true,
+                                shadowQuality = ShadowQualitySetting.LOW,
+                                effectsQuality = EffectsQualitySetting.LOW,
+                                resolutionScale = gfx.resolutionScale.coerceAtMost(0.82f)
+                            )
+                        } else {
+                            gfx.copy(performanceMode = false)
+                        }
+                        onUpdateAdvancedGraphics(updated)
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF0E1410), checkedTrackColor = TacticalCyan),
+                    modifier = Modifier.testTag("settings_performance_mode_switch")
+                )
+            }
         }
 
         // Right Column: Shadows, View Distance, Effects & Live Telemetry
@@ -515,6 +578,31 @@ private fun GraphicsSettingsTab(
                 }
             }
 
+            // Update 12: Texture Quality
+            val u12Right = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
+            Text(
+                text = u12Right.labelTextureQuality,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = DesertGold
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                val texLabels = mapOf(
+                    TextureQualitySetting.LOW to strings.u11.optLow,
+                    TextureQualitySetting.MEDIUM to strings.u11.optMedium,
+                    TextureQualitySetting.HIGH to strings.u11.optHigh
+                )
+                TextureQualitySetting.entries.forEach { tq ->
+                    SettingsChipOption(
+                        label = texLabels[tq] ?: tq.name,
+                        selected = gfx.textureQuality == tq,
+                        testTag = "settings_texture_${tq.name.lowercase()}",
+                        onClick = { onUpdateAdvancedGraphics(gfx.copy(textureQuality = tq)) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
             // Live Render Telemetry Card
             Surface(
                 color = TacticalSurface.copy(alpha = 0.85f),
@@ -537,27 +625,26 @@ private fun GraphicsSettingsTab(
 }
 
 @Composable
-private fun TimeAndWeatherSettingsTab(
+private fun WeatherSettingsTab(
     uiState: BaseHudUiState,
-    onSelectTimeOfDay: (TimeOfDay) -> Unit,
-    onSetAutoTimeProgression: (Boolean) -> Unit,
-    onToggleTimePaused: () -> Unit,
-    onSetManualTimeHours: (Float) -> Unit,
-    onResetWorldTime: () -> Unit,
     onSetWeatherEnabled: (Boolean) -> Unit,
     onSetWeatherAuto: (Boolean) -> Unit,
     onSelectWeatherCondition: (WeatherCondition) -> Unit,
-    onSetWeatherIntensity: (Float) -> Unit
+    onSetWeatherIntensity: (Float) -> Unit,
+    onSetRainIntensity: (Float) -> Unit,
+    onSetWindIntensity: (Float) -> Unit,
+    onResetWeather: () -> Unit
 ) {
     val strings = LocalAppStrings.current
-    val snap = uiState.snapshot
+    val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
     val weather = uiState.weatherSettings
+    val snap = uiState.snapshot
 
     Row(
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
-        // Left Column: Independent 24-Hour World Time Controls
+        // Left Column: Dynamic Weather toggles + Manual Condition Picker
         Surface(
             color = TacticalSurface.copy(alpha = 0.72f),
             shape = RoundedCornerShape(12.dp),
@@ -573,112 +660,32 @@ private fun TimeAndWeatherSettingsTab(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column {
-                        Text(
-                            text = strings.labelTimeProgression,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = DesertGold
-                        )
-                        Text(
-                            text = "${snap.worldClockFormatted} · ${strings.translateWorldTimePeriod(snap.worldTimePeriod)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = TacticalCyan
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Surface(
-                            color = if (uiState.isTimePaused) DesertGold else TacticalSurfaceElevated,
-                            shape = RoundedCornerShape(8.dp),
-                            border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.7f)),
-                            modifier = Modifier
-                                .height(48.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable(onClick = onToggleTimePaused)
-                                .testTag("settings_time_pause_btn")
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                modifier = Modifier.padding(horizontal = 10.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (uiState.isTimePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                                    contentDescription = null,
-                                    tint = if (uiState.isTimePaused) Color(0xFF101612) else DesertGold,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                                Text(
-                                    text = if (uiState.isTimePaused) strings.btnResumeTime else strings.btnPauseTime,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = if (uiState.isTimePaused) Color(0xFF101612) else TacticalTextPrimary
-                                )
-                            }
-                        }
-                        IconButton(
-                            onClick = onResetWorldTime,
-                            modifier = Modifier.testTag("settings_time_reset_btn")
-                        ) {
-                            Icon(Icons.Filled.RestartAlt, contentDescription = strings.p9.btnResetTime, tint = TacticalCyan)
-                        }
-                    }
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(strings.labelAutoProgression, style = MaterialTheme.typography.labelMedium, color = TacticalTextPrimary)
-                    Switch(
-                        checked = uiState.autoTimeProgression,
-                        onCheckedChange = onSetAutoTimeProgression,
-                        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF0E1410), checkedTrackColor = DesertGold),
-                        modifier = Modifier.testTag("settings_auto_time_switch")
+                    Text(
+                        text = strings.p9.labelDynamicWeather,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = TacticalCyan
                     )
-                }
-
-                Text(strings.labelManualTime, style = MaterialTheme.typography.labelSmall, color = TacticalTextSecondary)
-                Slider(
-                    value = snap.worldTimeHours.coerceIn(0f, 23.95f),
-                    onValueChange = onSetManualTimeHours,
-                    valueRange = 0f..23.95f,
-                    colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold),
-                    modifier = Modifier.testTag("settings_manual_time_slider")
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
-                    TimeOfDay.entries.forEach { tod ->
-                        SettingsChipOption(
-                            label = strings.translateTimeOfDay(tod),
-                            selected = uiState.timeOfDay == tod,
-                            testTag = "settings_tod_${tod.name.lowercase()}",
-                            onClick = { onSelectTimeOfDay(tod) },
-                            modifier = Modifier.weight(1f)
-                        )
+                    Surface(
+                        color = TacticalSurfaceElevated,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, TacticalCyan.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onResetWeather)
+                            .testTag("settings_weather_reset_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp)
+                        ) {
+                            Icon(Icons.Filled.RestartAlt, contentDescription = null, tint = TacticalCyan, modifier = Modifier.size(16.dp))
+                            Text(u12.btnResetWeather, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalCyan)
+                        }
                     }
                 }
-            }
-        }
-
-        // Right Column: Completely Independent Dynamic Weather Controls
-        Surface(
-            color = TacticalSurface.copy(alpha = 0.72f),
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, TacticalBorder),
-            modifier = Modifier.weight(1f)
-        ) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(12.dp)
-            ) {
-                Text(
-                    text = strings.p9.labelDynamicWeather,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = TacticalCyan
-                )
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -707,7 +714,7 @@ private fun TimeAndWeatherSettingsTab(
                     )
                 }
 
-                // Weather Condition Selection (2 rows of 3)
+                // Weather Condition Selection
                 val conditions = WeatherCondition.entries
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     conditions.chunked(3).forEach { rowConds ->
@@ -725,23 +732,190 @@ private fun TimeAndWeatherSettingsTab(
                         }
                     }
                 }
+            }
+        }
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+        // Right Column: Physical Weather Intensity Sliders (Overall, Rain, Wind) & Wetness Telemetry
+        Surface(
+            color = TacticalSurface.copy(alpha = 0.72f),
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, TacticalBorder),
+            modifier = Modifier.weight(1f)
+        ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(12.dp)
+            ) {
+                LabeledSliderRow(
+                    label = strings.p9.labelWeatherIntensity,
+                    valueText = "${(weather.weatherIntensity * 100f).roundToInt()}%",
+                    value = weather.weatherIntensity,
+                    range = 0.1f..1.0f,
+                    testTag = "settings_weather_intensity_slider",
+                    onValueChange = { if (weather.dynamicWeatherEnabled) onSetWeatherIntensity(it) }
+                )
+                LabeledSliderRow(
+                    label = u12.labelRainIntensity,
+                    valueText = "${(weather.rainIntensityScale * 100f).roundToInt()}%",
+                    value = weather.rainIntensityScale,
+                    range = 0.0f..1.5f,
+                    testTag = "settings_rain_intensity_slider",
+                    onValueChange = { if (weather.dynamicWeatherEnabled) onSetRainIntensity(it) }
+                )
+                LabeledSliderRow(
+                    label = u12.labelWindIntensity,
+                    valueText = "${(weather.windIntensityScale * 100f).roundToInt()}%",
+                    value = weather.windIntensityScale,
+                    range = 0.0f..1.5f,
+                    testTag = "settings_wind_intensity_slider",
+                    onValueChange = { if (weather.dynamicWeatherEnabled) onSetWindIntensity(it) }
+                )
+
+                Surface(
+                    color = TacticalSurfaceElevated.copy(alpha = 0.85f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, TacticalBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(strings.p9.labelWeatherIntensity, style = MaterialTheme.typography.labelSmall, color = TacticalTextSecondary)
-                    Text("${(weather.weatherIntensity * 100f).roundToInt()}%", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalCyan)
+                    Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)
+                    ) {
+                        TelemetryMiniStat(u12.tabWeather, strings.translateWeatherCondition(snap.weatherCondition))
+                        TelemetryMiniStat(u12.labelRainIntensity, "${(snap.rainIntensityScale * 100f).roundToInt()}%")
+                        TelemetryMiniStat(u12.labelWindIntensity, "${(snap.windIntensityScale * 100f).roundToInt()}%")
+                    }
                 }
-                Slider(
-                    value = weather.weatherIntensity,
-                    onValueChange = onSetWeatherIntensity,
-                    enabled = weather.dynamicWeatherEnabled,
-                    valueRange = 0.1f..1.0f,
-                    colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan),
-                    modifier = Modifier.testTag("settings_weather_intensity_slider")
+            }
+        }
+    }
+}
+
+@Composable
+private fun TimeSettingsTab(
+    uiState: BaseHudUiState,
+    onSelectTimeOfDay: (TimeOfDay) -> Unit,
+    onSetAutoTimeProgression: (Boolean) -> Unit,
+    onToggleTimePaused: () -> Unit,
+    onSetManualTimeHours: (Float) -> Unit,
+    onResetWorldTime: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val snap = uiState.snapshot
+
+    Surface(
+        color = TacticalSurface.copy(alpha = 0.72f),
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, TacticalBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(14.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Text(
+                        text = strings.labelTimeProgression,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = DesertGold
+                    )
+                    Text(
+                        text = "${snap.worldClockFormatted} · ${strings.translateWorldTimePeriod(snap.worldTimePeriod)} · ${strings.p9.cycleInfoLabel}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = TacticalCyan
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        color = if (uiState.isTimePaused) DesertGold else TacticalSurfaceElevated,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onToggleTimePaused)
+                            .testTag("settings_time_pause_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (uiState.isTimePaused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
+                                contentDescription = null,
+                                tint = if (uiState.isTimePaused) Color(0xFF101612) else DesertGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = if (uiState.isTimePaused) strings.btnResumeTime else strings.btnPauseTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (uiState.isTimePaused) Color(0xFF101612) else TacticalTextPrimary
+                            )
+                        }
+                    }
+                    Surface(
+                        color = TacticalSurfaceElevated,
+                        shape = RoundedCornerShape(8.dp),
+                        border = BorderStroke(1.dp, TacticalCyan.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable(onClick = onResetWorldTime)
+                            .testTag("settings_time_reset_btn")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp)
+                        ) {
+                            Icon(Icons.Filled.RestartAlt, contentDescription = strings.p9.btnResetTime, tint = TacticalCyan, modifier = Modifier.size(16.dp))
+                            Text(strings.p9.btnResetTime, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalCyan)
+                        }
+                    }
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(strings.labelAutoProgression, style = MaterialTheme.typography.labelMedium, color = TacticalTextPrimary)
+                Switch(
+                    checked = uiState.autoTimeProgression,
+                    onCheckedChange = onSetAutoTimeProgression,
+                    colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF0E1410), checkedTrackColor = DesertGold),
+                    modifier = Modifier.testTag("settings_auto_time_switch")
                 )
+            }
+
+            Text(strings.labelManualTime, style = MaterialTheme.typography.labelSmall, color = TacticalTextSecondary)
+            Slider(
+                value = snap.worldTimeHours.coerceIn(0f, 23.95f),
+                onValueChange = onSetManualTimeHours,
+                valueRange = 0f..23.95f,
+                colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold),
+                modifier = Modifier.testTag("settings_manual_time_slider")
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                TimeOfDay.entries.forEach { tod ->
+                    SettingsChipOption(
+                        label = strings.translateTimeOfDay(tod),
+                        selected = uiState.timeOfDay == tod,
+                        testTag = "settings_tod_${tod.name.lowercase()}",
+                        onClick = { onSelectTimeOfDay(tod) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
     }
@@ -753,11 +927,14 @@ private fun ControlsAndHudSettingsTab(
     onSelectLanguage: (AppLanguage) -> Unit,
     onToggleAudioMute: () -> Unit,
     onSetIntroEnabled: (Boolean) -> Unit,
+    onSetIntroPlayMode: (IntroPlayMode) -> Unit,
     onUpdateHudLayout: (HudCustomLayout) -> Unit,
     onResetHudLayout: () -> Unit,
     onOpenHudCustomizer: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
+    val isAr = strings.language == AppLanguage.ARABIC
     val layout = uiState.hudLayout
 
     Row(
@@ -821,7 +998,7 @@ private fun ControlsAndHudSettingsTab(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(strings.p10.settingIntroLabel, style = MaterialTheme.typography.labelMedium, color = TacticalTextPrimary)
+                        Text(u12.labelIntroPlayMode, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = DesertGold)
                         Text(strings.p10.settingIntroSubtitle, style = MaterialTheme.typography.labelSmall, color = TacticalTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Switch(
@@ -830,6 +1007,17 @@ private fun ControlsAndHudSettingsTab(
                         colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF0E1410), checkedTrackColor = DesertGold),
                         modifier = Modifier.testTag("settings_intro_switch")
                     )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    IntroPlayMode.entries.forEach { mode ->
+                        SettingsChipOption(
+                            label = if (isAr) mode.labelAr else mode.labelEn,
+                            selected = uiState.introPlayMode == mode,
+                            testTag = "settings_intro_mode_${mode.name.lowercase()}",
+                            onClick = { onSetIntroPlayMode(mode) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
@@ -868,6 +1056,14 @@ private fun ControlsAndHudSettingsTab(
                     range = 0.45f..1.0f,
                     testTag = "settings_hud_alpha_slider",
                     onValueChange = { onUpdateHudLayout(layout.copy(buttonAlpha = it)) }
+                )
+                LabeledSliderRow(
+                    label = u12.labelButtonSpacing,
+                    valueText = "${layout.buttonSpacingDp.roundToInt()} dp",
+                    value = layout.buttonSpacingDp,
+                    range = 4f..18f,
+                    testTag = "settings_hud_spacing_slider",
+                    onValueChange = { onUpdateHudLayout(layout.copy(buttonSpacingDp = it)) }
                 )
 
                 Row(
@@ -950,20 +1146,27 @@ fun HudLayoutCustomizerOverlay(
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
+    val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
+    val isAr = strings.language == AppLanguage.ARABIC
     val density = LocalDensity.current
     BackHandler(onBack = onClose)
 
     var draft by remember(initialLayout) { mutableStateOf(initialLayout.clamped()) }
+    var selectedDupId by remember { mutableStateOf<String?>(null) }
+    val selectedDup = draft.duplicateButtons.firstOrNull { it.id == selectedDupId }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Box(
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color(0x55040806))
-                .padding(12.dp)
+                .background(Color(0x66040806))
+                .padding(10.dp)
                 .testTag("hud_layout_customizer_overlay")
         ) {
-            // Top Center Control Bar
+            val containerWpx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
+            val containerHpx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
+
+            // Top Center Editor Bar: Save / Restore / Sliders / Safe Duplicate Picker
             CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
                 Surface(
                     color = TacticalSurfaceElevated.copy(alpha = 0.96f),
@@ -971,11 +1174,11 @@ fun HudLayoutCustomizerOverlay(
                     border = BorderStroke(1.5.dp, DesertGold),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .fillMaxWidth(0.76f)
+                        .fillMaxWidth(0.86f)
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -984,13 +1187,15 @@ fun HudLayoutCustomizerOverlay(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = strings.u11.hudCustomizerTitle,
+                                    text = "${strings.u11.hudCustomizerTitle} · ${u12.hudDupCountFmt}: ${draft.duplicateButtons.size}/${HudCustomLayout.MAX_DUPLICATES}",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.ExtraBold,
-                                    color = DesertGold
+                                    color = DesertGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = strings.u11.hudCustomizerHint,
+                                    text = u12.hudDupAddHint,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TacticalTextSecondary,
                                     maxLines = 1,
@@ -998,6 +1203,30 @@ fun HudLayoutCustomizerOverlay(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (selectedDup != null) {
+                                    Surface(
+                                        color = TacticalAlert.copy(alpha = 0.25f),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, TacticalAlert),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                draft = draft.removeDuplicate(selectedDup.id)
+                                                selectedDupId = null
+                                            }
+                                            .testTag("customizer_delete_dup_btn")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 10.dp)
+                                        ) {
+                                            Icon(Icons.Filled.Delete, contentDescription = null, tint = Color(0xFFFFB4A8), modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(u12.hudDupDeleteBtn, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFFB4A8))
+                                        }
+                                    }
+                                }
                                 Surface(
                                     color = TacticalSurface,
                                     shape = RoundedCornerShape(8.dp),
@@ -1007,6 +1236,7 @@ fun HudLayoutCustomizerOverlay(
                                         .clip(RoundedCornerShape(8.dp))
                                         .clickable {
                                             draft = HudCustomLayout.DEFAULT
+                                            selectedDupId = null
                                             onResetDefaults()
                                         }
                                         .testTag("customizer_restore_btn")
@@ -1017,7 +1247,7 @@ fun HudLayoutCustomizerOverlay(
                                     ) {
                                         Icon(Icons.Filled.RestartAlt, contentDescription = null, tint = TacticalCyan, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(strings.u11.mapResetView, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalCyan)
+                                        Text(u12.hudRestoreOriginalBtn, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalCyan)
                                     }
                                 }
                                 Surface(
@@ -1050,24 +1280,99 @@ fun HudLayoutCustomizerOverlay(
                             }
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("${strings.u11.labelButtonSize}: ${(draft.buttonScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = DesertGold)
-                                Slider(
-                                    value = draft.buttonScale,
-                                    onValueChange = { draft = draft.copy(buttonScale = it, joystickScale = it).clamped() },
-                                    valueRange = 0.82f..1.28f,
-                                    colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold)
-                                )
+                        // Safe Button Duplicator Row (explicitly excludes JOYSTICK)
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            items(HudButtonAction.entries.filter { it.isSafeToDuplicate }) { action ->
+                                val canAdd = draft.duplicateButtons.size < HudCustomLayout.MAX_DUPLICATES
+                                Surface(
+                                    color = if (canAdd) TacticalSurface else Color(0x33121815),
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, if (canAdd) DesertGold.copy(alpha = 0.65f) else TacticalBorder),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable(enabled = canAdd) {
+                                            val updated = draft.addDuplicate(action)
+                                            draft = updated
+                                            selectedDupId = updated.duplicateButtons.lastOrNull()?.id
+                                        }
+                                        .testTag("customizer_add_dup_${action.name.lowercase()}")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                    ) {
+                                        Icon(Icons.Filled.AddCircleOutline, contentDescription = null, tint = DesertGold, modifier = Modifier.size(15.dp))
+                                        Text(
+                                            text = if (isAr) action.labelAr else action.labelEn,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TacticalTextPrimary
+                                        )
+                                    }
+                                }
                             }
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text("${strings.u11.labelHudOpacity}: ${(draft.buttonAlpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = TacticalCyan)
-                                Slider(
-                                    value = draft.buttonAlpha,
-                                    onValueChange = { draft = draft.copy(buttonAlpha = it).clamped() },
-                                    valueRange = 0.45f..1.0f,
-                                    colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan)
-                                )
+                        }
+
+                        // Live Sliders: either Selected Duplicate Size/Opacity OR Global Size/Opacity/Spacing
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                            if (selectedDup != null) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${u12.hudDupSelectedScale}: ${(selectedDup.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = DesertGold)
+                                    Slider(
+                                        value = selectedDup.scale,
+                                        onValueChange = { sc ->
+                                            draft = draft.updateDuplicate(selectedDup.id) { it.copy(scale = sc) }
+                                        },
+                                        valueRange = 0.80f..1.35f,
+                                        colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold),
+                                        modifier = Modifier.testTag("customizer_dup_scale_slider")
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${u12.hudDupSelectedAlpha}: ${(selectedDup.alpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = TacticalCyan)
+                                    Slider(
+                                        value = selectedDup.alpha,
+                                        onValueChange = { al ->
+                                            draft = draft.updateDuplicate(selectedDup.id) { it.copy(alpha = al) }
+                                        },
+                                        valueRange = 0.40f..1.0f,
+                                        colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan),
+                                        modifier = Modifier.testTag("customizer_dup_alpha_slider")
+                                    )
+                                }
+                            } else {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${strings.u11.labelButtonSize}: ${(draft.buttonScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = DesertGold)
+                                    Slider(
+                                        value = draft.buttonScale,
+                                        onValueChange = { draft = draft.copy(buttonScale = it, joystickScale = it).clamped() },
+                                        valueRange = 0.82f..1.28f,
+                                        colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${strings.u11.labelHudOpacity}: ${(draft.buttonAlpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = TacticalCyan)
+                                    Slider(
+                                        value = draft.buttonAlpha,
+                                        onValueChange = { draft = draft.copy(buttonAlpha = it).clamped() },
+                                        valueRange = 0.45f..1.0f,
+                                        colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan)
+                                    )
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${u12.labelButtonSpacing}: ${draft.buttonSpacingDp.roundToInt()} dp", style = MaterialTheme.typography.labelSmall, color = TacticalOlive)
+                                    Slider(
+                                        value = draft.buttonSpacingDp,
+                                        onValueChange = { draft = draft.copy(buttonSpacingDp = it).clamped() },
+                                        valueRange = 4f..18f,
+                                        colors = SliderDefaults.colors(thumbColor = TacticalOlive, activeTrackColor = TacticalOlive)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1083,6 +1388,7 @@ fun HudLayoutCustomizerOverlay(
                 isCircle = true,
                 accent = DesertGold,
                 onDragDelta = { dxPx, dyPx ->
+                    selectedDupId = null
                     val dxDp = with(density) { dxPx.toDp().value }
                     val dyDp = with(density) { dyPx.toDp().value }
                     draft = draft.copy(
@@ -1106,6 +1412,7 @@ fun HudLayoutCustomizerOverlay(
                 isCircle = false,
                 accent = TacticalOlive,
                 onDragDelta = { dxPx, dyPx ->
+                    selectedDupId = null
                     val dxDp = with(density) { dxPx.toDp().value }
                     val dyDp = with(density) { dyPx.toDp().value }
                     draft = draft.copy(
@@ -1129,6 +1436,7 @@ fun HudLayoutCustomizerOverlay(
                 isCircle = false,
                 accent = TacticalCyan,
                 onDragDelta = { dxPx, dyPx ->
+                    selectedDupId = null
                     val dxDp = with(density) { dxPx.toDp().value }
                     val dyDp = with(density) { dyPx.toDp().value }
                     draft = draft.copy(
@@ -1142,6 +1450,51 @@ fun HudLayoutCustomizerOverlay(
                     .align(Alignment.BottomEnd)
                     .padding(end = 12.dp, bottom = 12.dp)
             )
+
+            // Draggable Individual Duplicated Buttons (Freely positionable across the landscape screen)
+            draft.duplicateButtons.forEach { dup ->
+                val isSelected = dup.id == selectedDupId
+                val btnSizeDp = (54f * dup.scale).dp
+                val halfSizePx = with(density) { (btnSizeDp * 0.5f).toPx() }
+                val posX = (dup.xFrac * containerWpx - halfSizePx).roundToInt()
+                val posY = (dup.yFrac * containerHpx - halfSizePx).roundToInt()
+                Surface(
+                    color = if (isSelected) DesertGold.copy(alpha = 0.85f * dup.alpha) else TacticalCyan.copy(alpha = 0.35f * dup.alpha),
+                    shape = CircleShape,
+                    border = BorderStroke(if (isSelected) 2.5.dp else 1.5.dp, if (isSelected) DesertGold else TacticalCyan),
+                    modifier = Modifier
+                        .offset { IntOffset(posX, posY) }
+                        .size(btnSizeDp)
+                        .clickable { selectedDupId = dup.id }
+                        .pointerInput(dup.id, containerWpx, containerHpx) {
+                            detectDragGestures(
+                                onDragStart = { selectedDupId = dup.id }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                val dxFrac = dragAmount.x / containerWpx
+                                val dyFrac = dragAmount.y / containerHpx
+                                draft = draft.updateDuplicate(dup.id) { cur ->
+                                    cur.copy(
+                                        xFrac = cur.xFrac + dxFrac,
+                                        yFrac = cur.yFrac + dyFrac
+                                    )
+                                }
+                            }
+                        }
+                        .testTag("customizer_dup_handle_${dup.id}")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                        Text(
+                            text = if (isAr) dup.action.labelAr else dup.action.labelEn,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isSelected) Color(0xFF101612) else Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
         }
     }
 }

@@ -266,6 +266,7 @@ class DynamicWeatherController(initialSettings: WeatherSettings = WeatherSetting
 
     fun resetWeather() {
         applySettings(WeatherSettings())
+        clearActiveEffectsImmediate()
         autoCycleTimerSec = 0f
     }
 

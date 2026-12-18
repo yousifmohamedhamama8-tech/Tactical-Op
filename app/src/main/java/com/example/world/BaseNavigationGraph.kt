@@ -178,6 +178,62 @@ object BaseNavigationGraph {
         return result
     }
 
+    /**
+     * Update 12 Dual Routing: Pedestrian-specific pathfinding that shifts road-corridor
+     * waypoints onto safe sidewalk shoulders (+3.8m lateral clearance from vehicle centerlines)
+     * and connects directly to HQ steps, parade walkways, barracks courtyards, and training venues.
+     */
+    fun computePedestrianRoute(fromX: Float, fromZ: Float, toX: Float, toZ: Float): List<Pair<Float, Float>> {
+        val baseRoute = computeRoadRoute(fromX, fromZ, toX, toZ)
+        if (baseRoute.size <= 1) return baseRoute
+        val sidewalkRoute = ArrayList<Pair<Float, Float>>(baseRoute.size)
+        for (idx in baseRoute.indices) {
+            val pt = baseRoute[idx]
+            val isEndpoint = idx == baseRoute.lastIndex
+            if (isEndpoint) {
+                sidewalkRoute.add(pt)
+            } else {
+                // Keep pedestrians on safe sidewalk shoulders along vehicle avenues while leaving courtyards untouched
+                val x = pt.first
+                val z = pt.second
+                val shifted = when {
+                    kotlin.math.abs(x) < 1.5f && z in -42f..46f -> (x - 4.0f) to z
+                    kotlin.math.abs(x - 44f) < 1.5f -> (x - 4.0f) to z
+                    kotlin.math.abs(x + 44f) < 1.5f -> (x + 4.0f) to z
+                    kotlin.math.abs(z - 48f) < 1.5f -> x to (z - 3.6f)
+                    kotlin.math.abs(z + 44f) < 1.5f -> x to (z + 3.6f)
+                    else -> pt
+                }
+                sidewalkRoute.add(shifted)
+            }
+        }
+        return sidewalkRoute
+    }
+
+    /**
+     * Update 12 Dual Routing: Vehicle road route excluding pedestrian-only courtyards, parade plaza, and gym/pool areas.
+     */
+    fun computeVehicleRoadRoute(fromX: Float, fromZ: Float, toX: Float, toZ: Float): List<Pair<Float, Float>> {
+        val raw = computeRoadRoute(fromX, fromZ, toX, toZ)
+        return raw.filterIndexed { idx, pt ->
+            idx == raw.lastIndex || !isPedestrianOnlyZone(pt.first, pt.second)
+        }.ifEmpty { listOf(toX to toZ) }
+    }
+
+    /**
+     * Returns true when `(x, z)` lies inside a strictly pedestrian-only zone (Parade Ground plaza,
+     * Barracks internal courtyard, Command HQ steps, or Training Swimming Pool / Weightlifting pad).
+     */
+    fun isPedestrianOnlyZone(x: Float, z: Float): Boolean {
+        // Central Parade Ground & Reviewing Stand plaza
+        if (x in -24f..24f && z in -10f..38f) return true
+        // Barracks internal pedestrian courtyard
+        if (x in -116f..-56f && z in -18f..20f) return true
+        // Swimming Pool & Weightlifting outdoor pad
+        if (x in -138f..-92f && z in 78f..106f) return true
+        return false
+    }
+
     private fun nearestNodeIndex(x: Float, z: Float): Int {
         var bestIdx = 0
         var bestDistSq = Float.POSITIVE_INFINITY

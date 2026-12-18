@@ -35,6 +35,7 @@ enum class LogisticsVehicleState {
     ARRIVING,
     CHECKPOINT,
     APPROACHING,
+    REVERSING_INTO_BAY,
     PARKED,
     WAITING,
     LOADING_UNLOADING,
@@ -91,6 +92,14 @@ class LogisticsVehicle(
     internal var lastProgressZ: Float = z
     internal var lateralBypassOffsetM: Float = 0f
     internal var lateralBypassTimerSec: Float = 0f
+
+    // Update 12: Realistic reverse-gear docking into loading bays & storage docks
+    @Volatile var isReversing: Boolean = false
+    @Volatile var reverseLightsOn: Boolean = false
+    @Volatile var reverseManeuversCompleted: Int = 0
+    internal var reverseTargetX: Float = x
+    internal var reverseTargetZ: Float = z
+    internal var reverseTargetYawDeg: Float = yawDeg
 
     internal val activeRoute = ArrayList<WaypointXZ>()
     internal var routeIndex: Int = 0
@@ -350,14 +359,32 @@ class LogisticsTrafficManager {
                 }
 
                 LogisticsVehicleState.APPROACHING -> {
+                    veh.isReversing = false
+                    veh.reverseLightsOn = false
                     val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 10.6f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
                     if (arrived) {
                         veh.speedMps = 0f
                         val slot = allSlots.firstOrNull { it.slotId == veh.assignedSlotId }
-                        if (slot != null) {
+                        if (slot != null && slot.isLoadingBay) {
+                            // Update 12: Stage slightly ahead of bay and back smoothly in reverse into the dock!
+                            val rad = slot.parkYawDeg * (PI / 180.0)
+                            val fwdX = sin(rad).toFloat()
+                            val fwdZ = cos(rad).toFloat()
+                            veh.x = slot.x + fwdX * 3.8f
+                            veh.z = slot.z + fwdZ * 3.8f
+                            veh.yawDeg = slot.parkYawDeg
+                            veh.reverseTargetX = slot.x
+                            veh.reverseTargetZ = slot.z
+                            veh.reverseTargetYawDeg = slot.parkYawDeg
+                            veh.isReversing = true
+                            veh.reverseLightsOn = true
+                            veh.state = LogisticsVehicleState.REVERSING_INTO_BAY
+                            veh.stopReason = TrafficStopReason.NONE
+                            veh.stateTimerSec = 2.6f
+                        } else if (slot != null) {
                             veh.yawDeg = slot.parkYawDeg
                             veh.state = LogisticsVehicleState.PARKED
-                            veh.stopReason = if (slot.isLoadingBay) TrafficStopReason.LOADING_OPS else TrafficStopReason.WAITING_BAY
+                            veh.stopReason = TrafficStopReason.WAITING_BAY
                             veh.stateTimerSec = 1.0f
                         } else {
                             // Internal vehicle arrived at remote base destination drop-off point
@@ -368,7 +395,40 @@ class LogisticsTrafficManager {
                     }
                 }
 
+                LogisticsVehicleState.REVERSING_INTO_BAY -> {
+                    veh.isReversing = true
+                    veh.reverseLightsOn = true
+                    veh.stopReason = TrafficStopReason.NONE
+                    val dx = veh.reverseTargetX - veh.x
+                    val dz = veh.reverseTargetZ - veh.z
+                    val dist = hypot(dx, dz)
+                    val revSpeed = 1.85f
+                    if (dist < 0.25f || veh.stateTimerSec <= 0f) {
+                        veh.x = veh.reverseTargetX
+                        veh.z = veh.reverseTargetZ
+                        veh.yawDeg = veh.reverseTargetYawDeg
+                        veh.speedMps = 0f
+                        veh.isReversing = false
+                        veh.reverseLightsOn = false
+                        veh.reverseManeuversCompleted++
+                        veh.state = LogisticsVehicleState.PARKED
+                        veh.stopReason = TrafficStopReason.LOADING_OPS
+                        veh.stateTimerSec = 0.8f
+                    } else {
+                        val step = (revSpeed * clampedDt).coerceAtMost(dist)
+                        veh.x += (dx / dist) * step
+                        veh.z += (dz / dist) * step
+                        veh.speedMps = revSpeed
+                        veh.yawDeg = lerpAngle(veh.yawDeg, veh.reverseTargetYawDeg, 1f - exp(-6f * clampedDt))
+                        val circ = (2.0 * PI * veh.renderCategory.wheelRadius).toFloat().coerceAtLeast(1f)
+                        veh.wheelSpinDeg = (veh.wheelSpinDeg - (revSpeed * clampedDt / circ) * 360f) % 360f
+                        veh.stateTimerSec -= clampedDt
+                    }
+                }
+
                 LogisticsVehicleState.PARKED -> {
+                    veh.isReversing = false
+                    veh.reverseLightsOn = false
                     veh.speedMps = 0f
                     veh.stateTimerSec -= clampedDt
                     if (veh.stateTimerSec <= 0f) {

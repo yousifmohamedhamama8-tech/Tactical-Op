@@ -29,10 +29,19 @@ import com.example.world.LogisticsFleetType
 import com.example.world.LogisticsTrafficManager
 import com.example.world.LogisticsVehicleState
 import com.example.world.LunchRoutinePhase
+import com.example.world.BaseMaintenanceEventsSystem
+import com.example.world.BreakdownEventType
+import com.example.world.CommandHqOperationsSystem
+import com.example.world.CommandMeetingTopic
+import com.example.world.DailySoldierLifeCoordinator
+import com.example.world.DoorMotionType
+import com.example.world.MaintenanceEventFrequency
+import com.example.world.MaintenanceEventStatus
 import com.example.world.NaturalSurroundingsBuilder
 import com.example.world.NightSecuritySystem
 import com.example.world.NpcRole
 import com.example.world.NpcSoldierManager
+import com.example.world.WorldExpansionTownsBuilder
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.microedition.khronos.egl.EGLConfig
@@ -112,6 +121,38 @@ class MilitaryBaseRenderer(
         synchronized(update12CommandLock) {
             pendingUpdate12Actions.addLast(action)
         }
+    }
+
+    fun startCommandMeetingAsync(topic: CommandMeetingTopic) {
+        enqueueSimulationAction { commandHqOps.startMeeting(topic, npcManager.soldiers) }
+    }
+
+    fun endCommandMeetingAsync() {
+        enqueueSimulationAction { commandHqOps.endMeeting(npcManager.soldiers) }
+    }
+
+    fun triggerOfficialVisitAsync() {
+        enqueueSimulationAction { commandHqOps.triggerOfficialVisit(worldTimeController.formattedClock24()) }
+    }
+
+    fun completeOfficialVisitAsync() {
+        enqueueSimulationAction { commandHqOps.completeActiveVisit(worldTimeController.formattedClock24()) }
+    }
+
+    fun triggerMaintenanceBreakdownAsync(type: BreakdownEventType) {
+        enqueueSimulationAction { maintenanceEvents.triggerBreakdown(type, worldTimeController.formattedClock24()) }
+    }
+
+    fun dispatchMaintenanceRepairAsync(eventId: String) {
+        enqueueSimulationAction { maintenanceEvents.dispatchRepair(eventId) }
+    }
+
+    fun setMaintenanceAutoAsync(enabled: Boolean) {
+        enqueueSimulationAction { maintenanceEvents.autoEventsEnabled = enabled }
+    }
+
+    fun setMaintenanceFreqAsync(freq: MaintenanceEventFrequency) {
+        enqueueSimulationAction { maintenanceEvents.eventFrequency = freq }
     }
 
     // Sky fullscreen triangle VAO
@@ -1138,9 +1179,9 @@ class MilitaryBaseRenderer(
         }
 
         // B1B. Update 12 Dynamic 3D Humanoids: Official Visitor + Escort + 3 Media Photographers + Active Maintenance Techs
-        val officerRig = props.soldierRigs[SoldierAppearance.OFFICER_GOLD] ?: props.playerRig
-        val techRig = props.soldierRigs[SoldierAppearance.MECHANIC_GRAY] ?: props.playerRig
-        val mediaRig = props.soldierRigs[SoldierAppearance.RADAR_TECH_TEAL] ?: props.playerRig
+        val officerRig = props.soldierRigs[SoldierAppearance.ADMIN_OFFICER] ?: props.playerRig
+        val techRig = props.soldierRigs[SoldierAppearance.MAINTENANCE_TECH] ?: props.playerRig
+        val mediaRig = props.soldierRigs[SoldierAppearance.AIR_DEFENSE_UNIT] ?: props.playerRig
         val tempPose = HumanoidPose()
         if (commandHqOps.activeVisitor != null) {
             HumanoidPose.setIdle(tempPose, elapsedSeconds, 1.3f, holdingWeapon = false)

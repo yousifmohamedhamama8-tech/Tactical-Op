@@ -46,7 +46,9 @@ enum class HudPanel {
     COMMANDER,
     SUMMON_UNITS,
     TACTICAL_MAP,
-    HUD_CUSTOMIZER
+    HUD_CUSTOMIZER,
+    PAUSE_MENU,
+    ABOUT
 }
 
 data class BaseHudUiState(
@@ -110,7 +112,8 @@ data class BaseHudUiState(
     // Update 11 + 12: Advanced Graphics (up to 120 FPS) & Customizable HUD Layout
     val advancedGraphics: AdvancedGraphicsSettings = AdvancedGraphicsSettings(),
     val maxDisplayRefreshHz: Float = 60f,
-    val hudLayout: HudCustomLayout = HudCustomLayout.DEFAULT
+    val hudLayout: HudCustomLayout = HudCustomLayout.DEFAULT,
+    val settingsInitialTab: Int = 0
 )
 
 class BaseSimulationViewModel : ViewModel() {
@@ -357,7 +360,8 @@ class BaseSimulationViewModel : ViewModel() {
             sectorId = "main_entrance",
             graphicsQuality = _uiState.value.graphicsQuality,
             isAudioMuted = _uiState.value.isAudioMuted,
-            introCinematicEnabled = _uiState.value.introCinematicEnabled
+            introCinematicEnabled = _uiState.value.introCinematicEnabled,
+            introPlayMode = _uiState.value.introPlayMode
         )
     }
 
@@ -389,7 +393,8 @@ class BaseSimulationViewModel : ViewModel() {
             sectorId = sector.id,
             graphicsQuality = st.graphicsQuality,
             isAudioMuted = st.isAudioMuted,
-            introCinematicEnabled = st.introCinematicEnabled
+            introCinematicEnabled = st.introCinematicEnabled,
+            introPlayMode = st.introPlayMode
         )
     }
 
@@ -755,6 +760,15 @@ class BaseSimulationViewModel : ViewModel() {
     fun togglePanel(panel: HudPanel) {
         _uiState.update { current ->
             current.copy(activePanel = if (current.activePanel == panel) HudPanel.NONE else panel)
+        }
+    }
+
+    fun openSettingsTab(tabIndex: Int) {
+        _uiState.update {
+            it.copy(
+                activePanel = HudPanel.GRAPHICS,
+                settingsInitialTab = tabIndex.coerceIn(0, 3)
+            )
         }
     }
 

@@ -71,9 +71,12 @@ import com.example.ui.theme.TacticalSurfaceElevated
 import com.example.ui.theme.TacticalTextPrimary
 import com.example.ui.theme.TacticalTextSecondary
 import com.example.world.BaseSectorsMetadata
+import com.example.world.BreakdownEventType
+import com.example.world.CommandMeetingTopic
 import com.example.world.FormationPhase
 import com.example.world.GateInspectionRecord
 import com.example.world.InspectionStatus
+import com.example.world.MaintenanceEventFrequency
 import com.example.world.SectorZoneInfo
 import kotlin.math.roundToInt
 
@@ -298,9 +301,18 @@ fun CommanderOverviewPanel(
     onDenyGate: () -> Unit,
     onJumpToSector: (SectorZoneInfo) -> Unit,
     onClose: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onStartCommandMeeting: (CommandMeetingTopic) -> Unit = {},
+    onEndCommandMeeting: () -> Unit = {},
+    onTriggerOfficialVisit: () -> Unit = {},
+    onCompleteOfficialVisit: () -> Unit = {},
+    onTriggerBreakdown: (BreakdownEventType) -> Unit = {},
+    onDispatchRepair: (String) -> Unit = {},
+    onSetMaintenanceAuto: (Boolean) -> Unit = {},
+    onSetMaintenanceFreq: (MaintenanceEventFrequency) -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
+    val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
     val p9 = strings.p9
     val snap = uiState.snapshot
     val isArabic = strings.language == AppLanguage.ARABIC
@@ -312,7 +324,8 @@ fun CommanderOverviewPanel(
         p9.cmdTabWeather,
         p9.cmdTabAirfield,
         p9.cmdTabFleet,
-        p9.cmdTabGate
+        p9.cmdTabGate,
+        u12.cmdTabHqOps
     )
 
     BackHandler(onBack = onClose)
@@ -448,11 +461,23 @@ fun CommanderOverviewPanel(
                                 }
                             )
                             4 -> CommanderFleetTab(snap = snap)
-                            else -> CommanderGateTab(
+                            5 -> CommanderGateTab(
                                 snap = snap,
                                 isArabic = isArabic,
                                 onApproveGate = onApproveGate,
                                 onDenyGate = onDenyGate
+                            )
+                            else -> CommanderHqOpsTab(
+                                snap = snap,
+                                isArabic = isArabic,
+                                onStartCommandMeeting = onStartCommandMeeting,
+                                onEndCommandMeeting = onEndCommandMeeting,
+                                onTriggerOfficialVisit = onTriggerOfficialVisit,
+                                onCompleteOfficialVisit = onCompleteOfficialVisit,
+                                onTriggerBreakdown = onTriggerBreakdown,
+                                onDispatchRepair = onDispatchRepair,
+                                onSetMaintenanceAuto = onSetMaintenanceAuto,
+                                onSetMaintenanceFreq = onSetMaintenanceFreq
                             )
                         }
                     }
@@ -1176,6 +1201,278 @@ private fun CmdSmallStat(label: String, value: String, color: Color, modifier: M
         ) {
             Text(text = value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.ExtraBold, color = color)
             Text(text = label, style = MaterialTheme.typography.labelSmall, color = TacticalTextSecondary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+@Composable
+private fun CommanderHqOpsTab(
+    snap: SimulationSnapshot,
+    isArabic: Boolean,
+    onStartCommandMeeting: (CommandMeetingTopic) -> Unit,
+    onEndCommandMeeting: () -> Unit,
+    onTriggerOfficialVisit: () -> Unit,
+    onCompleteOfficialVisit: () -> Unit,
+    onTriggerBreakdown: (BreakdownEventType) -> Unit,
+    onDispatchRepair: (String) -> Unit,
+    onSetMaintenanceAuto: (Boolean) -> Unit,
+    onSetMaintenanceFreq: (MaintenanceEventFrequency) -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
+    val hq = snap.commandHqStatus
+    val maint = snap.maintenanceStatus
+    val meetingActive = hq != null && hq.meetingState != com.example.world.CommandMeetingState.IDLE
+    val visitActive = hq?.activeVisitor != null
+    val outageActive = maint != null && maint.gridStatus != com.example.world.ElectricalGridStatus.NORMAL
+
+    LazyColumn(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(bottom = 10.dp),
+        modifier = Modifier.fillMaxSize().testTag("cmd_hq_ops_tab")
+    ) {
+        // 1. Daily Soldier Life & 5 Midday Training Groups
+        item {
+            Surface(
+                color = Color(0x66121A17),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, TacticalOlive.copy(alpha = 0.7f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text(u12.dailyLifeTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = TacticalOlive)
+                        Text(u12.translateDailyPhase(snap.dailyRoutinePhase), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = DesertGold)
+                    }
+                    if (snap.trainingGroupStatuses.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                            snap.trainingGroupStatuses.forEach { grp ->
+                                CmdSmallStat(
+                                    label = u12.translateTrainingGroup(grp.group),
+                                    value = "${grp.activeCount}",
+                                    color = TacticalCyan,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. Command HQ Meeting & Official Visitors
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                // HQ Meeting Card
+                Surface(
+                    color = Color(0x66121A17),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (meetingActive) DesertGold else TacticalBorder),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
+                        Text(u12.hqMeetingTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = DesertGold)
+                        val report = if (isArabic) hq?.currentReportAr.orEmpty() else hq?.currentReportEn.orEmpty()
+                        Text(
+                            text = if (meetingActive) "${u12.hqSeatedCount}: ${hq?.seatedLeaderCount ?: 0} · $report" else u12.hqMeetingIdle,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (meetingActive) TacticalCyan else TacticalTextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                            Surface(
+                                color = DesertGold,
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable {
+                                        if (meetingActive) onEndCommandMeeting()
+                                        else onStartCommandMeeting(CommandMeetingTopic.DAILY_BRIEFING)
+                                    }
+                                    .testTag("cmd_hq_meeting_toggle_btn")
+                            ) {
+                                Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                    Text(
+                                        text = if (meetingActive) u12.hqEndMeeting else u12.hqStartMeeting,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = Color(0xFF101612),
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Official Visitors & Photographers Card
+                Surface(
+                    color = Color(0x66121A17),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, if (visitActive) TacticalCyan else TacticalBorder),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
+                        Text(u12.hqVisitorTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = TacticalCyan)
+                        val visitor = hq?.activeVisitor
+                        val vName = if (isArabic) visitor?.nameAr.orEmpty() else visitor?.nameEn.orEmpty()
+                        Text(
+                            text = if (visitActive) "$vName · ${u12.hqPhotographersActive}: ${hq?.activePhotographersCount ?: 0}" else "${u12.hqVisitorIdle} (${u12.hqVisitsCompleted}: ${hq?.visitorHistory?.size ?: 0})",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (visitActive) DesertGold else TacticalTextSecondary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Surface(
+                            color = if (visitActive) TacticalAlert else TacticalCyan,
+                            shape = RoundedCornerShape(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable {
+                                    if (visitActive) onCompleteOfficialVisit()
+                                    else onTriggerOfficialVisit()
+                                }
+                                .testTag("cmd_hq_visit_toggle_btn")
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                                Text(
+                                    text = if (visitActive) u12.hqCompleteVisit else u12.hqTriggerVisit,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (visitActive) Color.White else Color(0xFF0A1412),
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Electrical Grid & Dynamic Maintenance
+        item {
+            Surface(
+                color = Color(0x66121A17),
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, if (outageActive) Color(0xFFFFB224) else TacticalBorder),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Column {
+                            Text(u12.maintTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = if (outageActive) Color(0xFFFFB224) else DesertGold)
+                            Text(
+                                text = if (outageActive) "${u12.maintGridOutage} · ${u12.maintBackupGenActive}" else "${u12.maintGridOnline} · ${u12.maintRepairedCount}: ${maint?.repairHistory?.size ?: 0}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (outageActive) Color(0xFFFFB224) else TacticalOlive
+                            )
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(u12.maintAutoEvents, style = MaterialTheme.typography.labelSmall, color = TacticalTextSecondary)
+                            Switch(
+                                checked = maint?.autoEventsEnabled ?: true,
+                                onCheckedChange = onSetMaintenanceAuto,
+                                colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF101612), checkedTrackColor = DesertGold),
+                                modifier = Modifier.testTag("cmd_maint_auto_switch")
+                            )
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        MaintenanceEventFrequency.entries.forEach { freq ->
+                            val sel = (maint?.eventFrequency ?: MaintenanceEventFrequency.NORMAL) == freq
+                            Surface(
+                                color = if (sel) DesertGold else TacticalSurface,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (sel) DesertGold else TacticalBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { onSetMaintenanceFreq(freq) }
+                                    .testTag("cmd_maint_freq_${freq.name.lowercase()}")
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(u12.translateMaintFreq(freq), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = if (sel) Color(0xFF101612) else TacticalTextPrimary)
+                                }
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                        Surface(
+                            color = Color(0xFFFFB224).copy(alpha = 0.22f),
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, Color(0xFFFFB224)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onTriggerBreakdown(BreakdownEventType.POWER_OUTAGE) }
+                                .testTag("cmd_trigger_outage_btn")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(u12.maintTriggerOutage, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFFFFD070))
+                            }
+                        }
+                        Surface(
+                            color = TacticalSurfaceElevated,
+                            shape = RoundedCornerShape(8.dp),
+                            border = BorderStroke(1.dp, TacticalCyan.copy(alpha = 0.7f)),
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .clickable { onTriggerBreakdown(BreakdownEventType.EQUIPMENT_MALFUNCTION) }
+                                .testTag("cmd_trigger_fault_btn")
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(u12.maintTriggerBreakdown, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalCyan)
+                            }
+                        }
+                    }
+
+                    val activeEvents = maint?.activeEvents.orEmpty()
+                    if (activeEvents.isEmpty()) {
+                        Text(u12.maintNoActiveIssues, style = MaterialTheme.typography.labelSmall, color = TacticalTextSecondary)
+                    } else {
+                        activeEvents.forEach { ev ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "${u12.translateBreakdown(ev.type)} · ${(ev.progress * 100f).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = TacticalTextPrimary
+                                    )
+                                }
+                                Surface(
+                                    color = TacticalOlive,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { onDispatchRepair(ev.id) }
+                                        .testTag("cmd_dispatch_repair_${ev.id}")
+                                ) {
+                                    Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 12.dp)) {
+                                        Text(u12.maintDispatchRepair, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF101612))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

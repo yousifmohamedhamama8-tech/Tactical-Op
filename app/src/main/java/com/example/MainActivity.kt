@@ -15,6 +15,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
@@ -66,6 +67,12 @@ class MainActivity : ComponentActivity() {
             val isMainMenu = uiState.screenMode == AppScreenMode.MAIN_MENU
             val isGameplay = uiState.screenMode == AppScreenMode.GAMEPLAY
 
+            LaunchedEffect(uiState.screenMode) {
+                if (uiState.screenMode != AppScreenMode.INTRO_CINEMATIC) {
+                    GameProgressPreferences.markFirstLaunchIntroCompleted(this@MainActivity)
+                }
+            }
+
             MilitaryBaseTheme(isArabic = uiState.language == AppLanguage.ARABIC) {
                 CompositionLocalProvider(
                     LocalAppLanguage provides uiState.language,
@@ -83,10 +90,20 @@ class MainActivity : ComponentActivity() {
                             timeOfDay = uiState.timeOfDay,
                             language = uiState.language,
                             isMainMenuActive = isMainMenu || isIntro,
-                            onTelemetryUpdate = viewModel::onTelemetryUpdate
+                            onTelemetryUpdate = viewModel::onTelemetryUpdate,
+                            onRendererReady = { renderer ->
+                                viewModel.onStartCommandMeeting = renderer::startCommandMeetingAsync
+                                viewModel.onEndCommandMeeting = renderer::endCommandMeetingAsync
+                                viewModel.onTriggerOfficialVisit = renderer::triggerOfficialVisitAsync
+                                viewModel.onCompleteOfficialVisit = renderer::completeOfficialVisitAsync
+                                viewModel.onTriggerBreakdown = renderer::triggerMaintenanceBreakdownAsync
+                                viewModel.onDispatchRepair = renderer::dispatchMaintenanceRepairAsync
+                                viewModel.onSetMaintenanceAuto = renderer::setMaintenanceAutoAsync
+                                viewModel.onSetMaintenanceFreq = renderer::setMaintenanceFreqAsync
+                            }
                         )
 
-                        // Phase 10: Landscape-Only Cinematic Startup Intro over the Live 3D Military Base
+                        // Phase 10 + Update 12: Landscape-Only 5-Scene Cinematic Startup Intro over the Live 3D Military Base
                         AnimatedVisibility(
                             visible = isIntro,
                             enter = fadeIn(tween(240)),
@@ -94,7 +111,10 @@ class MainActivity : ComponentActivity() {
                         ) {
                             IronBaseIntroOverlay(
                                 introElapsedSec = uiState.introElapsedSec,
-                                onSkip = viewModel::skipOrFinishIntro
+                                onSkip = {
+                                    GameProgressPreferences.markFirstLaunchIntroCompleted(this@MainActivity)
+                                    viewModel.skipOrFinishIntro()
+                                }
                             )
                         }
 
@@ -168,7 +188,18 @@ class MainActivity : ComponentActivity() {
                                         this@MainActivity,
                                         viewModel.uiState.value.graphicsQuality,
                                         viewModel.uiState.value.isAudioMuted,
-                                        enabled
+                                        enabled,
+                                        viewModel.uiState.value.introPlayMode
+                                    )
+                                },
+                                onSetIntroPlayMode = { mode ->
+                                    viewModel.setIntroPlayMode(mode)
+                                    GameProgressPreferences.saveSettingsOnly(
+                                        this@MainActivity,
+                                        viewModel.uiState.value.graphicsQuality,
+                                        viewModel.uiState.value.isAudioMuted,
+                                        viewModel.uiState.value.introCinematicEnabled,
+                                        mode
                                     )
                                 },
                                 onExitApp = {
@@ -287,7 +318,8 @@ class MainActivity : ComponentActivity() {
                                         this@MainActivity,
                                         viewModel.uiState.value.graphicsQuality,
                                         viewModel.uiState.value.isAudioMuted,
-                                        enabled
+                                        enabled,
+                                        viewModel.uiState.value.introPlayMode
                                     )
                                 },
                                 onSummonUnits = viewModel::summonUnits,
@@ -310,7 +342,42 @@ class MainActivity : ComponentActivity() {
                                 onResetHudLayout = {
                                     val reset = viewModel.resetHudLayout()
                                     HudLayoutPreferences.save(this@MainActivity, reset)
-                                }
+                                },
+                                onOpenSettingsTab = viewModel::openSettingsTab,
+                                onSetRainIntensity = { scale ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setRainIntensityScale(scale))
+                                },
+                                onSetWindIntensity = { scale ->
+                                    WeatherPreferences.save(this@MainActivity, viewModel.setWindIntensityScale(scale))
+                                },
+                                onResetWeather = {
+                                    WeatherPreferences.save(this@MainActivity, viewModel.resetWeather())
+                                },
+                                onSetIntroPlayMode = { mode ->
+                                    viewModel.setIntroPlayMode(mode)
+                                    GameProgressPreferences.saveSettingsOnly(
+                                        this@MainActivity,
+                                        viewModel.uiState.value.graphicsQuality,
+                                        viewModel.uiState.value.isAudioMuted,
+                                        viewModel.uiState.value.introCinematicEnabled,
+                                        mode
+                                    )
+                                },
+                                onExecuteHudAction = { action ->
+                                    viewModel.executeHudButtonAction(action)
+                                },
+                                onExitApp = {
+                                    persistAllState()
+                                    finish()
+                                },
+                                onStartCommandMeeting = viewModel::startCommandMeeting,
+                                onEndCommandMeeting = viewModel::endCommandMeeting,
+                                onTriggerOfficialVisit = viewModel::triggerOfficialVisit,
+                                onCompleteOfficialVisit = viewModel::completeOfficialVisit,
+                                onTriggerBreakdown = viewModel::triggerMaintenanceBreakdown,
+                                onDispatchRepair = viewModel::dispatchMaintenanceRepair,
+                                onSetMaintenanceAuto = viewModel::setMaintenanceAutoEvents,
+                                onSetMaintenanceFreq = viewModel::setMaintenanceFrequency
                             )
                         }
                     }
@@ -351,7 +418,8 @@ class MainActivity : ComponentActivity() {
             sectorId = saved.sectorId,
             graphicsQuality = saved.graphicsQuality,
             isAudioMuted = saved.isAudioMuted,
-            introCinematicEnabled = saved.introCinematicEnabled
+            introCinematicEnabled = saved.introCinematicEnabled,
+            introPlayMode = saved.introPlayMode
         )
     }
 
@@ -383,7 +451,8 @@ class MainActivity : ComponentActivity() {
                 this,
                 progress.graphicsQuality,
                 progress.isAudioMuted,
-                progress.introCinematicEnabled
+                progress.introCinematicEnabled,
+                progress.introPlayMode
             )
         }
     }
