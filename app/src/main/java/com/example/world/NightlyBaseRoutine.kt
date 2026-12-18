@@ -568,7 +568,7 @@ class NightlyBaseRoutineCoordinator {
     }
 
     private fun sendSoldierToBarracks(npc: NpcSoldier) {
-        val bed = claimUniqueBed(npc.id) ?: return
+        val bed = claimUniqueBed(npc.id, npc.unitId) ?: return
         npc.assignedBed = bed
         npc.sitBeforeSleepSec = if (!bed.isUpperBunk && (npc.id.hashCode() and 1) == 0) 3.2f else 0f
         npc.routeQueue.clear()
@@ -579,8 +579,18 @@ class NightlyBaseRoutineCoordinator {
         npc.nightState = NpcNightState.MOVING_TO_BARRACKS_DOOR
     }
 
-    private fun claimUniqueBed(npcId: String): BarracksBedSlot? {
+    private fun claimUniqueBed(npcId: String, unitId: BaseUnitId? = null): BarracksBedSlot? {
         bedSlots.firstOrNull { it.occupantNpcId == npcId }?.let { return it }
+        // Update 13: Prioritize beds inside the soldier's own dedicated unit barracks building!
+        if (unitId != null) {
+            val preferredBarracks = UnitBarracksRegistry.assignmentFor(unitId).barracksId
+            val unitBed = bedSlots.firstOrNull { it.barracksId == preferredBarracks && !it.isUpperBunk && it.occupantNpcId == null }
+                ?: bedSlots.firstOrNull { it.barracksId == preferredBarracks && it.occupantNpcId == null }
+            if (unitBed != null) {
+                unitBed.occupantNpcId = npcId
+                return unitBed
+            }
+        }
         val freeBed = bedSlots.firstOrNull { !it.isUpperBunk && it.occupantNpcId == null }
             ?: bedSlots.firstOrNull { it.occupantNpcId == null }
             ?: return null
@@ -666,20 +676,30 @@ class NightlyBaseRoutineCoordinator {
          * across all 4 enterable Barracks buildings (BARRACKS 01..04).
          */
         fun buildBarracksBedCatalog(): List<BarracksBedSlot> {
-            val list = ArrayList<BarracksBedSlot>(32)
+            val list = ArrayList<BarracksBedSlot>(64)
+            // Original 4 main barracks (24m x 11.5m) + 5 dedicated unit barracks annexes (18m x 8.5m)
             val barracksDefs = listOf(
                 Triple("barracks_1", -105f to -15f, 0f),
                 Triple("barracks_2", -67f to -15f, 0f),
                 Triple("barracks_3", -105f to 22f, 180f),
-                Triple("barracks_4", -67f to 22f, 180f)
+                Triple("barracks_4", -67f to 22f, 180f),
+                Triple("barracks_5", -105f to -31.5f, 0f),
+                Triple("barracks_6", -67f to -31.5f, 0f),
+                Triple("barracks_7", -105f to 36.5f, 180f),
+                Triple("barracks_8", -67f to 36.5f, 180f),
+                Triple("barracks_9", -126.5f to 3.5f, 90f)
             )
-            val bunkLocalXs = floatArrayOf(-8.2f, -4.4f, 4.4f, 8.2f)
-            val innerD = 11.5f - 0.8f // 10.7f
             val floorY = 0.57f
             val lowerMattressY = floorY + 0.66f // Matches addMilitaryBunkBed exact top of fitted sheet
             val upperMattressY = floorY + 1.80f
 
             for ((barracksId, center, yawDeg) in barracksDefs) {
+                val isAnnex = barracksId in setOf("barracks_5", "barracks_6", "barracks_7", "barracks_8", "barracks_9")
+                val bunkLocalXs = if (isAnnex) floatArrayOf(-5.8f, -2.4f, 2.4f, 5.8f) else floatArrayOf(-8.2f, -4.4f, 4.4f, 8.2f)
+                val innerD = if (isAnnex) 8.5f - 0.8f else 11.5f - 0.8f
+                val doorOutDist = if (isAnnex) 5.6f else 7.2f
+                val doorInDist = if (isAnnex) 2.6f else 3.5f
+
                 val (cx, cz) = center
                 val rad = yawDeg * (PI / 180.0)
                 val cosA = cos(rad).toFloat()
@@ -687,8 +707,8 @@ class NightlyBaseRoutineCoordinator {
                 fun toWorld(lx: Float, lz: Float): Pair<Float, Float> =
                     (cx + lx * cosA + lz * sinA) to (cz - lx * sinA + lz * cosA)
 
-                val (doorOutX, doorOutZ) = toWorld(0f, 7.2f)
-                val (doorInX, doorInZ) = toWorld(0f, 3.5f)
+                val (doorOutX, doorOutZ) = toWorld(0f, doorOutDist)
+                val (doorInX, doorInZ) = toWorld(0f, doorInDist)
 
                 for ((bunkIdx, bx) in bunkLocalXs.withIndex()) {
                     val bedLocalZ = -innerD * 0.30f // -3.21f

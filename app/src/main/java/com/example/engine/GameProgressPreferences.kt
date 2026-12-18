@@ -376,6 +376,7 @@ enum class HudButtonAction(
     CAMERA("Camera", "الكاميرا", true),
     JUMP("Jump", "قفز", true),
     CROUCH("Crouch", "انحناء", true),
+    SIT("Sit", "جلوس", true),
     SPRINT("Sprint", "ركض", true),
     SALUTE("Salute", "تحية", true),
     FIRE("Fire", "إطلاق", true),
@@ -383,7 +384,81 @@ enum class HudButtonAction(
     RELOAD("Reload", "تلقيم", true),
     MAP("Map", "الخريطة", true),
     WEAPON("Weapon", "السلاح", true),
+    SUMMON("Summon", "استدعاء", true),
+    SETTINGS("Settings", "الإعدادات", false),
+    MINIMAP("Minimap", "المصغرة", false),
     JOYSTICK("Move Stick", "عصا الحركة", false)
+}
+
+/**
+ * Update 13 Part 3: Per-button customizable layout configuration (position, size scale, transparency).
+ * Both visible rendering size and interactive touch hitbox scale 1-to-1 from [scale] (with >= 48.dp floor).
+ */
+data class HudButtonConfig(
+    val action: HudButtonAction,
+    val xFrac: Float,
+    val yFrac: Float,
+    val scale: Float = 1.0f,
+    val alpha: Float = 0.94f
+) {
+    fun clamped(): HudButtonConfig = copy(
+        xFrac = xFrac.coerceIn(MIN_X_FRAC, MAX_X_FRAC),
+        yFrac = yFrac.coerceIn(MIN_Y_FRAC, MAX_Y_FRAC),
+        scale = scale.coerceIn(MIN_SCALE, MAX_SCALE),
+        alpha = alpha.coerceIn(MIN_ALPHA, MAX_ALPHA)
+    )
+
+    fun effectiveHitboxDp(baseDp: Float = 52f): Float =
+        (baseDp * scale.coerceIn(MIN_SCALE, MAX_SCALE)).coerceAtLeast(48f)
+
+    companion object {
+        const val MIN_X_FRAC = 0.06f
+        const val MAX_X_FRAC = 0.94f
+        const val MIN_Y_FRAC = 0.10f
+        const val MAX_Y_FRAC = 0.90f
+        const val MIN_SCALE = 0.78f
+        const val MAX_SCALE = 1.45f
+        const val MIN_ALPHA = 0.35f
+        const val MAX_ALPHA = 1.0f
+
+        /** Editable gameplay controls shown in the Update 13 full per-button HUD layout editor. */
+        val EDITABLE_ACTIONS: List<HudButtonAction> = listOf(
+            HudButtonAction.JOYSTICK,
+            HudButtonAction.JUMP,
+            HudButtonAction.CROUCH,
+            HudButtonAction.SIT,
+            HudButtonAction.SPRINT,
+            HudButtonAction.INTERACT,
+            HudButtonAction.SALUTE,
+            HudButtonAction.WEAPON,
+            HudButtonAction.FIRE,
+            HudButtonAction.AIM,
+            HudButtonAction.RELOAD,
+            HudButtonAction.CAMERA,
+            HudButtonAction.SUMMON,
+            HudButtonAction.SETTINGS,
+            HudButtonAction.MINIMAP
+        )
+
+        fun defaultFor(action: HudButtonAction): HudButtonConfig = when (action) {
+            HudButtonAction.JOYSTICK -> HudButtonConfig(action, 0.12f, 0.76f, 1.0f, 0.94f)
+            HudButtonAction.INTERACT -> HudButtonConfig(action, 0.50f, 0.78f, 1.0f, 0.96f)
+            HudButtonAction.WEAPON -> HudButtonConfig(action, 0.62f, 0.68f, 1.0f, 0.94f)
+            HudButtonAction.SIT -> HudButtonConfig(action, 0.69f, 0.68f, 1.0f, 0.94f)
+            HudButtonAction.CROUCH -> HudButtonConfig(action, 0.76f, 0.68f, 1.0f, 0.94f)
+            HudButtonAction.SALUTE -> HudButtonConfig(action, 0.62f, 0.84f, 1.0f, 0.94f)
+            HudButtonAction.SPRINT -> HudButtonConfig(action, 0.69f, 0.84f, 1.0f, 0.94f)
+            HudButtonAction.JUMP -> HudButtonConfig(action, 0.76f, 0.84f, 1.0f, 0.96f)
+            HudButtonAction.RELOAD -> HudButtonConfig(action, 0.62f, 0.52f, 1.0f, 0.94f)
+            HudButtonAction.AIM -> HudButtonConfig(action, 0.69f, 0.52f, 1.0f, 0.94f)
+            HudButtonAction.FIRE -> HudButtonConfig(action, 0.76f, 0.52f, 1.08f, 0.96f)
+            HudButtonAction.SUMMON -> HudButtonConfig(action, 0.68f, 0.12f, 1.0f, 0.94f)
+            HudButtonAction.CAMERA -> HudButtonConfig(action, 0.80f, 0.12f, 1.0f, 0.94f)
+            HudButtonAction.SETTINGS -> HudButtonConfig(action, 0.91f, 0.12f, 1.0f, 0.94f)
+            HudButtonAction.MINIMAP -> HudButtonConfig(action, 0.89f, 0.77f, 1.0f, 0.94f)
+            HudButtonAction.MAP -> HudButtonConfig(action, 0.89f, 0.77f, 1.0f, 0.94f)
+        }
+    }
 }
 
 data class HudDuplicateButton(
@@ -423,8 +498,8 @@ class HudActionDebouncer(private val minIntervalMs: Long = 95L) {
 }
 
 /**
- * Update 11 + Update 12 Part 3: User-customizable HUD layout with safe anti-overlap clamping,
- * button scale, transparency, spacing, camera sensitivity, safe button duplication, and Restore Defaults.
+ * Update 11 + Update 12 + Update 13 Part 3: User-customizable HUD layout with per-button position/size/alpha,
+ * safe anti-overlap clamping, camera sensitivity, safe button duplication, and Restore Defaults.
  */
 data class HudCustomLayout(
     val buttonScale: Float = 1.0f,
@@ -436,8 +511,35 @@ data class HudCustomLayout(
     val minimapOffset: HudControlOffset = HudControlOffset(),
     val summonBtnOffset: HudControlOffset = HudControlOffset(),
     val buttonSpacingDp: Float = 8f,
-    val duplicateButtons: List<HudDuplicateButton> = emptyList()
+    val duplicateButtons: List<HudDuplicateButton> = emptyList(),
+    val buttonConfigs: Map<HudButtonAction, HudButtonConfig> = emptyMap()
 ) {
+    fun configFor(action: HudButtonAction): HudButtonConfig {
+        val custom = buttonConfigs[action]
+        if (custom != null) return custom.clamped()
+        val base = HudButtonConfig.defaultFor(action)
+        return base.copy(
+            scale = if (action == HudButtonAction.JOYSTICK) joystickScale else base.scale * buttonScale,
+            alpha = buttonAlpha
+        ).clamped()
+    }
+
+    fun hasCustomPerButtonOverrides(): Boolean = buttonConfigs.isNotEmpty()
+
+    fun updateButtonConfig(action: HudButtonAction, updater: (HudButtonConfig) -> HudButtonConfig): HudCustomLayout {
+        val current = configFor(action)
+        val updated = updater(current).clamped()
+        val nextMap = HashMap(buttonConfigs)
+        nextMap[action] = updated
+        return copy(buttonConfigs = nextMap).clamped()
+    }
+
+    fun resetButtonConfig(action: HudButtonAction): HudCustomLayout {
+        val nextMap = HashMap(buttonConfigs)
+        nextMap.remove(action)
+        return copy(buttonConfigs = nextMap).clamped()
+    }
+
     fun clamped(): HudCustomLayout = HudCustomLayout(
         buttonScale = buttonScale.coerceIn(0.82f, 1.28f),
         buttonAlpha = buttonAlpha.coerceIn(0.45f, 1.0f),
@@ -451,7 +553,8 @@ data class HudCustomLayout(
         duplicateButtons = duplicateButtons
             .filter { it.action.isSafeToDuplicate }
             .take(MAX_DUPLICATES)
-            .map { it.clamped() }
+            .map { it.clamped() },
+        buttonConfigs = buttonConfigs.mapValues { (_, cfg) -> cfg.clamped() }
     )
 
     fun addDuplicate(action: HudButtonAction): HudCustomLayout {
@@ -498,6 +601,8 @@ object HudLayoutPreferences {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val rawDups = prefs.getString("dup_buttons_v12", "") ?: ""
         val parsedDups = deserializeDuplicates(rawDups)
+        val rawBtnCfgs = prefs.getString("btn_configs_v13", "") ?: ""
+        val parsedBtnCfgs = deserializeButtonConfigs(rawBtnCfgs)
         return HudCustomLayout(
             buttonScale = prefs.getFloat("btn_scale", 1.0f),
             buttonAlpha = prefs.getFloat("btn_alpha", 0.92f),
@@ -508,7 +613,8 @@ object HudLayoutPreferences {
             minimapOffset = HudControlOffset(prefs.getFloat("map_x", 0f), prefs.getFloat("map_y", 0f)),
             summonBtnOffset = HudControlOffset(prefs.getFloat("sum_x", 0f), prefs.getFloat("sum_y", 0f)),
             buttonSpacingDp = prefs.getFloat("btn_spacing_dp", 8f),
-            duplicateButtons = parsedDups
+            duplicateButtons = parsedDups,
+            buttonConfigs = parsedBtnCfgs
         ).clamped()
     }
 
@@ -530,7 +636,30 @@ object HudLayoutPreferences {
             .putFloat("sum_y", safe.summonBtnOffset.yDp)
             .putFloat("btn_spacing_dp", safe.buttonSpacingDp)
             .putString("dup_buttons_v12", serializeDuplicates(safe.duplicateButtons))
+            .putString("btn_configs_v13", serializeButtonConfigs(safe.buttonConfigs))
             .apply()
+    }
+
+    fun serializeButtonConfigs(map: Map<HudButtonAction, HudButtonConfig>): String {
+        return map.values.joinToString(";") { c ->
+            "${c.action.name}|${c.xFrac}|${c.yFrac}|${c.scale}|${c.alpha}"
+        }
+    }
+
+    fun deserializeButtonConfigs(raw: String): Map<HudButtonAction, HudButtonConfig> {
+        if (raw.isBlank()) return emptyMap()
+        val out = LinkedHashMap<HudButtonAction, HudButtonConfig>()
+        raw.split(";").forEach { entry ->
+            val parts = entry.split("|")
+            if (parts.size < 5) return@forEach
+            val action = HudButtonAction.entries.firstOrNull { it.name == parts[0] } ?: return@forEach
+            val x = parts[1].toFloatOrNull() ?: return@forEach
+            val y = parts[2].toFloatOrNull() ?: return@forEach
+            val sc = parts[3].toFloatOrNull() ?: 1.0f
+            val al = parts[4].toFloatOrNull() ?: 0.94f
+            out[action] = HudButtonConfig(action, x, y, sc, al).clamped()
+        }
+        return out
     }
 
     fun serializeDuplicates(list: List<HudDuplicateButton>): String {

@@ -5,6 +5,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -78,6 +79,7 @@ import com.example.engine.AdvancedGraphicsSettings
 import com.example.engine.EffectsQualitySetting
 import com.example.engine.GraphicsQuality
 import com.example.engine.HudButtonAction
+import com.example.engine.HudButtonConfig
 import com.example.engine.HudControlOffset
 import com.example.engine.HudCustomLayout
 import com.example.engine.IntroPlayMode
@@ -1133,9 +1135,14 @@ private fun ControlsAndHudSettingsTab(
 }
 
 /**
- * Update 11 Part 2: Interactive Live-Preview HUD Customizer over the live 3D military base.
- * Drag Joystick, Action Cluster, Minimap, and Summon Units controls with anti-overlap bounds clamping,
- * tune size/opacity/sensitivity live, and Save or Restore Defaults.
+ * Update 13 Part 3: Full Per-Button Interactive Landscape HUD Customization Editor.
+ * - Tap any gameplay button (Joystick, Jump, Crouch, Sit, Sprint, Interact, Salute, Weapon, Fire, Aim,
+ *   Reload, Camera, Summon, Settings, Minimap) to select it.
+ * - Drag freely anywhere inside safe screen bounds (strictly clamped so no button can leave the viewport).
+ * - Adjust individual Size (-/+ and slider, synced 1-to-1 with interactive touch hitbox >= 48.dp) and Transparency.
+ * - Restore Selected button, Reset All to defaults, Save Layout (persisted across restarts), or Cancel (discard draft).
+ * - Optional Safe Button Duplicator strip (excludes Movement Joystick).
+ * - Blocks all underlying gameplay touch inputs while open.
  */
 @Composable
 fun HudLayoutCustomizerOverlay(
@@ -1152,56 +1159,260 @@ fun HudLayoutCustomizerOverlay(
     BackHandler(onBack = onClose)
 
     var draft by remember(initialLayout) { mutableStateOf(initialLayout.clamped()) }
+    var selectedAction by remember { mutableStateOf<HudButtonAction?>(HudButtonAction.JUMP) }
     var selectedDupId by remember { mutableStateOf<String?>(null) }
+    var showDuplicatorStrip by remember { mutableStateOf(false) }
     val selectedDup = draft.duplicateButtons.firstOrNull { it.id == selectedDupId }
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
         BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
-                .background(Color(0x66040806))
-                .padding(10.dp)
+                .background(Color(0x88050A08))
                 .testTag("hud_layout_customizer_overlay")
         ) {
             val containerWpx = with(density) { maxWidth.toPx().coerceAtLeast(1f) }
             val containerHpx = with(density) { maxHeight.toPx().coerceAtLeast(1f) }
 
-            // Top Center Editor Bar: Save / Restore / Sliders / Safe Duplicate Picker
+            // Background touch blocker: prevents any tap/drag from leaking to gameplay camera or controls
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(Unit) {
+                        detectTapGestures {
+                            selectedAction = null
+                            selectedDupId = null
+                        }
+                    }
+            )
+
+            // All Editable Primary Gameplay Controls positioned on the live landscape canvas
+            HudButtonConfig.EDITABLE_ACTIONS.forEach { action ->
+                val cfg = draft.configFor(action)
+                val isSelected = selectedDupId == null && selectedAction == action
+                val isCircle = action == HudButtonAction.JOYSTICK ||
+                    action == HudButtonAction.JUMP ||
+                    action == HudButtonAction.CROUCH ||
+                    action == HudButtonAction.SIT ||
+                    action == HudButtonAction.SPRINT ||
+                    action == HudButtonAction.SALUTE ||
+                    action == HudButtonAction.WEAPON ||
+                    action == HudButtonAction.FIRE ||
+                    action == HudButtonAction.AIM ||
+                    action == HudButtonAction.RELOAD
+
+                val baseSizeDp = when (action) {
+                    HudButtonAction.JOYSTICK -> 96f
+                    HudButtonAction.MINIMAP -> 88f
+                    HudButtonAction.INTERACT -> 62f
+                    HudButtonAction.SUMMON, HudButtonAction.CAMERA, HudButtonAction.SETTINGS -> 54f
+                    else -> 52f
+                }
+                val boxSizeDp = cfg.effectiveHitboxDp(baseSizeDp).dp
+                val boxWidthDp = when (action) {
+                    HudButtonAction.INTERACT -> (112f * cfg.scale).coerceAtLeast(84f).dp
+                    HudButtonAction.SUMMON, HudButtonAction.CAMERA, HudButtonAction.SETTINGS -> (88f * cfg.scale).coerceAtLeast(64f).dp
+                    else -> boxSizeDp
+                }
+                val halfWpx = with(density) { (boxWidthDp * 0.5f).toPx() }
+                val halfHpx = with(density) { (boxSizeDp * 0.5f).toPx() }
+                val posX = (cfg.xFrac * containerWpx - halfWpx).roundToInt()
+                val posY = (cfg.yFrac * containerHpx - halfHpx).roundToInt()
+
+                val accent = when {
+                    isSelected -> DesertGold
+                    action == HudButtonAction.JOYSTICK -> DesertGold
+                    action == HudButtonAction.MINIMAP -> TacticalCyan
+                    action == HudButtonAction.FIRE -> Color(0xFFFF7A59)
+                    action == HudButtonAction.SUMMON || action == HudButtonAction.CAMERA || action == HudButtonAction.SETTINGS -> TacticalCyan
+                    else -> TacticalOlive
+                }
+
+                Surface(
+                    color = if (isSelected) DesertGold.copy(alpha = 0.34f * cfg.alpha) else TacticalSurfaceElevated.copy(alpha = 0.72f * cfg.alpha),
+                    shape = if (isCircle) CircleShape else RoundedCornerShape(12.dp),
+                    border = BorderStroke(if (isSelected) 2.5.dp else 1.4.dp, accent),
+                    modifier = Modifier
+                        .offset { IntOffset(posX, posY) }
+                        .size(width = boxWidthDp, height = boxSizeDp)
+                        .clickable {
+                            selectedDupId = null
+                            selectedAction = action
+                        }
+                        .pointerInput(action, containerWpx, containerHpx) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    selectedDupId = null
+                                    selectedAction = action
+                                }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                val dxFrac = dragAmount.x / containerWpx
+                                val dyFrac = dragAmount.y / containerHpx
+                                val dxDp = with(density) { dragAmount.x.toDp().value }
+                                val dyDp = with(density) { dragAmount.y.toDp().value }
+                                var next = draft.updateButtonConfig(action) { cur ->
+                                    cur.copy(
+                                        xFrac = cur.xFrac + dxFrac,
+                                        yFrac = cur.yFrac + dyFrac
+                                    )
+                                }
+                                // Keep legacy cluster offsets synced cleanly for Joystick, Minimap, and Action Cluster
+                                next = when (action) {
+                                    HudButtonAction.JOYSTICK -> next.copy(
+                                        joystickOffset = HudControlOffset(
+                                            next.joystickOffset.xDp + dxDp,
+                                            next.joystickOffset.yDp + dyDp
+                                        )
+                                    ).clamped()
+                                    HudButtonAction.MINIMAP -> next.copy(
+                                        minimapOffset = HudControlOffset(
+                                            next.minimapOffset.xDp + dxDp,
+                                            next.minimapOffset.yDp + dyDp
+                                        )
+                                    ).clamped()
+                                    HudButtonAction.JUMP, HudButtonAction.CROUCH, HudButtonAction.SIT,
+                                    HudButtonAction.SPRINT, HudButtonAction.SALUTE, HudButtonAction.WEAPON -> next.copy(
+                                        actionClusterOffset = HudControlOffset(
+                                            next.actionClusterOffset.xDp + dxDp * 0.5f,
+                                            next.actionClusterOffset.yDp + dyDp * 0.5f
+                                        )
+                                    ).clamped()
+                                    else -> next
+                                }
+                                draft = next
+                            }
+                        }
+                        .testTag("customizer_btn_${action.name.lowercase()}")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text(
+                                text = if (isAr) action.labelAr else action.labelEn,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isSelected) DesertGold else Color.White,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            if (isSelected) {
+                                Text(
+                                    text = "${(cfg.scale * 100f).roundToInt()}%",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                    fontWeight = FontWeight.Bold,
+                                    color = TacticalCyan
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Draggable Individual Duplicated Buttons (Freely positionable across the landscape screen)
+            draft.duplicateButtons.forEach { dup ->
+                val isSelected = dup.id == selectedDupId
+                val btnSizeDp = (52f * dup.scale).coerceAtLeast(48f).dp
+                val halfSizePx = with(density) { (btnSizeDp * 0.5f).toPx() }
+                val posX = (dup.xFrac * containerWpx - halfSizePx).roundToInt()
+                val posY = (dup.yFrac * containerHpx - halfSizePx).roundToInt()
+                Surface(
+                    color = if (isSelected) DesertGold.copy(alpha = 0.85f * dup.alpha) else TacticalCyan.copy(alpha = 0.35f * dup.alpha),
+                    shape = CircleShape,
+                    border = BorderStroke(if (isSelected) 2.5.dp else 1.5.dp, if (isSelected) DesertGold else TacticalCyan),
+                    modifier = Modifier
+                        .offset { IntOffset(posX, posY) }
+                        .size(btnSizeDp)
+                        .clickable {
+                            selectedAction = null
+                            selectedDupId = dup.id
+                        }
+                        .pointerInput(dup.id, containerWpx, containerHpx) {
+                            detectDragGestures(
+                                onDragStart = {
+                                    selectedAction = null
+                                    selectedDupId = dup.id
+                                }
+                            ) { change, dragAmount ->
+                                change.consume()
+                                val dxFrac = dragAmount.x / containerWpx
+                                val dyFrac = dragAmount.y / containerHpx
+                                draft = draft.updateDuplicate(dup.id) { cur ->
+                                    cur.copy(
+                                        xFrac = cur.xFrac + dxFrac,
+                                        yFrac = cur.yFrac + dyFrac
+                                    )
+                                }
+                            }
+                        }
+                        .testTag("customizer_dup_handle_${dup.id}")
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(3.dp)) {
+                        Text(
+                            text = if (isAr) dup.action.labelAr else dup.action.labelEn,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = if (isSelected) Color(0xFF101612) else Color.White,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+
+            // Compact Floating Top Editor Inspector Bar (Move / Resize / Transparency / Restore Selected / Reset All / Save / Cancel)
             CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
                 Surface(
                     color = TacticalSurfaceElevated.copy(alpha = 0.96f),
                     shape = RoundedCornerShape(14.dp),
                     border = BorderStroke(1.5.dp, DesertGold),
+                    shadowElevation = 10.dp,
                     modifier = Modifier
                         .align(Alignment.TopCenter)
-                        .fillMaxWidth(0.86f)
+                        .padding(top = 8.dp)
+                        .fillMaxWidth(0.92f)
+                        .testTag("customizer_inspector_bar")
                 ) {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                     ) {
+                        // Row 1: Selected control info + Save / Reset All / Duplicate Toggle / Cancel
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
+                                val selAct = selectedAction
+                                val headerTitle = when {
+                                    selectedDup != null -> {
+                                        val lbl = if (isAr) selectedDup.action.labelAr else selectedDup.action.labelEn
+                                        "${if (isAr) "زر مكرر" else "DUPLICATE"}: $lbl"
+                                    }
+                                    selAct != null -> {
+                                        val cfg = draft.configFor(selAct)
+                                        val lbl = if (isAr) selAct.labelAr else selAct.labelEn
+                                        "$lbl  ·  X:${(cfg.xFrac * 100).roundToInt()}% Y:${(cfg.yFrac * 100).roundToInt()}%  ·  ${cfg.effectiveHitboxDp().roundToInt()}dp"
+                                    }
+                                    else -> strings.u11.hudCustomizerTitle
+                                }
                                 Text(
-                                    text = "${strings.u11.hudCustomizerTitle} · ${u12.hudDupCountFmt}: ${draft.duplicateButtons.size}/${HudCustomLayout.MAX_DUPLICATES}",
-                                    style = MaterialTheme.typography.titleSmall,
+                                    text = headerTitle,
+                                    style = MaterialTheme.typography.labelLarge,
                                     fontWeight = FontWeight.ExtraBold,
                                     color = DesertGold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
-                                    text = u12.hudDupAddHint,
+                                    text = if (isAr) "اضغط على أي زر لتحديده واسحبه لتحريكه بحرية" else "Tap any control to select · Drag to reposition · Resize & opacity sync hitbox 1:1",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = TacticalTextSecondary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (selectedDup != null) {
                                     Surface(
@@ -1226,7 +1437,61 @@ fun HudLayoutCustomizerOverlay(
                                             Text(u12.hudDupDeleteBtn, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = Color(0xFFFFB4A8))
                                         }
                                     }
+                                } else if (selectedAction != null) {
+                                    Surface(
+                                        color = TacticalSurface,
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.65f)),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                val act = selectedAction ?: return@clickable
+                                                draft = draft.resetButtonConfig(act)
+                                            }
+                                            .testTag("customizer_restore_selected_btn")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            modifier = Modifier.padding(horizontal = 10.dp)
+                                        ) {
+                                            Icon(Icons.Filled.RestartAlt, contentDescription = null, tint = DesertGold, modifier = Modifier.size(16.dp))
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text(
+                                                text = if (isAr) "إعادة الزر" else "RESTORE BTN",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = DesertGold
+                                            )
+                                        }
+                                    }
                                 }
+
+                                Surface(
+                                    color = if (showDuplicatorStrip) TacticalCyan.copy(alpha = 0.24f) else TacticalSurface,
+                                    shape = RoundedCornerShape(8.dp),
+                                    border = BorderStroke(1.dp, TacticalCyan.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .clickable { showDuplicatorStrip = !showDuplicatorStrip }
+                                        .testTag("customizer_toggle_dup_btn")
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                    ) {
+                                        Icon(Icons.Filled.AddCircleOutline, contentDescription = null, tint = TacticalCyan, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(
+                                            text = "+${draft.duplicateButtons.size}/${HudCustomLayout.MAX_DUPLICATES}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TacticalCyan
+                                        )
+                                    }
+                                }
+
                                 Surface(
                                     color = TacticalSurface,
                                     shape = RoundedCornerShape(8.dp),
@@ -1247,9 +1512,15 @@ fun HudLayoutCustomizerOverlay(
                                     ) {
                                         Icon(Icons.Filled.RestartAlt, contentDescription = null, tint = TacticalCyan, modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(u12.hudRestoreOriginalBtn, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = TacticalCyan)
+                                        Text(
+                                            text = if (isAr) "إعادة الكل" else "RESET ALL",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = TacticalCyan
+                                        )
                                     }
                                 }
+
                                 Surface(
                                     color = DesertGold,
                                     shape = RoundedCornerShape(8.dp),
@@ -1268,9 +1539,15 @@ fun HudLayoutCustomizerOverlay(
                                     ) {
                                         Icon(Icons.Filled.Save, contentDescription = null, tint = Color(0xFF101612), modifier = Modifier.size(16.dp))
                                         Spacer(modifier = Modifier.width(4.dp))
-                                        Text(strings.u11.btnSaveHudLayout, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.ExtraBold, color = Color(0xFF101612))
+                                        Text(
+                                            text = strings.u11.btnSaveHudLayout,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            color = Color(0xFF101612)
+                                        )
                                     }
                                 }
+
                                 IconButton(
                                     onClick = onClose,
                                     modifier = Modifier.testTag("customizer_close_btn")
@@ -1280,218 +1557,190 @@ fun HudLayoutCustomizerOverlay(
                             }
                         }
 
-                        // Safe Button Duplicator Row (explicitly excludes JOYSTICK)
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        // Row 2: Selected Button Per-Control Size (- / + / Slider) & Transparency Controls
+                        val selAct = selectedAction
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            items(HudButtonAction.entries.filter { it.isSafeToDuplicate }) { action ->
-                                val canAdd = draft.duplicateButtons.size < HudCustomLayout.MAX_DUPLICATES
-                                Surface(
-                                    color = if (canAdd) TacticalSurface else Color(0x33121815),
-                                    shape = RoundedCornerShape(8.dp),
-                                    border = BorderStroke(1.dp, if (canAdd) DesertGold.copy(alpha = 0.65f) else TacticalBorder),
-                                    modifier = Modifier
-                                        .height(48.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .clickable(enabled = canAdd) {
-                                            val updated = draft.addDuplicate(action)
-                                            draft = updated
-                                            selectedDupId = updated.duplicateButtons.lastOrNull()?.id
-                                        }
-                                        .testTag("customizer_add_dup_${action.name.lowercase()}")
-                                ) {
+                            when {
+                                selectedDup != null -> {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${u12.hudDupSelectedScale}: ${(selectedDup.scale * 100).roundToInt()}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = DesertGold
+                                        )
+                                        Slider(
+                                            value = selectedDup.scale,
+                                            onValueChange = { sc ->
+                                                draft = draft.updateDuplicate(selectedDup.id) { it.copy(scale = sc) }
+                                            },
+                                            valueRange = 0.80f..1.35f,
+                                            colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold),
+                                            modifier = Modifier.testTag("customizer_dup_scale_slider")
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${u12.hudDupSelectedAlpha}: ${(selectedDup.alpha * 100).roundToInt()}%",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = TacticalCyan
+                                        )
+                                        Slider(
+                                            value = selectedDup.alpha,
+                                            onValueChange = { al ->
+                                                draft = draft.updateDuplicate(selectedDup.id) { it.copy(alpha = al) }
+                                            },
+                                            valueRange = 0.40f..1.0f,
+                                            colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan),
+                                            modifier = Modifier.testTag("customizer_dup_alpha_slider")
+                                        )
+                                    }
+                                }
+                                selAct != null -> {
+                                    val cfg = draft.configFor(selAct)
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                        modifier = Modifier.weight(1.25f)
                                     ) {
-                                        Icon(Icons.Filled.AddCircleOutline, contentDescription = null, tint = DesertGold, modifier = Modifier.size(15.dp))
+                                        Surface(
+                                            color = TacticalSurface,
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.65f)),
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    val nextScale = (cfg.scale - 0.08f).coerceIn(HudButtonConfig.MIN_SCALE, HudButtonConfig.MAX_SCALE)
+                                                    draft = draft.updateButtonConfig(selAct) { it.copy(scale = nextScale) }
+                                                        .let { if (selAct == HudButtonAction.JOYSTICK) it.copy(joystickScale = nextScale).clamped() else it }
+                                                }
+                                                .testTag("customizer_scale_minus_btn")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("-", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = DesertGold)
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "${strings.u11.labelButtonSize}: ${(cfg.scale * 100f).roundToInt()}%",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = DesertGold
+                                            )
+                                            Slider(
+                                                value = cfg.scale,
+                                                onValueChange = { sc ->
+                                                    draft = draft.updateButtonConfig(selAct) { it.copy(scale = sc) }
+                                                        .let { if (selAct == HudButtonAction.JOYSTICK) it.copy(joystickScale = sc).clamped() else it }
+                                                },
+                                                valueRange = HudButtonConfig.MIN_SCALE..HudButtonConfig.MAX_SCALE,
+                                                colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold),
+                                                modifier = Modifier.testTag("customizer_btn_scale_slider")
+                                            )
+                                        }
+                                        Surface(
+                                            color = TacticalSurface,
+                                            shape = RoundedCornerShape(8.dp),
+                                            border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.65f)),
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .clickable {
+                                                    val nextScale = (cfg.scale + 0.08f).coerceIn(HudButtonConfig.MIN_SCALE, HudButtonConfig.MAX_SCALE)
+                                                    draft = draft.updateButtonConfig(selAct) { it.copy(scale = nextScale) }
+                                                        .let { if (selAct == HudButtonAction.JOYSTICK) it.copy(joystickScale = nextScale).clamped() else it }
+                                                }
+                                                .testTag("customizer_scale_plus_btn")
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("+", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Black, color = DesertGold)
+                                            }
+                                        }
+                                    }
+
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = if (isAr) action.labelAr else action.labelEn,
+                                            text = "${strings.u11.labelHudOpacity}: ${(cfg.alpha * 100f).roundToInt()}%",
                                             style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Bold,
-                                            color = TacticalTextPrimary
+                                            color = TacticalCyan
+                                        )
+                                        Slider(
+                                            value = cfg.alpha,
+                                            onValueChange = { al ->
+                                                draft = draft.updateButtonConfig(selAct) { it.copy(alpha = al) }
+                                            },
+                                            valueRange = HudButtonConfig.MIN_ALPHA..HudButtonConfig.MAX_ALPHA,
+                                            colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan),
+                                            modifier = Modifier.testTag("customizer_btn_alpha_slider")
+                                        )
+                                    }
+                                }
+                                else -> {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${strings.u11.labelButtonSize}: ${(draft.buttonScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = DesertGold)
+                                        Slider(
+                                            value = draft.buttonScale,
+                                            onValueChange = { draft = draft.copy(buttonScale = it, joystickScale = it).clamped() },
+                                            valueRange = 0.82f..1.28f,
+                                            colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold)
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text("${strings.u11.labelHudOpacity}: ${(draft.buttonAlpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = TacticalCyan)
+                                        Slider(
+                                            value = draft.buttonAlpha,
+                                            onValueChange = { draft = draft.copy(buttonAlpha = it).clamped() },
+                                            valueRange = 0.45f..1.0f,
+                                            colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan)
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Live Sliders: either Selected Duplicate Size/Opacity OR Global Size/Opacity/Spacing
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                            if (selectedDup != null) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${u12.hudDupSelectedScale}: ${(selectedDup.scale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = DesertGold)
-                                    Slider(
-                                        value = selectedDup.scale,
-                                        onValueChange = { sc ->
-                                            draft = draft.updateDuplicate(selectedDup.id) { it.copy(scale = sc) }
-                                        },
-                                        valueRange = 0.80f..1.35f,
-                                        colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold),
-                                        modifier = Modifier.testTag("customizer_dup_scale_slider")
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${u12.hudDupSelectedAlpha}: ${(selectedDup.alpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = TacticalCyan)
-                                    Slider(
-                                        value = selectedDup.alpha,
-                                        onValueChange = { al ->
-                                            draft = draft.updateDuplicate(selectedDup.id) { it.copy(alpha = al) }
-                                        },
-                                        valueRange = 0.40f..1.0f,
-                                        colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan),
-                                        modifier = Modifier.testTag("customizer_dup_alpha_slider")
-                                    )
-                                }
-                            } else {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${strings.u11.labelButtonSize}: ${(draft.buttonScale * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = DesertGold)
-                                    Slider(
-                                        value = draft.buttonScale,
-                                        onValueChange = { draft = draft.copy(buttonScale = it, joystickScale = it).clamped() },
-                                        valueRange = 0.82f..1.28f,
-                                        colors = SliderDefaults.colors(thumbColor = DesertGold, activeTrackColor = DesertGold)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${strings.u11.labelHudOpacity}: ${(draft.buttonAlpha * 100).roundToInt()}%", style = MaterialTheme.typography.labelSmall, color = TacticalCyan)
-                                    Slider(
-                                        value = draft.buttonAlpha,
-                                        onValueChange = { draft = draft.copy(buttonAlpha = it).clamped() },
-                                        valueRange = 0.45f..1.0f,
-                                        colors = SliderDefaults.colors(thumbColor = TacticalCyan, activeTrackColor = TacticalCyan)
-                                    )
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text("${u12.labelButtonSpacing}: ${draft.buttonSpacingDp.roundToInt()} dp", style = MaterialTheme.typography.labelSmall, color = TacticalOlive)
-                                    Slider(
-                                        value = draft.buttonSpacingDp,
-                                        onValueChange = { draft = draft.copy(buttonSpacingDp = it).clamped() },
-                                        valueRange = 4f..18f,
-                                        colors = SliderDefaults.colors(thumbColor = TacticalOlive, activeTrackColor = TacticalOlive)
-                                    )
+                        // Optional Safe Button Duplicator Row (explicitly excludes JOYSTICK)
+                        if (showDuplicatorStrip) {
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                items(HudButtonAction.entries.filter { it.isSafeToDuplicate }) { action ->
+                                    val canAdd = draft.duplicateButtons.size < HudCustomLayout.MAX_DUPLICATES
+                                    Surface(
+                                        color = if (canAdd) TacticalSurface else Color(0x33121815),
+                                        shape = RoundedCornerShape(8.dp),
+                                        border = BorderStroke(1.dp, if (canAdd) DesertGold.copy(alpha = 0.65f) else TacticalBorder),
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable(enabled = canAdd) {
+                                                val updated = draft.addDuplicate(action)
+                                                draft = updated
+                                                selectedAction = null
+                                                selectedDupId = updated.duplicateButtons.lastOrNull()?.id
+                                            }
+                                            .testTag("customizer_add_dup_${action.name.lowercase()}")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            modifier = Modifier.padding(horizontal = 10.dp)
+                                        ) {
+                                            Icon(Icons.Filled.AddCircleOutline, contentDescription = null, tint = DesertGold, modifier = Modifier.size(15.dp))
+                                            Text(
+                                                text = if (isAr) action.labelAr else action.labelEn,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold,
+                                                color = TacticalTextPrimary
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
-                    }
-                }
-            }
-
-            // Draggable Joystick Preview (Bottom-Left)
-            DraggableHudHandle(
-                label = "JOYSTICK",
-                offsetDp = draft.joystickOffset,
-                alpha = draft.buttonAlpha,
-                sizeDp = (108f * draft.joystickScale).dp,
-                isCircle = true,
-                accent = DesertGold,
-                onDragDelta = { dxPx, dyPx ->
-                    selectedDupId = null
-                    val dxDp = with(density) { dxPx.toDp().value }
-                    val dyDp = with(density) { dyPx.toDp().value }
-                    draft = draft.copy(
-                        joystickOffset = HudControlOffset(
-                            draft.joystickOffset.xDp + dxDp,
-                            draft.joystickOffset.yDp + dyDp
-                        )
-                    ).clamped()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = 12.dp, bottom = 12.dp)
-            )
-
-            // Draggable Action Cluster Preview (Bottom-Right inner)
-            DraggableHudHandle(
-                label = "ACTIONS",
-                offsetDp = draft.actionClusterOffset,
-                alpha = draft.buttonAlpha,
-                sizeDp = (118f * draft.buttonScale).dp,
-                isCircle = false,
-                accent = TacticalOlive,
-                onDragDelta = { dxPx, dyPx ->
-                    selectedDupId = null
-                    val dxDp = with(density) { dxPx.toDp().value }
-                    val dyDp = with(density) { dyPx.toDp().value }
-                    draft = draft.copy(
-                        actionClusterOffset = HudControlOffset(
-                            draft.actionClusterOffset.xDp + dxDp,
-                            draft.actionClusterOffset.yDp + dyDp
-                        )
-                    ).clamped()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 148.dp, bottom = 12.dp)
-            )
-
-            // Draggable Minimap Preview (Bottom-Right corner)
-            DraggableHudHandle(
-                label = "MAP",
-                offsetDp = draft.minimapOffset,
-                alpha = draft.buttonAlpha,
-                sizeDp = (114f * draft.buttonScale).dp,
-                isCircle = false,
-                accent = TacticalCyan,
-                onDragDelta = { dxPx, dyPx ->
-                    selectedDupId = null
-                    val dxDp = with(density) { dxPx.toDp().value }
-                    val dyDp = with(density) { dyPx.toDp().value }
-                    draft = draft.copy(
-                        minimapOffset = HudControlOffset(
-                            draft.minimapOffset.xDp + dxDp,
-                            draft.minimapOffset.yDp + dyDp
-                        )
-                    ).clamped()
-                },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(end = 12.dp, bottom = 12.dp)
-            )
-
-            // Draggable Individual Duplicated Buttons (Freely positionable across the landscape screen)
-            draft.duplicateButtons.forEach { dup ->
-                val isSelected = dup.id == selectedDupId
-                val btnSizeDp = (54f * dup.scale).dp
-                val halfSizePx = with(density) { (btnSizeDp * 0.5f).toPx() }
-                val posX = (dup.xFrac * containerWpx - halfSizePx).roundToInt()
-                val posY = (dup.yFrac * containerHpx - halfSizePx).roundToInt()
-                Surface(
-                    color = if (isSelected) DesertGold.copy(alpha = 0.85f * dup.alpha) else TacticalCyan.copy(alpha = 0.35f * dup.alpha),
-                    shape = CircleShape,
-                    border = BorderStroke(if (isSelected) 2.5.dp else 1.5.dp, if (isSelected) DesertGold else TacticalCyan),
-                    modifier = Modifier
-                        .offset { IntOffset(posX, posY) }
-                        .size(btnSizeDp)
-                        .clickable { selectedDupId = dup.id }
-                        .pointerInput(dup.id, containerWpx, containerHpx) {
-                            detectDragGestures(
-                                onDragStart = { selectedDupId = dup.id }
-                            ) { change, dragAmount ->
-                                change.consume()
-                                val dxFrac = dragAmount.x / containerWpx
-                                val dyFrac = dragAmount.y / containerHpx
-                                draft = draft.updateDuplicate(dup.id) { cur ->
-                                    cur.copy(
-                                        xFrac = cur.xFrac + dxFrac,
-                                        yFrac = cur.yFrac + dyFrac
-                                    )
-                                }
-                            }
-                        }
-                        .testTag("customizer_dup_handle_${dup.id}")
-                ) {
-                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize().padding(3.dp)) {
-                        Text(
-                            text = if (isAr) dup.action.labelAr else dup.action.labelEn,
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = if (isSelected) Color(0xFF101612) else Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
                     }
                 }
             }

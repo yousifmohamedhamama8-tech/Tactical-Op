@@ -36,6 +36,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.Chair
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.FlightTakeoff
@@ -110,6 +111,8 @@ import com.example.ui.theme.TacticalTextSecondary
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseUnitId
 import com.example.world.BreakdownEventType
+import com.example.world.CommandHqStatusSnapshot
+import com.example.world.CommandMeetingState
 import com.example.world.CommandMeetingTopic
 import com.example.world.FormationPhase
 import com.example.world.MaintenanceEventFrequency
@@ -212,10 +215,12 @@ fun TacticalHudOverlay(
     val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
     val density = LocalDensity.current
     val hudLayout = uiState.hudLayout
+    var isMinimapExpanded by remember { mutableStateOf(false) }
 
     BackHandler(enabled = true) {
         when {
             uiState.activePanel != HudPanel.NONE -> onClosePanel()
+            isMinimapExpanded -> isMinimapExpanded = false
             uiState.snapshot.activeStationType != null -> onExitStation()
             else -> onTogglePanel(HudPanel.PAUSE_MENU)
         }
@@ -314,45 +319,31 @@ fun TacticalHudOverlay(
                 )
             }
 
-            // 2. TOP-RIGHT: Tactical Action Controls (Summon Units, Commander, Map, Settings, Camera Mode, Audio, Reset, Hide HUD, Menu)
+            // 2. TOP-RIGHT: UPDATE 13 SIMPLIFIED HUD — Strictly 3 Permanent Top-Level Shortcuts ONLY:
+            //    (1) SUMMON UNITS, (2) CHANGE CAMERA VIEW, (3) SETTINGS
+            //    No permanent Map, Audio, Reset Cam, Hide HUD, Pause, Commander, or Home clutter.
             Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .alpha(hudLayout.buttonAlpha)
+                    .testTag("hud_primary_shortcuts_row")
             ) {
+                val summonCfg = hudLayout.configFor(HudButtonAction.SUMMON)
+                val cameraCfg = hudLayout.configFor(HudButtonAction.CAMERA)
+                val settingsCfg = hudLayout.configFor(HudButtonAction.SETTINGS)
                 HudActionPill(
                     icon = Icons.Filled.Groups,
                     label = strings.u11.btnSummonUnits,
                     contentDescription = strings.u11.cdSummonUnits,
                     isActive = uiState.activePanel == HudPanel.SUMMON_UNITS,
                     testTag = "hud_summon_units_btn",
-                    onClick = { onTogglePanel(HudPanel.SUMMON_UNITS) }
-                )
-                HudActionPill(
-                    icon = Icons.Filled.MilitaryTech,
-                    label = strings.p9.btnCommander,
-                    contentDescription = strings.p9.cdCommander,
-                    isActive = uiState.activePanel == HudPanel.COMMANDER,
-                    testTag = "hud_commander_btn",
-                    onClick = { onTogglePanel(HudPanel.COMMANDER) }
-                )
-                HudActionPill(
-                    icon = Icons.Filled.Map,
-                    label = strings.u11.btnMap,
-                    contentDescription = strings.u11.cdMap,
-                    isActive = uiState.activePanel == HudPanel.TACTICAL_MAP,
-                    testTag = "sectors_button",
-                    onClick = { onTogglePanel(HudPanel.TACTICAL_MAP) }
-                )
-                HudActionPill(
-                    icon = Icons.Filled.Tune,
-                    label = strings.btnSettings,
-                    contentDescription = strings.cdSettings,
-                    isActive = uiState.activePanel == HudPanel.GRAPHICS,
-                    testTag = "graphics_button",
-                    onClick = { onTogglePanel(HudPanel.GRAPHICS) }
+                    sizeScale = summonCfg.scale,
+                    alpha = summonCfg.alpha,
+                    onClick = {
+                        isMinimapExpanded = false
+                        onTogglePanel(HudPanel.SUMMON_UNITS)
+                    }
                 )
                 HudActionPill(
                     icon = if (uiState.cameraMode == CameraMode.TPS_FOLLOW) Icons.Filled.PersonPin else Icons.Filled.FlightTakeoff,
@@ -360,93 +351,24 @@ fun TacticalHudOverlay(
                     contentDescription = strings.cdCameraToggle,
                     isActive = uiState.cameraMode == CameraMode.AERIAL_RECON,
                     testTag = "camera_mode_button",
+                    sizeScale = cameraCfg.scale,
+                    alpha = cameraCfg.alpha,
                     onClick = onToggleCameraMode
                 )
-                Surface(
-                    color = TacticalSurface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, TacticalBorder)
-                ) {
-                    IconButton(
-                        onClick = onToggleAudioMute,
-                        modifier = Modifier.testTag("audio_mute_button")
-                    ) {
-                        Icon(
-                            imageVector = if (uiState.isAudioMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                            contentDescription = strings.cdAudioToggle,
-                            tint = if (uiState.isAudioMuted) TacticalTextSecondary else DesertGold,
-                            modifier = Modifier.size(20.dp)
-                        )
+                HudActionPill(
+                    icon = Icons.Filled.Tune,
+                    label = strings.btnSettings,
+                    contentDescription = strings.cdSettings,
+                    isActive = uiState.activePanel == HudPanel.PAUSE_MENU || uiState.activePanel == HudPanel.GRAPHICS,
+                    testTag = "hud_settings_btn",
+                    sizeScale = settingsCfg.scale,
+                    alpha = settingsCfg.alpha,
+                    emphasized = true,
+                    onClick = {
+                        isMinimapExpanded = false
+                        onTogglePanel(HudPanel.PAUSE_MENU)
                     }
-                }
-                Surface(
-                    color = TacticalSurface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, TacticalBorder)
-                ) {
-                    IconButton(
-                        onClick = onResetCamera,
-                        modifier = Modifier.testTag("reset_camera_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.MyLocation,
-                            contentDescription = strings.cdResetView,
-                            tint = TacticalTextPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Surface(
-                    color = TacticalSurface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, TacticalBorder)
-                ) {
-                    IconButton(
-                        onClick = onToggleHud,
-                        modifier = Modifier.testTag("hide_hud_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.VisibilityOff,
-                            contentDescription = strings.cdHudToggle,
-                            tint = TacticalTextSecondary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Surface(
-                    color = TacticalSurface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.75f))
-                ) {
-                    IconButton(
-                        onClick = { onTogglePanel(HudPanel.PAUSE_MENU) },
-                        modifier = Modifier.testTag("hud_pause_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Pause,
-                            contentDescription = u12.cdPauseHud,
-                            tint = DesertGold,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
-                Surface(
-                    color = TacticalSurface,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.55f))
-                ) {
-                    IconButton(
-                        onClick = onReturnToMainMenu,
-                        modifier = Modifier.testTag("return_main_menu_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Home,
-                            contentDescription = strings.menu.cdBackToMenu,
-                            tint = DesertGold,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                }
+                )
             }
 
             val snap = uiState.snapshot
@@ -474,6 +396,12 @@ fun TacticalHudOverlay(
                         snapshot = snap,
                         onStartRepair = onStartMaintenanceRepair,
                         onExitStation = onExitStation
+                    )
+                    StationType.COMMAND_MEETING -> CommandHqMeetingChairOverlay(
+                        hqStatus = snap.commandHqStatus,
+                        onStartMeeting = onStartCommandMeeting,
+                        onEndMeeting = onEndCommandMeeting,
+                        onStandUp = onExitStation
                     )
                 }
             } else if (snap.isDrivingVehicle) {
@@ -504,6 +432,7 @@ fun TacticalHudOverlay(
             }
 
             // 3. BOTTOM-LEFT: Virtual TPS Movement Thumbstick (Customizable Position, Scale & Transparency)
+            val joyCfg = hudLayout.configFor(HudButtonAction.JOYSTICK)
             VirtualThumbstick(
                 onMove = onJoystickMove,
                 modifier = Modifier
@@ -515,11 +444,12 @@ fun TacticalHudOverlay(
                             y = with(density) { hudLayout.joystickOffset.yDp.dp.roundToPx() }
                         )
                     }
-                    .scale(hudLayout.joystickScale)
-                    .alpha(hudLayout.buttonAlpha)
+                    .scale(joyCfg.scale.coerceIn(0.78f, 1.45f))
+                    .alpha(joyCfg.alpha)
             )
 
             // 4. BOTTOM-CENTER: Contextual Gate Inspection Card (when near Main Gate) + Unified Interaction Pill + Subtle Hint Strip
+            val interactCfg = hudLayout.configFor(HudButtonAction.INTERACT)
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -541,7 +471,10 @@ fun TacticalHudOverlay(
                 }
                 ContextInteractionPill(
                     prompt = snap.interactionPrompt,
-                    onInteract = onInteract
+                    onInteract = onInteract,
+                    modifier = Modifier
+                        .scale(interactCfg.scale.coerceIn(0.78f, 1.35f))
+                        .alpha(interactCfg.alpha)
                 )
                 Surface(
                     color = TacticalSurface.copy(alpha = 0.72f),
@@ -559,7 +492,8 @@ fun TacticalHudOverlay(
                 }
             }
 
-            // 5. BOTTOM-RIGHT: Ergonomic Action Cluster + Optional Weapon Cluster + Tactical Minimap
+            // 5. BOTTOM-RIGHT: Ergonomic Action Cluster + Optional Weapon Cluster + Interactive Compact Floating Minimap
+            val minimapCfg = hudLayout.configFor(HudButtonAction.MINIMAP)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Bottom,
@@ -567,56 +501,74 @@ fun TacticalHudOverlay(
                     .align(Alignment.BottomEnd)
                     .padding(end = 4.dp, bottom = 4.dp)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (snap.isWeaponEquipped) {
-                        WeaponGameplayCluster(
-                            ammoInMag = snap.ammoInMag,
-                            ammoReserve = snap.ammoReserve,
-                            isAiming = snap.isAiming,
-                            isReloading = snap.isReloading,
-                            onFireHeld = onFireHeld,
-                            onToggleAim = onToggleAim,
-                            onReload = onReload
+                if (!isMinimapExpanded) {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (snap.isWeaponEquipped) {
+                            WeaponGameplayCluster(
+                                ammoInMag = snap.ammoInMag,
+                                ammoReserve = snap.ammoReserve,
+                                isAiming = snap.isAiming,
+                                isReloading = snap.isReloading,
+                                onFireHeld = onFireHeld,
+                                onToggleAim = onToggleAim,
+                                onReload = onReload,
+                                hudLayout = hudLayout
+                            )
+                        }
+                        RightHandActionCluster(
+                            posture = snap.posture,
+                            isSprinting = uiState.isSprinting,
+                            isWeaponEquipped = snap.isWeaponEquipped,
+                            onJump = onJump,
+                            onToggleCrouch = onToggleCrouch,
+                            onToggleSit = onToggleSit,
+                            onToggleWeapon = onToggleWeapon,
+                            onToggleSprint = onToggleSprint,
+                            onSalute = onSalute,
+                            hudLayout = hudLayout,
+                            modifier = Modifier
+                                .offset {
+                                    IntOffset(
+                                        x = with(density) { hudLayout.actionClusterOffset.xDp.dp.roundToPx() },
+                                        y = with(density) { hudLayout.actionClusterOffset.yDp.dp.roundToPx() }
+                                    )
+                                }
                         )
                     }
-                    RightHandActionCluster(
-                        posture = snap.posture,
-                        isSprinting = uiState.isSprinting,
-                        isWeaponEquipped = snap.isWeaponEquipped,
-                        onJump = onJump,
-                        onToggleCrouch = onToggleCrouch,
-                        onToggleSit = onToggleSit,
-                        onToggleWeapon = onToggleWeapon,
-                        onToggleSprint = onToggleSprint,
-                        onSalute = onSalute,
+                }
+
+                // Tapping minimap expands smoothly into a compact floating map panel anchored here (NOT full-screen)
+                if (isMinimapExpanded) {
+                    CompactFloatingMinimapPanel(
+                        snapshot = snap,
+                        onCollapse = { isMinimapExpanded = false },
+                        onSelectSector = { sector ->
+                            isMinimapExpanded = false
+                            onSelectSector(sector)
+                        },
+                        modifier = Modifier
+                            .alpha(minimapCfg.alpha)
+                            .testTag("expanded_floating_map")
+                    )
+                } else {
+                    TacticalMinimap(
+                        snapshot = snap,
+                        onClick = { isMinimapExpanded = true },
                         modifier = Modifier
                             .offset {
                                 IntOffset(
-                                    x = with(density) { hudLayout.actionClusterOffset.xDp.dp.roundToPx() },
-                                    y = with(density) { hudLayout.actionClusterOffset.yDp.dp.roundToPx() }
+                                    x = with(density) { hudLayout.minimapOffset.xDp.dp.roundToPx() },
+                                    y = with(density) { hudLayout.minimapOffset.yDp.dp.roundToPx() }
                                 )
                             }
-                            .scale(hudLayout.buttonScale)
-                            .alpha(hudLayout.buttonAlpha)
+                            .scale(minimapCfg.scale.coerceIn(0.82f, 1.28f))
+                            .alpha(minimapCfg.alpha)
+                            .testTag("tactical_minimap")
                     )
                 }
-
-                TacticalMinimap(
-                    snapshot = snap,
-                    onClick = { onTogglePanel(HudPanel.TACTICAL_MAP) },
-                    modifier = Modifier
-                        .offset {
-                            IntOffset(
-                                x = with(density) { hudLayout.minimapOffset.xDp.dp.roundToPx() },
-                                y = with(density) { hudLayout.minimapOffset.yDp.dp.roundToPx() }
-                            )
-                        }
-                        .alpha(hudLayout.buttonAlpha)
-                        .testTag("tactical_minimap")
-                )
             }
 
             // 5B. UPDATE 12: LIVE DUPLICATED HUD BUTTONS (Debounced shared action triggers, >= 48.dp touch target)
@@ -735,7 +687,7 @@ fun TacticalHudOverlay(
             )
         }
 
-        // 6F. UPDATE 12: 7-OPTION IN-GAME PAUSE MENU
+        // 6F. UPDATE 13: ONE UNIFIED SETTINGS MENU (Graphics, Weather, Time, Continue, About, Exit + Controls & HUD)
         if (uiState.activePanel == HudPanel.PAUSE_MENU) {
             PauseMenuOverlay(
                 uiState = uiState,
@@ -746,7 +698,9 @@ fun TacticalHudOverlay(
                 onOpenControlsAndHud = { onOpenSettingsTab(3) },
                 onOpenAbout = { onTogglePanel(HudPanel.ABOUT) },
                 onReturnToMainMenu = onReturnToMainMenu,
-                onExitApp = onExitApp
+                onExitApp = onExitApp,
+                onOpenCommanderOps = { onTogglePanel(HudPanel.COMMANDER) },
+                onToggleAudioMute = onToggleAudioMute
             )
         }
 
@@ -883,36 +837,51 @@ private fun HudActionPill(
     contentDescription: String,
     isActive: Boolean,
     testTag: String,
-    onClick: () -> Unit
+    onClick: () -> Unit,
+    sizeScale: Float = 1.0f,
+    alpha: Float = 0.94f,
+    emphasized: Boolean = false
 ) {
     val strings = LocalAppStrings.current
+    val hDp = (48f * sizeScale.coerceIn(0.85f, 1.32f)).coerceAtLeast(48f).dp
+    val bg = when {
+        isActive -> DesertGold.copy(alpha = alpha)
+        else -> Color(0xE0111A17).copy(alpha = alpha)
+    }
+    val border = when {
+        isActive -> Color.White.copy(alpha = 0.85f)
+        emphasized -> DesertGold.copy(alpha = 0.92f)
+        else -> Color(0xCC7F998E)
+    }
     CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
         Surface(
-            color = if (isActive) DesertGold else TacticalSurface,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.dp, if (isActive) DesertGold else TacticalBorder),
+            color = bg,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(if (isActive || emphasized) 1.5.dp else 1.2.dp, border),
+            shadowElevation = if (isActive) 6.dp else 3.dp,
             modifier = Modifier
-                .height(48.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .height(hDp)
+                .clip(RoundedCornerShape(12.dp))
                 .clickable(onClick = onClick)
                 .testTag(testTag)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.padding(horizontal = 12.dp)
+                modifier = Modifier.padding(horizontal = 13.dp)
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = contentDescription,
-                    tint = if (isActive) Color(0xFF121714) else DesertGold,
+                    tint = if (isActive) Color(0xFF0E1512) else DesertGold,
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = if (strings.language == AppLanguage.ENGLISH) label.uppercase() else label,
                     style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = if (isActive) Color(0xFF121714) else TacticalTextPrimary
+                    fontWeight = FontWeight.ExtraBold,
+                    color = if (isActive) Color(0xFF0E1512) else Color(0xFFF2F6F3),
+                    maxLines = 1
                 )
             }
         }
@@ -1103,6 +1072,169 @@ private fun TacticalMinimap(
                 color = TacticalTextSecondary,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 2.dp)
             )
+        }
+    }
+}
+
+/**
+ * Update 13 Part 1 §4: Compact Floating Map Panel anchored cleanly in the minimap corner.
+ * Remains compact (~300dp x 216dp, NOT full-screen) so live 3D gameplay remains visible around it
+ * and never interferes with the bottom-left movement joystick. Tapping collapses it cleanly back.
+ */
+@Composable
+private fun CompactFloatingMinimapPanel(
+    snapshot: SimulationSnapshot,
+    onCollapse: () -> Unit,
+    onSelectSector: (SectorZoneInfo) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val isAr = strings.language == AppLanguage.ARABIC
+    Surface(
+        color = Color(0xEB101916),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.6.dp, DesertGold.copy(alpha = 0.90f)),
+        shadowElevation = 8.dp,
+        modifier = modifier
+            .size(width = 304.dp, height = 216.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onCollapse)
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier.fillMaxSize().padding(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = if (isAr) "خريطة القاعدة التكتيكية" else "BASE TACTICAL MAP",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DesertGold,
+                    maxLines = 1
+                )
+                Text(
+                    text = if (isAr) "اضغط للتصغير" else "TAP TO COLLAPSE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TacticalCyan,
+                    maxLines = 1
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF141E1A))
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize().padding(6.dp)) {
+                    val pad = 4.dp.toPx()
+                    val mapW = size.width - pad * 2
+                    val mapH = size.height - pad * 2
+                    val minX = -220f
+                    val maxX = 250f
+                    val minZ = -170f
+                    val maxZ = 290f
+                    fun wx(x: Float) = pad + ((x - minX) / (maxX - minX)).coerceIn(0f, 1f) * mapW
+                    fun wz(z: Float) = pad + ((z - minZ) / (maxZ - minZ)).coerceIn(0f, 1f) * mapH
+
+                    // Base Perimeter Box
+                    drawRect(
+                        color = Color(0xFF21302A),
+                        topLeft = Offset(wx(-140f), wz(-120f)),
+                        size = Size(wx(140f) - wx(-140f), wz(120f) - wz(-120f))
+                    )
+                    drawRect(
+                        color = DesertGold.copy(alpha = 0.65f),
+                        topLeft = Offset(wx(-140f), wz(-120f)),
+                        size = Size(wx(140f) - wx(-140f), wz(120f) - wz(-120f)),
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
+
+                    // Base sectors
+                    for (s in BaseSectorsMetadata.SECTORS) {
+                        val l = wx(s.minX)
+                        val t = wz(s.minZ)
+                        val r = wx(s.maxX)
+                        val b = wz(s.maxZ)
+                        val isCurr = s.id == snapshot.currentSector.id
+                        drawRect(
+                            color = Color(s.colorArgb).copy(alpha = if (isCurr) 0.65f else 0.28f),
+                            topLeft = Offset(l, t),
+                            size = Size((r - l).coerceAtLeast(2f), (b - t).coerceAtLeast(2f))
+                        )
+                    }
+
+                    // Dedicated Logistics Storage Complex (East-South Industrial Logistics Apron)
+                    drawRect(
+                        color = Color(0x88E59A38),
+                        topLeft = Offset(wx(152f), wz(74f)),
+                        size = Size((wx(218f) - wx(152f)).coerceAtLeast(4f), (wz(128f) - wz(74f)).coerceAtLeast(4f))
+                    )
+
+                    // Regional Highways & 3 Surrounding Towns
+                    val hwyCol = Color(0xFF7D8C85)
+                    drawLine(hwyCol, Offset(wx(0f), wz(120f)), Offset(wx(0f), wz(265f)), strokeWidth = 2.4f)
+                    drawLine(hwyCol, Offset(wx(-170f), wz(255f)), Offset(wx(170f), wz(255f)), strokeWidth = 2.2f)
+                    drawLine(hwyCol, Offset(wx(-145f), wz(255f)), Offset(wx(-145f), wz(-148f)), strokeWidth = 2.0f)
+                    drawLine(hwyCol, Offset(wx(-145f), wz(-148f)), Offset(wx(-188f), wz(-148f)), strokeWidth = 2.0f)
+
+                    // Town beacons
+                    for ((tx, tz) in listOf(-168f to 250f, 165f to 265f, -188f to -148f)) {
+                        drawCircle(color = TacticalCyan.copy(alpha = 0.85f), radius = 4.2.dp.toPx(), center = Offset(wx(tx), wz(tz)))
+                    }
+
+                    // Player marker & heading cone
+                    val px = wx(snapshot.playerX)
+                    val pz = wz(snapshot.playerZ)
+                    val camRad = snapshot.cameraYawDeg * (PI / 180.0)
+                    val fx = sin(camRad).toFloat()
+                    val fz = cos(camRad).toFloat()
+                    val rx = -fz
+                    val rz = fx
+                    val coneLen = 18.dp.toPx()
+                    val coneHalfW = 10.dp.toPx()
+                    val conePath = Path().apply {
+                        moveTo(px, pz)
+                        lineTo(px + fx * coneLen + rx * coneHalfW, pz + fz * coneLen + rz * coneHalfW)
+                        lineTo(px + fx * coneLen - rx * coneHalfW, pz + fz * coneLen - rz * coneHalfW)
+                        close()
+                    }
+                    drawPath(conePath, color = DesertGold.copy(alpha = 0.38f))
+                    drawCircle(color = DesertGold, radius = 4.2.dp.toPx(), center = Offset(px, pz))
+                    drawCircle(color = Color.White, radius = 1.8.dp.toPx(), center = Offset(px, pz))
+                }
+                Text(
+                    text = strings.minimapNorth,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = DesertGold,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 2.dp)
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "${snapshot.currentSector.code} · ${strings.sectorName(snapshot.currentSector.id)}",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = TacticalTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "${snapshot.playerX.roundToInt()}E, ${(-snapshot.playerZ).roundToInt()}N",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = DesertGold
+                )
+            }
         }
     }
 }
@@ -1804,4 +1936,223 @@ private fun MorningFormationStatusPill(snapshot: SimulationSnapshot) {
         }
     }
 }
+
+/**
+ * Update 13 Part 2: Interactive Command HQ Commander Chair Meeting Console.
+ * Appears smoothly when the Commander sits in the dedicated Commander Chair inside the HQ Meeting Room.
+ * Allows selecting a briefing topic, summoning unit leaders to take seats around the conference table,
+ * reading live bilingual unit reports, ending the meeting, or standing up cleanly.
+ */
+@Composable
+private fun CommandHqMeetingChairOverlay(
+    hqStatus: CommandHqStatusSnapshot?,
+    onStartMeeting: (CommandMeetingTopic) -> Unit,
+    onEndMeeting: () -> Unit,
+    onStandUp: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val strings = LocalAppStrings.current
+    val isAr = strings.language == AppLanguage.ARABIC
+    var selectedTopic by remember { mutableStateOf(hqStatus?.meetingTopic ?: CommandMeetingTopic.DAILY_BRIEFING) }
+    val activeMeeting = hqStatus != null &&
+        (hqStatus.meetingState == CommandMeetingState.ASSEMBLING_LEADERS ||
+            hqStatus.meetingState == CommandMeetingState.IN_SESSION)
+
+    CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
+        Box(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(bottom = 8.dp),
+            contentAlignment = Alignment.BottomCenter
+        ) {
+            Surface(
+                color = TacticalSurfaceElevated.copy(alpha = 0.94f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.5.dp, DesertGold.copy(alpha = 0.85f)),
+                shadowElevation = 10.dp,
+                modifier = Modifier
+                    .fillMaxWidth(0.76f)
+                    .testTag("hq_meeting_chair_overlay")
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Chair,
+                                contentDescription = null,
+                                tint = DesertGold,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Column {
+                                Text(
+                                    text = if (isAr) "كرسي القائد · غرفة اجتماعات القيادة" else "COMMANDER CHAIR · HQ MEETING ROOM",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = DesertGold
+                                )
+                                val seated = hqStatus?.seatedLeaderCount ?: 0
+                                val invited = hqStatus?.invitedLeaderCount ?: 0
+                                val statusLine = when (hqStatus?.meetingState) {
+                                    CommandMeetingState.ASSEMBLING_LEADERS ->
+                                        if (isAr) "وصول قادة الوحدات ($seated/$invited)" else "Unit leaders taking seats ($seated/$invited)"
+                                    CommandMeetingState.IN_SESSION ->
+                                        if (isAr) "الاجتماع منعقد · قادة جالسون: $seated/$invited" else "Meeting in session · Seated leaders: $seated/$invited"
+                                    CommandMeetingState.DISPERSING ->
+                                        if (isAr) "انصراف القادة إلى وحداتهم" else "Leaders returning to unit duties"
+                                    else ->
+                                        if (isAr) "اختر جدول الأعمال لبدء اجتماع القيادة" else "Select an agenda topic to convene unit leaders"
+                                }
+                                Text(
+                                    text = statusLine,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = TacticalCyan
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = TacticalSurface,
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, TacticalBorder),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onStandUp)
+                                .testTag("hq_chair_stand_up_btn")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 14.dp)
+                            ) {
+                                Icon(Icons.Filled.Close, contentDescription = strings.cdClose, tint = TacticalTextPrimary, modifier = Modifier.size(18.dp))
+                                Text(
+                                    text = if (isAr) "الوقوف" else "STAND UP",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = TacticalTextPrimary
+                                )
+                            }
+                        }
+                    }
+
+                    // Live unit leader briefing report when meeting is active
+                    if (activeMeeting && hqStatus != null) {
+                        val reportText = if (isAr) hqStatus.currentReportAr else hqStatus.currentReportEn
+                        if (reportText.isNotBlank()) {
+                            Surface(
+                                color = TacticalSurface.copy(alpha = 0.85f),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, TacticalCyan.copy(alpha = 0.55f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                                ) {
+                                    Text(
+                                        text = hqStatus.currentSpeakerName.ifBlank { if (isAr) "إيجاز القادة" else "Unit Leader Briefing" },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = DesertGold
+                                    )
+                                    Text(
+                                        text = reportText,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = TacticalTextPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Topic selector row + Start / End Meeting action button
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CommandMeetingTopic.entries.take(3).forEach { topic ->
+                            val picked = selectedTopic == topic
+                            Surface(
+                                color = if (picked) DesertGold.copy(alpha = 0.24f) else TacticalSurface,
+                                shape = RoundedCornerShape(8.dp),
+                                border = BorderStroke(1.dp, if (picked) DesertGold else TacticalBorder),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(48.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .clickable { selectedTopic = topic }
+                                    .testTag("hq_topic_${topic.name.lowercase()}")
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp)
+                                ) {
+                                    Text(
+                                        text = if (isAr) topic.labelAr else topic.labelEn,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = if (picked) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                        color = if (picked) DesertGold else TacticalTextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+
+                        Surface(
+                            color = if (activeMeeting) Color(0xFFB73A2F) else DesertGold,
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier
+                                .height(48.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable {
+                                    if (activeMeeting) onEndMeeting() else onStartMeeting(selectedTopic)
+                                }
+                                .testTag("hq_meeting_toggle_btn")
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Groups,
+                                    contentDescription = null,
+                                    tint = if (activeMeeting) Color.White else Color(0xFF101612),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = when {
+                                        activeMeeting && isAr -> "إنهاء الاجتماع"
+                                        activeMeeting -> "END MEETING"
+                                        isAr -> "بدء الاجتماع"
+                                        else -> "START MEETING"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (activeMeeting) Color.White else Color(0xFF101612)
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 

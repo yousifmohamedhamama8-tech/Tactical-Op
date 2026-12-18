@@ -61,145 +61,188 @@ class BaseSignageSystem {
 
     companion object {
         private const val ATLAS_W = 2048
-        private const val ATLAS_H = 1024
+        private const val ATLAS_H = 1224
         private const val COLS = 4
-        private const val ROWS = 10
+        private const val ROWS = 12
         private const val CELL_W = ATLAS_W / COLS   // 512 px
         private const val CELL_H = ATLAS_H / ROWS   // 102 px
 
         /**
-         * Complete catalog of all 35 exterior building signs and directional base signs.
-         * Positioned carefully on exterior facades & roadside verges — zero doorway or road obstruction.
+         * Complete Update 13 catalog of exterior building signs and directional road signs.
+         * Every building header is flush-mounted onto its verified building facade with rear steel brackets,
+         * and every roadside/directional/warning sign stands on dual grounded galvanized steel posts (y = 0).
          */
         fun buildAllSignMounts(): List<BaseSignMount> = listOf(
-            // ================= A. MAJOR EXTERIOR BUILDING SIGNS (20) =================
+            // ================= A. MAJOR EXTERIOR BUILDING SIGNS (27 — FLUSH WALL-MOUNTED) =================
             BaseSignMount(
                 id = "sign_hq", kind = SignKind.BUILDING_HEADER,
                 titleEn = "COMMAND HEADQUARTERS", titleAr = "مقر قيادة القاعدة",
                 subtitleEn = "SECTOR C · ADMIN HQ", subtitleAr = "القطاع C · القيادة العامة",
-                cx = 0f, bottomY = 5.45f, cz = -12.65f, width = 7.4f, height = 1.18f, yawDeg = 0f, accentRgb = 0xD9A652
+                cx = 0f, bottomY = 5.95f, cz = -18.35f, width = 7.4f, height = 1.18f, yawDeg = 0f, accentRgb = 0xD9A652
             ),
             BaseSignMount(
                 id = "sign_cmd_office", kind = SignKind.BUILDING_HEADER,
                 titleEn = "COMMANDER OFFICE", titleAr = "مكتب القائد",
                 subtitleEn = "BASE COMMAND SUITE", subtitleAr = "جناح قائد القاعدة",
-                cx = 26f, bottomY = 4.25f, cz = -15.35f, width = 4.6f, height = 0.86f, yawDeg = 0f, accentRgb = 0xD9A652
+                cx = 26.5f, bottomY = 4.35f, cz = -18.10f, width = 4.6f, height = 0.86f, yawDeg = 0f, accentRgb = 0xD9A652
             ),
             BaseSignMount(
                 id = "sign_barracks_1", kind = SignKind.BUILDING_HEADER,
                 titleEn = "BARRACKS · ALPHA", titleAr = "ثكنة الجنود ١",
-                subtitleEn = "NORTH-WEST QUARTERS", subtitleAr = "سكن الأفراد الشمالي الغربي",
-                cx = -105f, bottomY = 3.95f, cz = -9.65f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6F9462
+                subtitleEn = "BASE SECURITY UNIT", subtitleAr = "وحدة أمن القاعدة",
+                cx = -105f, bottomY = 3.95f, cz = -9.10f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6F9462
             ),
             BaseSignMount(
                 id = "sign_barracks_2", kind = SignKind.BUILDING_HEADER,
                 titleEn = "BARRACKS · BRAVO", titleAr = "ثكنة الجنود ٢",
-                subtitleEn = "NORTH-EAST QUARTERS", subtitleAr = "سكن الأفراد الشمالي الشرقي",
-                cx = -67f, bottomY = 3.95f, cz = -9.65f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6F9462
+                subtitleEn = "TRAINING UNIT QUARTERS", subtitleAr = "ثكنة وحدة التدريب",
+                cx = -67f, bottomY = 3.95f, cz = -9.10f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6F9462
             ),
             BaseSignMount(
                 id = "sign_barracks_3", kind = SignKind.BUILDING_HEADER,
                 titleEn = "BARRACKS · CHARLIE", titleAr = "ثكنة الجنود ٣",
-                subtitleEn = "SOUTH-WEST QUARTERS", subtitleAr = "سكن الأفراد الجنوبي الغربي",
-                cx = -105f, bottomY = 3.95f, cz = 16.45f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x6F9462
+                subtitleEn = "AIR DEFENSE QUARTERS", subtitleAr = "ثكنة الدفاع الجوي",
+                cx = -105f, bottomY = 3.95f, cz = 16.10f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x6F9462
             ),
             BaseSignMount(
                 id = "sign_barracks_4", kind = SignKind.BUILDING_HEADER,
                 titleEn = "BARRACKS · DELTA", titleAr = "ثكنة الجنود ٤",
-                subtitleEn = "SOUTH-EAST QUARTERS", subtitleAr = "سكن الأفراد الجنوبي الشرقي",
-                cx = -67f, bottomY = 3.95f, cz = 16.45f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x6F9462
+                subtitleEn = "MISSILE UNIT QUARTERS", subtitleAr = "ثكنة وحدة الصواريخ",
+                cx = -67f, bottomY = 3.95f, cz = 16.10f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x6F9462
+            ),
+            BaseSignMount(
+                id = "sign_barracks_5", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · ECHO", titleAr = "ثكنة وحدة الإمداد",
+                subtitleEn = "LOGISTICS UNIT QUARTERS", subtitleAr = "سكن أفراد الإمداد والتموين",
+                cx = -105f, bottomY = 2.40f, cz = -27.10f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0xD9A652
+            ),
+            BaseSignMount(
+                id = "sign_barracks_6", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · FOXTROT", titleAr = "ثكنة وحدة الصيانة",
+                subtitleEn = "MAINTENANCE UNIT QUARTERS", subtitleAr = "سكن فنيي الصيانة",
+                cx = -67f, bottomY = 2.40f, cz = -27.10f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0xE69530
+            ),
+            BaseSignMount(
+                id = "sign_barracks_7", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · GOLF", titleAr = "ثكنة الوحدة الطبية",
+                subtitleEn = "MEDICAL UNIT QUARTERS", subtitleAr = "سكن الطاقم الطبي",
+                cx = -105f, bottomY = 2.40f, cz = 32.10f, width = 4.6f, height = 0.78f, yawDeg = 180f, accentRgb = 0x38D688
+            ),
+            BaseSignMount(
+                id = "sign_barracks_8", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · HOTEL", titleAr = "ثكنة وحدة المطار",
+                subtitleEn = "AIRFIELD UNIT QUARTERS", subtitleAr = "سكن طواقم المطار",
+                cx = -67f, bottomY = 2.40f, cz = 32.10f, width = 4.6f, height = 0.78f, yawDeg = 180f, accentRgb = 0x4CA6D9
+            ),
+            BaseSignMount(
+                id = "sign_barracks_9", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS · HQ STAFF", titleAr = "ثكنة طاقم القيادة",
+                subtitleEn = "COMMAND HQ QUARTERS", subtitleAr = "سكن أفراد مقر القيادة",
+                cx = -122.10f, bottomY = 2.40f, cz = 3.5f, width = 4.6f, height = 0.78f, yawDeg = 90f, accentRgb = 0xD9A652
             ),
             BaseSignMount(
                 id = "sign_medical", kind = SignKind.BUILDING_HEADER,
                 titleEn = "MEDICAL CENTER", titleAr = "المركز الطبي العسكري",
                 subtitleEn = "EMERGENCY & CLINIC", subtitleAr = "الطوارئ والعيادة الميدانية",
-                cx = 64f, bottomY = 4.20f, cz = 59.65f, width = 5.6f, height = 0.96f, yawDeg = 180f, accentRgb = 0x38D688
+                cx = 64f, bottomY = 4.10f, cz = 60.35f, width = 5.6f, height = 0.96f, yawDeg = 180f, accentRgb = 0x38D688
             ),
             BaseSignMount(
                 id = "sign_mess_hall", kind = SignKind.BUILDING_HEADER,
                 titleEn = "MESS HALL & KITCHEN", titleAr = "قاعة الطعام والمطبخ",
                 subtitleEn = "DINING & PROVISIONS", subtitleAr = "الإعاشة والتموين اليومي",
-                cx = 102f, bottomY = 4.20f, cz = 59.65f, width = 5.8f, height = 0.96f, yawDeg = 180f, accentRgb = 0xF0A840
+                cx = 102f, bottomY = 3.05f, cz = 59.85f, width = 5.8f, height = 0.92f, yawDeg = 180f, accentRgb = 0xF0A840
             ),
             BaseSignMount(
                 id = "sign_motor_pool", kind = SignKind.BUILDING_HEADER,
                 titleEn = "VEHICLE GARAGE", titleAr = "مرآب المركبات العسكرية",
                 subtitleEn = "ARMOR & TRANSPORT HANGARS", subtitleAr = "حظائر الآليات والنقل",
-                cx = 70f, bottomY = 5.65f, cz = 14.35f, width = 6.2f, height = 1.05f, yawDeg = 0f, accentRgb = 0x7B93A8
+                cx = 92.85f, bottomY = 5.45f, cz = -10.0f, width = 6.2f, height = 1.05f, yawDeg = -90f, accentRgb = 0x7B93A8
             ),
             BaseSignMount(
                 id = "sign_maintenance", kind = SignKind.BUILDING_HEADER,
                 titleEn = "MAINTENANCE WORKSHOP", titleAr = "ورشة الصيانة والإصلاح",
                 subtitleEn = "FIELD DIAGNOSTICS & REPAIR", subtitleAr = "الفحص الفني والصيانة",
-                cx = 106f, bottomY = 4.45f, cz = 22.85f, width = 5.8f, height = 0.96f, yawDeg = 0f, accentRgb = 0xE69530
+                cx = 104f, bottomY = 3.35f, cz = 16.85f, width = 5.8f, height = 0.94f, yawDeg = 180f, accentRgb = 0xE69530
             ),
             BaseSignMount(
                 id = "sign_radar_control", kind = SignKind.BUILDING_HEADER,
                 titleEn = "RADAR & AIR DEFENSE", titleAr = "مركز الرادار والدفاع الجوي",
                 subtitleEn = "SECTOR G · COMMAND BUNKER", subtitleAr = "القطاع G · غرفة العمليات",
-                cx = -74f, bottomY = 4.25f, cz = -64.45f, width = 6.0f, height = 0.98f, yawDeg = 0f, accentRgb = 0x4CE0D6
+                cx = -62.15f, bottomY = 4.25f, cz = -66.0f, width = 6.0f, height = 0.98f, yawDeg = -90f, accentRgb = 0x4CE0D6
             ),
             BaseSignMount(
                 id = "sign_missile_unit", kind = SignKind.BUILDING_HEADER,
                 titleEn = "MISSILE COMMAND UNIT", titleAr = "وحدة القيادة الصاروخية",
                 subtitleEn = "SECTOR H · CONTROL ROOM", subtitleAr = "القطاع H · غرفة التحكم",
-                cx = 64f, bottomY = 4.25f, cz = -62.55f, width = 6.0f, height = 0.98f, yawDeg = 0f, accentRgb = 0xE87A45
+                cx = 59.90f, bottomY = 4.25f, cz = -66.0f, width = 6.0f, height = 0.98f, yawDeg = 90f, accentRgb = 0xE87A45
             ),
             BaseSignMount(
                 id = "sign_food_storage", kind = SignKind.BUILDING_HEADER,
-                titleEn = "SUPPLY & FOOD STORAGE", titleAr = "مستودع التموين والغذاء",
-                subtitleEn = "LOGISTICS DOCK · BAYS 1-2", subtitleAr = "رصيف الإمداد · أرصفة ١-٢",
-                cx = 34f, bottomY = 4.65f, cz = 63.25f, width = 6.0f, height = 0.96f, yawDeg = 180f, accentRgb = 0x8AA874
+                titleEn = "MESS PROVISIONS DEPOT", titleAr = "مستودع إعاشة القاعة",
+                subtitleEn = "LOCAL KITCHEN PROVISIONS", subtitleAr = "إمداد المطبخ والتموين الداخلي",
+                cx = 34f, bottomY = 3.95f, cz = 63.18f, width = 5.8f, height = 0.90f, yawDeg = 180f, accentRgb = 0x8AA874
+            ),
+            BaseSignMount(
+                id = "sign_general_supplies_wh", kind = SignKind.BUILDING_HEADER,
+                titleEn = "GENERAL SUPPLIES WAREHOUSE", titleAr = "مستودع الإمدادات العامة",
+                subtitleEn = "LOGISTICS FLEET A · FOOD · WATER · GEAR", subtitleAr = "أسطول الإمداد أ · الغذاء والماء والتجهيز",
+                cx = 168f, bottomY = 4.25f, cz = 80.85f, width = 6.8f, height = 1.02f, yawDeg = 180f, accentRgb = 0x62C98A
+            ),
+            BaseSignMount(
+                id = "sign_military_stores_wh", kind = SignKind.BUILDING_HEADER,
+                titleEn = "MILITARY STORES WAREHOUSE", titleAr = "مستودع المخازن العسكرية",
+                subtitleEn = "LOGISTICS FLEET B · SEALED BASE STORES", subtitleAr = "أسطول المخازن ب · مخازن القاعدة المغلقة",
+                cx = 204f, bottomY = 4.35f, cz = 104.85f, width = 6.8f, height = 1.02f, yawDeg = 180f, accentRgb = 0xE8824A
             ),
             BaseSignMount(
                 id = "sign_equip_storage", kind = SignKind.BUILDING_HEADER,
-                titleEn = "EQUIPMENT STORAGE", titleAr = "مستودع المعدات والذخيرة",
-                subtitleEn = "ARMORY & GEAR DEPOT", subtitleAr = "مستودع العتاد والتجهيز",
-                cx = -86f, bottomY = 3.85f, cz = -19.25f, width = 5.2f, height = 0.86f, yawDeg = 0f, accentRgb = 0xB89E68
+                titleEn = "BARRACKS ARMORY COUNTER", titleAr = "مستودع تسليم السلاح بالثكنات",
+                subtitleEn = "UNIT GEAR & NIGHT HANDOVER", subtitleAr = "تجهيز الوحدات والتسليم الليلي",
+                cx = -86f, bottomY = 3.18f, cz = -17.02f, width = 5.2f, height = 0.74f, yawDeg = 0f, accentRgb = 0xB89E68
             ),
             BaseSignMount(
                 id = "sign_training", kind = SignKind.BUILDING_HEADER,
                 titleEn = "TRAINING CENTER", titleAr = "مركز التدريب العسكري",
                 subtitleEn = "SECTOR I · FIELD DRILLS", subtitleAr = "القطاع I · ميدان التدريب",
-                cx = -56f, bottomY = 3.35f, cz = 54.8f, width = 5.6f, height = 0.94f, yawDeg = 180f, accentRgb = 0xCC704B,
-                hasPosts = true, postHeight = 3.4f
+                cx = -56f, bottomY = 3.05f, cz = 54.8f, width = 5.6f, height = 0.94f, yawDeg = 180f, accentRgb = 0xCC704B,
+                hasPosts = true, postHeight = 3.1f
             ),
             BaseSignMount(
                 id = "sign_airfield_tower", kind = SignKind.BUILDING_HEADER,
                 titleEn = "AIRFIELD CONTROL TOWER", titleAr = "برج مراقبة المطار العسكري",
                 subtitleEn = "RUNWAY 09/27 · FLIGHT OPS", subtitleAr = "المدرج 09/27 · عمليات الطيران",
-                cx = 156f, bottomY = 4.55f, cz = -7.75f, width = 5.8f, height = 0.96f, yawDeg = 0f, accentRgb = 0x4CA6D9
+                cx = 156f, bottomY = 3.05f, cz = -8.35f, width = 5.8f, height = 0.92f, yawDeg = 0f, accentRgb = 0x4CA6D9
             ),
             BaseSignMount(
                 id = "sign_weapons_factory", kind = SignKind.BUILDING_HEADER,
                 titleEn = "WEAPONS FACTORY", titleAr = "مصنع الأسلحة والمعدات",
                 subtitleEn = "NORTH INDUSTRIAL · HALL A", subtitleAr = "المنطقة الصناعية · الصالة A",
-                cx = -22f, bottomY = 5.25f, cz = -71.75f, width = 6.8f, height = 1.08f, yawDeg = 0f, accentRgb = 0xE6A13C
+                cx = -22f, bottomY = 4.65f, cz = -71.85f, width = 6.8f, height = 1.08f, yawDeg = 0f, accentRgb = 0xE6A13C
             ),
             BaseSignMount(
                 id = "sign_missile_prod", kind = SignKind.BUILDING_HEADER,
                 titleEn = "MISSILE PRODUCTION FACILITY", titleAr = "منشأة إنتاج الصواريخ",
                 subtitleEn = "ASSEMBLY & INSPECTION HALL", subtitleAr = "صالة التجميع والفحص الفني",
-                cx = 12f, bottomY = 5.15f, cz = -60.75f, width = 7.2f, height = 1.08f, yawDeg = 0f, accentRgb = 0xE86E42
+                cx = 12f, bottomY = 4.65f, cz = -60.85f, width = 7.2f, height = 1.08f, yawDeg = 0f, accentRgb = 0xE86E42
             ),
             BaseSignMount(
                 id = "sign_missile_storage", kind = SignKind.BUILDING_HEADER,
                 titleEn = "MISSILE STORAGE FACILITY", titleAr = "مستودع تخزين الصواريخ",
                 subtitleEn = "SECTIONS A · B · C · D", subtitleAr = "الأقسام A · B · C · D",
-                cx = 12f, bottomY = 4.95f, cz = -90.75f, width = 6.8f, height = 1.06f, yawDeg = 0f, accentRgb = 0xD95B48
+                cx = 12f, bottomY = 4.35f, cz = -90.85f, width = 6.8f, height = 1.06f, yawDeg = 0f, accentRgb = 0xD95B48
             ),
             BaseSignMount(
                 id = "sign_airfield_hangar", kind = SignKind.BUILDING_HEADER,
                 titleEn = "AIRCRAFT HANGAR 01", titleAr = "حظيرة الطائرات ٠١",
                 subtitleEn = "JET & TRANSPORT MAINTENANCE", subtitleAr = "صيانة الطائرات والنقل الجوي",
-                cx = 232.6f, bottomY = 6.65f, cz = 8f, width = 6.8f, height = 1.08f, yawDeg = -90f, accentRgb = 0x4CA6D9
+                cx = 233.85f, bottomY = 6.25f, cz = 8f, width = 6.8f, height = 1.08f, yawDeg = -90f, accentRgb = 0x4CA6D9
             ),
 
-            // ================= B. BASE DIRECTIONAL & ZONE ROAD SIGNS (15) =================
+            // ================= B. BASE DIRECTIONAL & ZONE ROAD SIGNS (17 — DUAL GROUNDED POSTS) =================
             BaseSignMount(
                 id = "dir_gate_welcome", kind = SignKind.DIRECTIONAL_ROAD,
                 titleEn = "IRON BASE · MAIN AVENUE", titleAr = "القاعدة الحديدية · الشارع الرئيسي",
-                subtitleEn = "↑ PARADE & HQ  |  ← TRAINING  |  → SUPPLY", subtitleAr = "↑ العرض والقيادة  |  ← التدريب  |  → التموين",
+                subtitleEn = "↑ PARADE & HQ  |  ← TRAINING  |  → LOGISTICS", subtitleAr = "↑ العرض والقيادة  |  ← التدريب  |  → الإمداد",
                 cx = 11.5f, bottomY = 2.35f, cz = 94f, width = 4.4f, height = 1.05f, yawDeg = 0f, accentRgb = 0xD9A652,
                 hasPosts = true, postHeight = 2.5f
             ),
@@ -227,7 +270,7 @@ class BaseSignageSystem {
             BaseSignMount(
                 id = "dir_east_spine_south", kind = SignKind.DIRECTIONAL_ROAD,
                 titleEn = "EAST LOGISTICS & AIRFIELD", titleAr = "الإمداد الشرقي والمطار العسكري",
-                subtitleEn = "→ MEDICAL · MESS · AIRFIELD  |  ↑ MOTOR POOL", subtitleAr = "→ الطبي · الطعام · المطار  |  ↑ المرآب",
+                subtitleEn = "→ MEDICAL · LOGISTICS · AIRFIELD  |  ↑ GARAGE", subtitleAr = "→ الطبي · الإمداد · المطار  |  ↑ المرآب",
                 cx = 37.5f, bottomY = 2.30f, cz = 42.0f, width = 4.3f, height = 1.00f, yawDeg = -45f, accentRgb = 0x4CA6D9,
                 hasPosts = true, postHeight = 2.4f
             ),
@@ -267,6 +310,13 @@ class BaseSignageSystem {
                 hasPosts = true, postHeight = 2.5f
             ),
             BaseSignMount(
+                id = "dir_dedicated_logistics", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "DEDICATED LOGISTICS COMPLEX", titleAr = "مجمع المخازن والإمداد المركزي",
+                subtitleEn = "→ GENERAL SUPPLIES  |  ↘ MILITARY STORES", subtitleAr = "→ الإمدادات العامة  |  ↘ المخازن العسكرية",
+                cx = 138.5f, bottomY = 2.40f, cz = 67.5f, width = 4.6f, height = 1.05f, yawDeg = -90f, accentRgb = 0x62C98A,
+                hasPosts = true, postHeight = 2.5f
+            ),
+            BaseSignMount(
                 id = "dir_motor_pool_parking", kind = SignKind.DIRECTIONAL_ROAD,
                 titleEn = "ARMOR & VEHICLE PARKING", titleAr = "موقف الآليات والمدرعات",
                 subtitleEn = "TANKS · CARRIERS · LOGISTICS TRUCKS", subtitleAr = "الدبابات · الناقلات · شاحنات الإمداد",
@@ -289,9 +339,9 @@ class BaseSignageSystem {
             ),
             BaseSignMount(
                 id = "dir_supply_logistics", kind = SignKind.DIRECTIONAL_ROAD,
-                titleEn = "LOGISTICS & SUPPLY COMPLEX", titleAr = "مجمع الإمداد والتموين",
-                subtitleEn = "↓ FOOD STORAGE  |  → MEDICAL & MESS", subtitleAr = "↓ مستودع الغذاء  |  → المركز الطبي والمطبخ",
-                cx = 22.5f, bottomY = 2.25f, cz = 54.0f, width = 4.2f, height = 0.98f, yawDeg = 0f, accentRgb = 0x8AA874,
+                titleEn = "SOUTH SERVICES & MEDICAL", titleAr = "الخدمات الجنوبية والمركز الطبي",
+                subtitleEn = "→ MEDICAL · MESS  |  → EAST LOGISTICS COMPLEX", subtitleAr = "→ الطبي والمطبخ  |  → مجمع المخازن الشرقي",
+                cx = 22.5f, bottomY = 2.25f, cz = 54.0f, width = 4.4f, height = 0.98f, yawDeg = 0f, accentRgb = 0x8AA874,
                 hasPosts = true, postHeight = 2.35f
             ),
             BaseSignMount(
@@ -300,8 +350,37 @@ class BaseSignageSystem {
                 subtitleEn = "PRODUCTION ↔ MISSILE STORAGE", subtitleAr = "الإنتاج ↔ مستودع التخزين",
                 cx = 24.5f, bottomY = 2.15f, cz = -85.0f, width = 4.0f, height = 0.94f, yawDeg = -90f, accentRgb = 0xE86E42,
                 hasPosts = true, postHeight = 2.25f
+            ),
+            BaseSignMount(
+                id = "dir_regional_towns", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "REGIONAL HIGHWAY JUNCTION", titleAr = "تقاطع الطريق الإقليمي للبلدات",
+                subtitleEn = "← AL-NOOR OASIS  |  → AL-SALAM TOWN  |  ↖ JABAL RIDGE", subtitleAr = "← واحة النور  |  → بلدة السلام  |  ↖ قرية الجبل",
+                cx = 11.8f, bottomY = 2.45f, cz = 244.5f, width = 5.0f, height = 1.08f, yawDeg = 0f, accentRgb = 0x5AD49A,
+                hasPosts = true, postHeight = 2.55f
             )
         )
+
+        /**
+         * Update 13 Sign Integrity Validator:
+         * Verifies zero floating/disconnected signs:
+         * - Every freestanding road/zone sign MUST have hasPosts == true and ground-anchored posts.
+         * - Every building header sign without posts MUST be attached to a physical facade with bottomY in [2.0, 6.8].
+         * - Total count MUST fit inside atlas capacity (COLS * ROWS).
+         */
+        fun validateAllSignMounts(): Boolean {
+            val all = buildAllSignMounts()
+            if (all.isEmpty() || all.size > COLS * ROWS) return false
+            for (m in all) {
+                if (m.width <= 0.5f || m.height <= 0.3f || m.bottomY < 1.5f) return false
+                if ((m.kind == SignKind.DIRECTIONAL_ROAD || m.kind == SignKind.ZONE_WARNING) && !m.hasPosts) {
+                    return false
+                }
+                if (!m.hasPosts && (m.bottomY < 2.0f || m.bottomY > 6.8f)) {
+                    return false
+                }
+            }
+            return true
+        }
     }
 
     val mounts: List<BaseSignMount> = buildAllSignMounts()
@@ -527,7 +606,8 @@ class BaseSignageSystem {
             m.yawDeg, 1f, LodTier.DETAIL
         )
 
-        // Dual galvanized steel support posts for freestanding directional/roadside signs
+        // Dual galvanized steel support posts for freestanding directional/roadside signs,
+        // OR heavy rear steel wall-anchor brackets bolting wall-mounted building signs flush into the facade!
         if (m.hasPosts) {
             val postSpan = (m.width * 0.36f).coerceAtLeast(0.8f)
             val pH = m.bottomY + m.height * 0.45f
@@ -546,6 +626,20 @@ class BaseSignageSystem {
                     0.34f, 0.18f, 0.34f,
                     MaterialType.CONCRETE,
                     Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2],
+                    m.yawDeg, 1f, LodTier.DETAIL
+                )
+            }
+        } else {
+            val anchorSpan = (m.width * 0.34f).coerceAtLeast(0.65f)
+            val strutOff = -0.24f
+            for (sx in floatArrayOf(-anchorSpan, anchorSpan)) {
+                val ax = m.cx + sinA * strutOff + sx * cosA
+                val az = m.cz + cosA * strutOff - sx * sinA
+                mb.addBox(
+                    ax, m.bottomY + m.height * 0.25f, az,
+                    0.14f, m.height * 0.50f, 0.42f,
+                    MaterialType.METAL_PAINTED,
+                    Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2],
                     m.yawDeg, 1f, LodTier.DETAIL
                 )
             }

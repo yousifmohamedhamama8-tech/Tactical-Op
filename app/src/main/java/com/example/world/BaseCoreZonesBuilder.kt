@@ -348,7 +348,8 @@ object BaseCoreZonesBuilder {
     fun buildHqAndParadeChunk(
         colliders: MutableList<AABB>,
         doors: MutableList<InteractiveDoor>,
-        floorZones: MutableList<EnterableFloorZone>
+        floorZones: MutableList<EnterableFloorZone>,
+        stations: MutableList<InteractiveStation>? = null
     ): SectorRenderChunk {
         val mb = MeshBuilder("area_ce_hq_and_parade")
 
@@ -466,7 +467,8 @@ object BaseCoreZonesBuilder {
             buildingId = "hq_main",
             buildingLabel = "HQ COMMAND",
             doors = doors,
-            floorZones = floorZones
+            floorZones = floorZones,
+            stations = stations
         )
         // Left & Right 2-Story Connected Administration Wings
         ArchitecturalModules.addDetailedBuilding(

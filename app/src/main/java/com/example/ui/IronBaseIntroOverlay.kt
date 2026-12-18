@@ -61,6 +61,14 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+enum class IntroSceneStage(val number: Int) {
+    SCENE_1_OPENING(1),
+    SCENE_2_STUDIO(2),
+    SCENE_3_WORLD_REVEAL(3),
+    SCENE_4_TITLE(4),
+    SCENE_5_MAIN_MENU(5)
+}
+
 data class IntroSceneFrame(
     val sceneNumber: Int,
     val openingBackdropAlpha: Float,
@@ -68,67 +76,101 @@ data class IntroSceneFrame(
     val studioAlpha: Float,
     val worldRevealAlpha: Float,
     val titleAlpha: Float,
-    val progress: Float
+    val progress: Float,
+    val stage: IntroSceneStage = IntroSceneStage.entries.first { it.number == sceneNumber },
+    val menuHandoffAlpha: Float = if (sceneNumber == 5) 1f else 0f
 )
 
 /**
- * Pure Kotlin timeline evaluator for the Update 12 Creative 5-Scene Startup Intro.
- * Guarantees ZERO blank/empty first second: Frame 0 (t = 0.0f) immediately displays animated
- * tactical light beams, sweeping radar rings, and corner brackets.
+ * Update 13 Part 3 — Strict Non-Overlapping 5-Scene Startup Intro Timeline Evaluator.
+ * Guarantees:
+ * - ZERO black wait at Frame 0 (t = 0.0s immediately animates tactical radar/scanline opening)
+ * - Scene 1 (0.00s..1.45s): Opening visual only (studioAlpha == 0, titleAlpha == 0)
+ * - Scene 2 (1.45s..4.30s): FALCON GAMES studio animation finishes cleanly to 0f BEFORE Scene 3 (titleAlpha == 0)
+ * - Scene 3 (4.30s..6.40s): Live 3D Military Base Reveal with continuous single camera (studioAlpha == 0, titleAlpha == 0)
+ * - Scene 4 (6.40s..9.60s): IRON BASE title presentation fades cleanly to 0f BEFORE Scene 5 (studioAlpha == 0)
+ * - Scene 5 (9.60s..10.50s): Seamless handoff into interactive Live 3D Main Menu (zero flash, zero overlap)
  */
 object IntroTimelineEvaluator {
-    fun evaluate(elapsedSec: Float, totalDurationSec: Float = MainMenuCameraRig.INTRO_DURATION_SEC): IntroSceneFrame {
-        val t = elapsedSec.coerceIn(0f, totalDurationSec)
-        val prog = (t / totalDurationSec).coerceIn(0f, 1f)
+    const val SCENE_1_END = 1.45f
+    const val SCENE_2_END = 4.30f
+    const val SCENE_3_END = 6.40f
+    const val SCENE_4_END = 9.60f
 
-        // Scene 1 (0.0s .. 1.6s): Immediate animated dark military opening (NON-EMPTY AT t=0!)
-        val openingBackdropAlpha = (0.86f * (1f - ((t - 3.6f) / 1.4f).coerceIn(0f, 1f))).coerceIn(0f, 0.86f)
-        val openingGraphicsAlpha = when {
-            t < 4.4f -> (1f - ((t - 3.5f) / 0.9f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+    fun evaluate(elapsedSec: Float, totalDurationSec: Float = MainMenuCameraRig.INTRO_DURATION_SEC): IntroSceneFrame {
+        val safeTotal = totalDurationSec.coerceAtLeast(1f)
+        val t = elapsedSec.coerceIn(0f, safeTotal)
+        val prog = (t / safeTotal).coerceIn(0f, 1f)
+
+        val stage = when {
+            t < SCENE_1_END -> IntroSceneStage.SCENE_1_OPENING
+            t < SCENE_2_END -> IntroSceneStage.SCENE_2_STUDIO
+            t < SCENE_3_END -> IntroSceneStage.SCENE_3_WORLD_REVEAL
+            t < SCENE_4_END -> IntroSceneStage.SCENE_4_TITLE
+            else -> IntroSceneStage.SCENE_5_MAIN_MENU
+        }
+
+        // Scene 1 & 2 dark tactical backdrop lifts smoothly right at the start of Scene 3 (4.30s..4.80s)
+        val openingBackdropAlpha = when (stage) {
+            IntroSceneStage.SCENE_1_OPENING, IntroSceneStage.SCENE_2_STUDIO -> 0.86f
+            IntroSceneStage.SCENE_3_WORLD_REVEAL -> (0.86f * (1f - ((t - SCENE_2_END) / 0.50f).coerceIn(0f, 1f))).coerceIn(0f, 0.86f)
+            else -> 0f
+        }
+        val openingGraphicsAlpha = when (stage) {
+            IntroSceneStage.SCENE_1_OPENING -> 1.0f
+            IntroSceneStage.SCENE_2_STUDIO -> (1f - ((t - 3.80f) / 0.50f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
             else -> 0f
         }
 
-        // Scene 2 (0.85s .. 4.35s): FALCON GAMES metallic reveal (starts smoothly inside first second!)
-        val studioIn = ((t - 0.55f) / 0.65f).coerceIn(0f, 1f)
-        val studioOut = (1f - ((t - 3.70f) / 0.65f)).coerceIn(0f, 1f)
-        val studioAlpha = (studioIn * studioOut).coerceIn(0f, 1f)
+        // Scene 2 ONLY: FALCON GAMES (strictly 0f outside [1.45s .. 4.30s])
+        val studioAlpha = if (stage == IntroSceneStage.SCENE_2_STUDIO) {
+            val fadeIn = ((t - SCENE_1_END) / 0.45f).coerceIn(0f, 1f)
+            val fadeOut = (1f - ((t - 3.80f) / 0.50f)).coerceIn(0f, 1f)
+            (fadeIn * fadeOut).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
 
-        // Scene 3 (4.2s .. 6.5s): Live 3D IRON BASE world reveal (backdrop lifted, live 3D base breathes!)
-        val worldRevealAlpha = (1f - openingBackdropAlpha).coerceIn(0f, 1f)
+        // Scene 3..5: Live 3D base clearly revealed (worldRevealAlpha reaches 1.0f by t=4.80s)
+        val worldRevealAlpha = (1f - (openingBackdropAlpha / 0.86f)).coerceIn(0f, 1f)
 
-        // Scene 4 (5.8s .. 9.6s): IRON BASE title reveal -> Scene 5 (9.6s .. 10.5s): Smooth fade to Main Menu
-        val titleIn = ((t - 5.65f) / 0.75f).coerceIn(0f, 1f)
-        val titleOut = (1f - ((t - 9.25f) / 1.05f)).coerceIn(0f, 1f)
-        val titleAlpha = (titleIn * titleOut).coerceIn(0f, 1f)
+        // Scene 4 ONLY: IRON BASE title (strictly 0f outside [6.40s .. 9.60s])
+        val titleAlpha = if (stage == IntroSceneStage.SCENE_4_TITLE) {
+            val fadeIn = ((t - SCENE_3_END) / 0.55f).coerceIn(0f, 1f)
+            val fadeOut = (1f - ((t - 9.05f) / 0.55f)).coerceIn(0f, 1f)
+            (fadeIn * fadeOut).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
 
-        val sceneNumber = when {
-            t < 1.35f -> 1
-            t < 4.35f -> 2
-            t < 5.95f -> 3
-            t < 9.45f -> 4
-            else -> 5
+        // Scene 5 ONLY: Smooth menu handoff progress
+        val menuHandoffAlpha = if (stage == IntroSceneStage.SCENE_5_MAIN_MENU) {
+            ((t - SCENE_4_END) / (safeTotal - SCENE_4_END).coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+        } else {
+            0f
         }
 
         return IntroSceneFrame(
-            sceneNumber = sceneNumber,
+            sceneNumber = stage.number,
             openingBackdropAlpha = openingBackdropAlpha,
             openingGraphicsAlpha = openingGraphicsAlpha,
             studioAlpha = studioAlpha,
             worldRevealAlpha = worldRevealAlpha,
             titleAlpha = titleAlpha,
-            progress = prog
+            progress = prog,
+            stage = stage,
+            menuHandoffAlpha = menuHandoffAlpha
         )
     }
 }
 
 /**
- * Update 12 Part 3: Creative 5-Scene Landscape-Only Startup Presentation over the LIVE 3D Military Base.
- * ZERO empty first second: Frame 0 immediately animates tactical radar sweeps, light beams, and particles.
- * - Scene 1 (0.0s..1.4s): Immediate animated dark military radar & light-beam opening
- * - Scene 2 (1.4s..4.3s): FALCON GAMES metallic wing-shield crest & title reveal
- * - Scene 3 (4.3s..5.9s): Live animated 3D IRON BASE panoramic reveal (synced with active time & weather)
- * - Scene 4 (5.9s..9.5s): Dramatic IRON BASE (+ القاعدة الحديدية) title reveal
- * - Scene 5 (9.5s..10.5s): Seamless dissolve directly into the live 3D Main Menu
+ * Update 13 Part 3: Strict Non-Overlapping 5-Scene Landscape-Only Startup Presentation over the LIVE 3D Military Base.
+ * - Scene 1 (0.00s..1.45s): Immediate animated dark military radar & light-beam opening (zero black wait!)
+ * - Scene 2 (1.45s..4.30s): FALCON GAMES metallic wing-shield crest & title reveal (fades to 0 before Scene 3)
+ * - Scene 3 (4.30s..6.40s): Live animated 3D IRON BASE panoramic reveal (single smooth camera, zero text overlap)
+ * - Scene 4 (6.40s..9.60s): Clean IRON BASE (+ القاعدة الحديدية) title reveal (fades to 0 before Scene 5)
+ * - Scene 5 (9.60s..10.50s): Seamless dissolve directly into the interactive Live 3D Main Menu
  */
 @Composable
 fun IronBaseIntroOverlay(

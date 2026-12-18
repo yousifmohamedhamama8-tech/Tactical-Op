@@ -316,8 +316,8 @@ class Update11SimulationTest {
         assertEquals(2, manager.missileTransferShuttles.size)
         assertEquals(17, manager.allRenderableVehicles().size)
         assertTrue(
-            "Shuttles and logistics vehicles must stay within valid base coordinates",
-            manager.allRenderableVehicles().all { it.x in -130f..280f && it.z in -130f..140f }
+            "Shuttles and logistics vehicles must stay within valid base and highway turnaround coordinates",
+            manager.allRenderableVehicles().all { it.x in -130f..280f && it.z in -130f..310f }
         )
 
         // Verify upgraded vehicle speeds: Utility 4x4 (light) > APC (medium) > Main Tank (heavy)

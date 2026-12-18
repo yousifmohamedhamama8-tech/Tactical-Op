@@ -86,19 +86,24 @@ fun RightHandActionCluster(
     onToggleWeapon: () -> Unit,
     onToggleSprint: () -> Unit,
     onSalute: () -> Unit = {},
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hudLayout: com.example.engine.HudCustomLayout = com.example.engine.HudCustomLayout.DEFAULT
 ) {
     val strings = LocalAppStrings.current
+    val spacing = hudLayout.buttonSpacingDp.dp
     Column(
         horizontalAlignment = Alignment.End,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(spacing),
         modifier = modifier
     ) {
-        // Upper row: Weapon Prop Equip/Stow, Sit/Stand, Crouch/Stand
+        // Upper row: Weapon Equip/Stow, Sit/Stand, Crouch/Stand
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val wpnCfg = hudLayout.configFor(com.example.engine.HudButtonAction.WEAPON)
+            val sitCfg = hudLayout.configFor(com.example.engine.HudButtonAction.SIT)
+            val crhCfg = hudLayout.configFor(com.example.engine.HudButtonAction.CROUCH)
             TacticalCircleAction(
                 icon = Icons.Filled.Shield,
                 label = if (isWeaponEquipped) strings.btnStow else strings.btnEquip,
@@ -106,6 +111,8 @@ fun RightHandActionCluster(
                 isActive = isWeaponEquipped,
                 activeColor = TacticalCyan,
                 testTag = "weapon_toggle_button",
+                sizeScale = wpnCfg.scale,
+                alpha = wpnCfg.alpha,
                 onClick = onToggleWeapon
             )
             TacticalCircleAction(
@@ -115,6 +122,8 @@ fun RightHandActionCluster(
                 isActive = posture == PlayerPosture.SITTING,
                 activeColor = TacticalOlive,
                 testTag = "sit_toggle_button",
+                sizeScale = sitCfg.scale,
+                alpha = sitCfg.alpha,
                 onClick = onToggleSit
             )
             TacticalCircleAction(
@@ -124,15 +133,20 @@ fun RightHandActionCluster(
                 isActive = posture == PlayerPosture.CROUCHING,
                 activeColor = TacticalOlive,
                 testTag = "crouch_toggle_button",
+                sizeScale = crhCfg.scale,
+                alpha = crhCfg.alpha,
                 onClick = onToggleCrouch
             )
         }
 
         // Lower row: Salute Action + Sprint Toggle + Primary Jump Action
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(spacing),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val salCfg = hudLayout.configFor(com.example.engine.HudButtonAction.SALUTE)
+            val sprCfg = hudLayout.configFor(com.example.engine.HudButtonAction.SPRINT)
+            val jmpCfg = hudLayout.configFor(com.example.engine.HudButtonAction.JUMP)
             TacticalCircleAction(
                 icon = Icons.Filled.MilitaryTech,
                 label = strings.u11.btnSalute,
@@ -140,6 +154,8 @@ fun RightHandActionCluster(
                 isActive = false,
                 activeColor = DesertGold,
                 testTag = "salute_action_button",
+                sizeScale = salCfg.scale,
+                alpha = salCfg.alpha,
                 onClick = onSalute
             )
             TacticalCircleAction(
@@ -149,6 +165,8 @@ fun RightHandActionCluster(
                 isActive = isSprinting,
                 activeColor = DesertGold,
                 testTag = "sprint_toggle_button",
+                sizeScale = sprCfg.scale,
+                alpha = sprCfg.alpha,
                 onClick = onToggleSprint
             )
             TacticalCircleAction(
@@ -158,6 +176,8 @@ fun RightHandActionCluster(
                 isActive = false,
                 activeColor = DesertGold,
                 testTag = "jump_action_button",
+                sizeScale = jmpCfg.scale,
+                alpha = jmpCfg.alpha,
                 onClick = onJump,
                 emphasizedBorder = true
             )
@@ -166,7 +186,7 @@ fun RightHandActionCluster(
 }
 
 /**
- * Phase 03 Personal Weapon Controls (Aim, Reload, Hold-to-Fire, Fictional Ammo Readout).
+ * Phase 03 + Update 13 Personal Weapon Controls (Aim, Reload, Hold-to-Fire, Fictional Ammo Readout).
  * Displayed cleanly above/beside the action cluster ONLY when the weapon is equipped on foot.
  */
 @Composable
@@ -178,10 +198,15 @@ fun WeaponGameplayCluster(
     onFireHeld: (Boolean) -> Unit,
     onToggleAim: () -> Unit,
     onReload: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    hudLayout: com.example.engine.HudCustomLayout = com.example.engine.HudCustomLayout.DEFAULT
 ) {
     val strings = LocalAppStrings.current
     var firePressed by remember { mutableStateOf(false) }
+    val relCfg = hudLayout.configFor(com.example.engine.HudButtonAction.RELOAD)
+    val aimCfg = hudLayout.configFor(com.example.engine.HudButtonAction.AIM)
+    val fireCfg = hudLayout.configFor(com.example.engine.HudButtonAction.FIRE)
+    val fireSizeDp = fireCfg.effectiveHitboxDp(56f).dp
 
     Column(
         horizontalAlignment = Alignment.End,
@@ -191,9 +216,9 @@ fun WeaponGameplayCluster(
         // Compact fictional ammo counter badge
         CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {
             Surface(
-                color = TacticalSurfaceElevated.copy(alpha = 0.90f),
+                color = Color(0xE0111916),
                 shape = RoundedCornerShape(8.dp),
-                border = BorderStroke(1.dp, if (isReloading) DesertGold else TacticalCyan.copy(alpha = 0.7f)),
+                border = BorderStroke(1.2.dp, if (isReloading) DesertGold else TacticalCyan.copy(alpha = 0.85f)),
                 modifier = Modifier.testTag("weapon_ammo_badge")
             ) {
                 Text(
@@ -207,7 +232,7 @@ fun WeaponGameplayCluster(
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(hudLayout.buttonSpacingDp.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TacticalCircleAction(
@@ -217,6 +242,8 @@ fun WeaponGameplayCluster(
                 isActive = isReloading,
                 activeColor = DesertGold,
                 testTag = "weapon_reload_button",
+                sizeScale = relCfg.scale,
+                alpha = relCfg.alpha,
                 onClick = onReload
             )
             TacticalCircleAction(
@@ -226,15 +253,18 @@ fun WeaponGameplayCluster(
                 isActive = isAiming,
                 activeColor = TacticalCyan,
                 testTag = "weapon_aim_button",
+                sizeScale = aimCfg.scale,
+                alpha = aimCfg.alpha,
                 onClick = onToggleAim
             )
-            // Press-and-hold primary FIRE button (56.dp)
+            // Press-and-hold primary FIRE button (hitbox scales 1-to-1 with visual size)
             Surface(
-                color = if (firePressed) Color(0xFFFF6D3A) else Color(0xCCBF3922),
-                shape = CircleShape,
-                border = BorderStroke(1.8.dp, if (firePressed) Color.White else Color(0xFFFFB28C)),
+                color = if (firePressed) Color(0xFFFF6D3A) else Color(0xDDCA3C24).copy(alpha = fireCfg.alpha),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.8.dp, if (firePressed) Color.White else Color(0xFFFFC1A1)),
+                shadowElevation = if (firePressed) 2.dp else 5.dp,
                 modifier = Modifier
-                    .size(56.dp)
+                    .size(fireSizeDp)
                     .testTag("weapon_fire_button")
                     .pointerInput(Unit) {
                         awaitEachGesture {
@@ -283,7 +313,7 @@ fun TacticalAimReticle(
         val cy = size.height * 0.5f
         val gap = if (isAiming) 4.dp.toPx() else 7.dp.toPx()
         val len = if (isAiming) 7.dp.toPx() else 5.dp.toPx()
-        val col = if (isAiming) TacticalCyan else DesertGold.copy(alpha = 0.80f)
+        val col = if (isAiming) TacticalCyan else DesertGold.copy(alpha = 0.85f)
         val stroke = 1.6.dp.toPx()
         drawLine(col, Offset(cx - gap - len, cy), Offset(cx - gap, cy), stroke)
         drawLine(col, Offset(cx + gap, cy), Offset(cx + gap + len, cy), stroke)
@@ -302,38 +332,63 @@ private fun TacticalCircleAction(
     activeColor: Color,
     testTag: String,
     onClick: () -> Unit,
-    emphasizedBorder: Boolean = false
+    emphasizedBorder: Boolean = false,
+    enabled: Boolean = true,
+    sizeScale: Float = 1.0f,
+    alpha: Float = 0.94f
 ) {
+    val sizeDp = (52f * sizeScale.coerceIn(0.78f, 1.45f)).coerceAtLeast(48f).dp
+    val bgColor = when {
+        !enabled -> Color(0x88161C1A)
+        isActive -> activeColor.copy(alpha = alpha)
+        else -> Color(0xDD111A17).copy(alpha = alpha)
+    }
+    val borderColor = when {
+        !enabled -> TacticalBorder.copy(alpha = 0.45f)
+        isActive -> Color.White.copy(alpha = 0.85f)
+        emphasizedBorder -> DesertGold.copy(alpha = 0.92f)
+        else -> Color(0xCC8BA095)
+    }
     Surface(
-        color = if (isActive) activeColor else TacticalSurface,
-        shape = CircleShape,
+        color = bgColor,
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(
-            width = if (isActive || emphasizedBorder) 1.5.dp else 1.dp,
-            color = if (isActive) activeColor else if (emphasizedBorder) DesertGold.copy(alpha = 0.8f) else TacticalBorder
+            width = if (isActive || emphasizedBorder) 1.6.dp else 1.2.dp,
+            color = borderColor
         ),
+        shadowElevation = if (isActive) 5.dp else 3.dp,
         modifier = Modifier
-            .size(50.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick)
+            .size(sizeDp)
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(enabled = enabled, onClick = onClick)
             .testTag(testTag)
     ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize().padding(2.dp)
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = contentDescription,
-                tint = if (isActive) Color(0xFF121714) else TacticalTextPrimary,
-                modifier = Modifier.size(19.dp)
+                tint = when {
+                    !enabled -> TacticalTextSecondary.copy(alpha = 0.45f)
+                    isActive -> Color(0xFF0E1512)
+                    emphasizedBorder -> DesertGold
+                    else -> Color(0xFFF2F6F3)
+                },
+                modifier = Modifier.size((19f * sizeScale.coerceIn(0.85f, 1.25f)).dp)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
-                color = if (isActive) Color(0xFF121714) else TacticalTextSecondary
+                color = when {
+                    !enabled -> TacticalTextSecondary.copy(alpha = 0.45f)
+                    isActive -> Color(0xFF0E1512)
+                    else -> Color(0xFFD5DFD9)
+                }
             )
         }
     }
@@ -364,11 +419,13 @@ fun ContextInteractionPill(
                 InteractionType.MISSILE_CONSOLE -> Icons.Filled.RocketLaunch
                 InteractionType.MAINTENANCE_BAY -> Icons.Filled.Build
                 InteractionType.NPC_GREET -> Icons.Filled.RecordVoiceOver
+                InteractionType.COMMAND_MEETING -> Icons.Filled.Chair
             }
             val bgColor = when (prompt.type) {
                 InteractionType.RADAR_CONSOLE -> TacticalCyan
                 InteractionType.MISSILE_CONSOLE -> Color(0xFFFF8C42)
                 InteractionType.VEHICLE_ENTER -> Color(0xFF8CD168)
+                InteractionType.COMMAND_MEETING -> DesertGold
                 else -> DesertGold
             }
             CompositionLocalProvider(LocalLayoutDirection provides strings.language.layoutDirection) {

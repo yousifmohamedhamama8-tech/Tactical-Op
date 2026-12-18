@@ -240,6 +240,229 @@ object LogisticsAndVegetationBuilder {
         return mb.buildAndUpload()
     }
 
+    // Update 13 Part 2 §4: Dedicated Logistics Storage Complex (East-South Sector, cleanly separated from Hospital/Canteen/Barracks!)
+    const val GENERAL_SUPPLIES_CX = 168.0f
+    const val GENERAL_SUPPLIES_CZ = 88.0f
+    const val MILITARY_STORES_CX = 204.0f
+    const val MILITARY_STORES_CZ = 112.0f
+
+    /**
+     * Builds the brand-new Dedicated Logistics Storage Complex housing TWO independent warehouses:
+     * 1. General Supplies Warehouse (168, 88) — food, water, uniforms, general base provisions.
+     * 2. Military Stores Warehouse (204, 112) — visually distinct fortified warehouse separated by a security fence
+     *    storing strictly fictional non-operational sealed base stores.
+     * Each warehouse has its own wide approach road, drive-past turnaround apron, reverse-docking loading bays,
+     * waiting bays, shelving racks, forklifts, and lighting.
+     */
+    fun buildDedicatedLogisticsComplexChunk(
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>
+    ): SectorRenderChunk {
+        val mb = MeshBuilder("update13_dedicated_logistics_complex")
+        populateDedicatedLogisticsComplex(mb, colliders, doors, floorZones)
+        return mb.buildAndUpload()
+    }
+
+    fun populateDedicatedLogisticsComplex(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        doors: MutableList<InteractiveDoor>,
+        floorZones: MutableList<EnterableFloorZone>
+    ) {
+        // 1. Wide Paved Complex Apron & Dual Approach Roads connecting from East Perimeter Road (X=132, Z=68)
+        //    and Regional South-East Logistics Spur (X=175, Z=136)
+        mb.addGroundQuad(186f, 0.036f, 102f, 82f, 68f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 6f)
+        // North Main Logistics Entry Boulevard (X: 128..224, Z = 68)
+        mb.addGroundQuad(176f, 0.052f, 68.0f, 96f, 11.0f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 6f)
+        // Dedicated Warehouse B Approach Road (East corridor along X=220 down to Z=92, then West along Z=92)
+        mb.addGroundQuad(220f, 0.052f, 98f, 10.5f, 68f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 6f)
+        mb.addGroundQuad(204f, 0.054f, 93.0f, 34f, 10.0f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+        // West internal loop road serving Warehouse A waiting pad (X=146, Z: 68..112)
+        mb.addGroundQuad(146f, 0.052f, 92f, 9.5f, 50f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+        // South cross loop serving Warehouse A waiting bays (Z=112) and connecting to Warehouse B waiting bays (Z=134)
+        mb.addGroundQuad(162f, 0.052f, 112.0f, 40f, 9.5f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+        mb.addGroundQuad(204f, 0.052f, 134.0f, 42f, 9.5f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+
+        // =========================================================================
+        // 2. WAREHOUSE A — GENERAL SUPPLIES WAREHOUSE (168, 88, Fleet A exclusive!)
+        // =========================================================================
+        ArchitecturalModules.addDetailedBuilding(
+            mb = mb,
+            colliders = colliders,
+            cx = GENERAL_SUPPLIES_CX,
+            cz = GENERAL_SUPPLIES_CZ,
+            width = 22f,
+            depth = 14f,
+            floors = 1,
+            floorHeight = 5.6f,
+            yawDeg = 180f,
+            wallMat = MaterialType.CMU_BLOCK,
+            wallColor = Palette.CONCRETE_SAND,
+            trimColor = Palette.CONCRETE_MID,
+            accentColor = Palette.OLIVE_DRAB,
+            hasEntrancePortico = false,
+            interiorType = BuildingInteriorType.NONE,
+            buildingId = "general_supplies_warehouse",
+            buildingLabel = "GENERAL SUPPLIES WAREHOUSE",
+            doors = doors,
+            floorZones = floorZones
+        )
+        // Raised Loading Dock Deck + Protective Steel Canopy (North face Z = 79.0..81.0)
+        mb.addBox(GENERAL_SUPPLIES_CX, 0.04f, 79.9f, 21.4f, 0.90f, 2.2f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 3f)
+        mb.addBox(GENERAL_SUPPLIES_CX, 0.94f, 78.85f, 21.4f, 0.14f, 0.18f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(GENERAL_SUPPLIES_CX, 4.95f, 79.4f, 22.4f, 0.24f, 3.6f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_ROOF[0], Palette.HANGAR_ROOF[1], Palette.HANGAR_ROOF[2], 0f, 3f)
+        for ((bayIdx, dx) in floatArrayOf(163.0f, 173.0f).withIndex()) {
+            // Roll-up shutter loading doors + yellow-striped reverse-docking bays at Z = 75.5
+            mb.addBox(dx, 0.96f, 80.92f, 4.2f, 3.4f, 0.16f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], 0f, 2f)
+            mb.addGroundQuad(dx, 0.076f, 75.5f, 4.6f, 7.6f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(dx, 0.080f, 75.5f, 4.0f, 7.0f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f, LodTier.DETAIL)
+            mb.addBox(dx, 4.82f, 79.2f, 2.0f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+            doors.add(
+                InteractiveDoor(
+                    id = "wh_general_bay_${bayIdx + 1}",
+                    buildingLabel = "GENERAL SUPPLIES WAREHOUSE",
+                    centerX = dx,
+                    centerY = 0.96f,
+                    centerZ = 80.92f,
+                    yawDeg = 180f,
+                    leftHingeX = dx - 2.1f,
+                    leftHingeZ = 80.92f,
+                    rightHingeX = dx + 2.1f,
+                    rightHingeZ = 80.92f,
+                    closedCollider = AABB(dx - 2.1f, 0.9f, 80.7f, dx + 2.1f, 4.4f, 81.1f),
+                    motionType = DoorMotionType.INDUSTRIAL_ROLLUP,
+                    doorWidth = 4.2f,
+                    doorHeight = 3.4f
+                )
+            )
+        }
+        floorZones.add(
+            EnterableFloorZone(
+                buildingName = "GENERAL SUPPLIES WAREHOUSE",
+                cx = GENERAL_SUPPLIES_CX,
+                cz = 79.9f,
+                halfW = 10.6f,
+                halfD = 1.15f,
+                yawDeg = 180f,
+                floorY = 0.94f,
+                rampDepth = 2.0f,
+                frontRampHalfWidth = 3.0f
+            )
+        )
+        colliders.add(AABB(157.0f, 0f, 78.7f, 179.0f, 5.2f, 81.2f))
+        // Steel dock corner safety bollards
+        colliders.add(AABB(156.2f, 0f, 77.8f, 156.9f, 1.4f, 78.5f))
+        colliders.add(AABB(179.1f, 0f, 77.8f, 179.8f, 1.4f, 78.5f))
+        // Warehouse A Waiting Queue Bays (South pad Z = 104.5, X = 152, 160, 168)
+        for (wx in floatArrayOf(152.0f, 160.0f, 168.0f)) {
+            mb.addGroundQuad(wx, 0.076f, 104.5f, 4.4f, 7.8f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(wx, 0.080f, 104.5f, 3.8f, 7.2f, MaterialType.ASPHALT, Palette.ASPHALT_AGED[0], Palette.ASPHALT_AGED[1], Palette.ASPHALT_AGED[2], 0f, 2f, LodTier.DETAIL)
+        }
+        // Food/Water/General Provision Pallets, Outdoor Shelving Rack & Forklift
+        addSupplyPalletStack(mb, 159.5f, 0.94f, 79.8f, oliveAccent = false)
+        addSupplyPalletStack(mb, 168.0f, 0.94f, 79.8f, oliveAccent = true)
+        addSupplyPalletStack(mb, 176.5f, 0.94f, 79.8f, oliveAccent = false)
+        addMilitaryForklift(mb, colliders, 181.2f, 84.5f, 180f)
+
+        // =========================================================================
+        // 3. SECURITY SEPARATION BARRIER FENCE BETWEEN WAREHOUSE A AND WAREHOUSE B
+        // =========================================================================
+        ArchitecturalModules.addSecurityFence(mb, colliders, 186.0f, 74.0f, 186.0f, 124.0f, height = 3.2f)
+        ArchitecturalModules.addJerseyBarrier(mb, colliders, 186.0f, 72.5f, 90f, 3.0f, striped = true)
+        ArchitecturalModules.addJerseyBarrier(mb, colliders, 186.0f, 125.5f, 90f, 3.0f, striped = true)
+
+        // =========================================================================
+        // 4. WAREHOUSE B — MILITARY STORES WAREHOUSE (204, 112, Fleet B exclusive!)
+        //    Visually distinct dark fortified concrete/steel bunker style — strictly fictional sealed cargo!
+        // =========================================================================
+        ArchitecturalModules.addDetailedBuilding(
+            mb = mb,
+            colliders = colliders,
+            cx = MILITARY_STORES_CX,
+            cz = MILITARY_STORES_CZ,
+            width = 22f,
+            depth = 14f,
+            floors = 1,
+            floorHeight = 5.8f,
+            yawDeg = 180f,
+            wallMat = MaterialType.CONCRETE,
+            wallColor = Palette.CONCRETE_DARK,
+            trimColor = Palette.STEEL_DARK,
+            accentColor = Palette.HAZARD_RED,
+            hasEntrancePortico = false,
+            interiorType = BuildingInteriorType.NONE,
+            buildingId = "military_stores_warehouse",
+            buildingLabel = "MILITARY STORES WAREHOUSE",
+            doors = doors,
+            floorZones = floorZones
+        )
+        // Reinforced Loading Dock & Armored Steel Canopy (North face Z = 103.0..105.0)
+        mb.addBox(MILITARY_STORES_CX, 0.04f, 103.9f, 21.4f, 0.92f, 2.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+        mb.addBox(MILITARY_STORES_CX, 0.96f, 102.85f, 21.4f, 0.14f, 0.18f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(MILITARY_STORES_CX, 5.10f, 103.4f, 22.4f, 0.26f, 3.6f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 3f)
+        for ((bayIdx, dx) in floatArrayOf(199.0f, 209.0f).withIndex()) {
+            mb.addBox(dx, 0.98f, 104.92f, 4.2f, 3.5f, 0.18f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f)
+            mb.addGroundQuad(dx, 0.076f, 99.5f, 4.6f, 7.6f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(dx, 0.080f, 99.5f, 4.0f, 7.0f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f, LodTier.DETAIL)
+            mb.addBox(dx, 4.96f, 103.2f, 2.0f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+            doors.add(
+                InteractiveDoor(
+                    id = "wh_military_bay_${bayIdx + 1}",
+                    buildingLabel = "MILITARY STORES WAREHOUSE",
+                    centerX = dx,
+                    centerY = 0.98f,
+                    centerZ = 104.92f,
+                    yawDeg = 180f,
+                    leftHingeX = dx - 2.1f,
+                    leftHingeZ = 104.92f,
+                    rightHingeX = dx + 2.1f,
+                    rightHingeZ = 104.92f,
+                    closedCollider = AABB(dx - 2.1f, 0.9f, 104.7f, dx + 2.1f, 4.5f, 105.1f),
+                    motionType = DoorMotionType.INDUSTRIAL_ROLLUP,
+                    doorWidth = 4.2f,
+                    doorHeight = 3.5f
+                )
+            )
+        }
+        floorZones.add(
+            EnterableFloorZone(
+                buildingName = "MILITARY STORES WAREHOUSE",
+                cx = MILITARY_STORES_CX,
+                cz = 103.9f,
+                halfW = 10.6f,
+                halfD = 1.15f,
+                yawDeg = 180f,
+                floorY = 0.96f,
+                rampDepth = 2.0f,
+                frontRampHalfWidth = 3.0f
+            )
+        )
+        colliders.add(AABB(193.0f, 0f, 102.7f, 215.0f, 5.4f, 105.2f))
+        // Armored dock corner safety bollards
+        colliders.add(AABB(192.2f, 0f, 101.8f, 192.9f, 1.4f, 102.5f))
+        colliders.add(AABB(215.1f, 0f, 101.8f, 215.8f, 1.4f, 102.5f))
+        // Warehouse B Waiting Queue Bays (South pad Z = 128.5, X = 194, 202, 210)
+        for (wx in floatArrayOf(194.0f, 202.0f, 210.0f)) {
+            mb.addGroundQuad(wx, 0.076f, 128.5f, 4.4f, 7.8f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(wx, 0.080f, 128.5f, 3.8f, 7.2f, MaterialType.ASPHALT, Palette.ASPHALT_AGED[0], Palette.ASPHALT_AGED[1], Palette.ASPHALT_AGED[2], 0f, 2f, LodTier.DETAIL)
+        }
+        // Strictly fictional sealed olive/slate supply containers & forklift
+        addSupplyPalletStack(mb, 195.5f, 0.96f, 103.8f, oliveAccent = true)
+        addSupplyPalletStack(mb, 204.0f, 0.96f, 103.8f, oliveAccent = true)
+        addSupplyPalletStack(mb, 212.5f, 0.96f, 103.8f, oliveAccent = true)
+        addMilitaryForklift(mb, colliders, 190.5f, 109.5f, 0f)
+
+        // Perimeter Logistics Complex Floodlight Poles
+        for ((lx, lz, yaw) in listOf(
+            Triple(150f, 72f, 45f), Triple(182f, 72f, -45f),
+            Triple(190f, 96f, 45f), Triple(224f, 96f, -135f),
+            Triple(150f, 114f, 90f), Triple(224f, 134f, -90f)
+        )) {
+            ArchitecturalModules.addStreetlight(mb, lx, lz, yaw, height = 9.2f)
+        }
+    }
+
     private fun addSupplyPalletStack(mb: MeshBuilder, cx: Float, baseY: Float, cz: Float, oliveAccent: Boolean) {
         // Wooden shipping pallet base
         mb.addBox(cx, baseY, cz, 1.55f, 0.14f, 1.35f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)

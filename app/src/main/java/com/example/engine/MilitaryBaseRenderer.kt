@@ -235,7 +235,7 @@ class MilitaryBaseRenderer(
         staticChunks.add(BaseCoreZonesBuilder.buildTerrainAndRoadsChunk())
         staticChunks.add(BaseCoreZonesBuilder.buildMainEntranceChunk(worldColliders))
         staticChunks.add(BaseCoreZonesBuilder.buildPerimeterChunk(worldColliders))
-        staticChunks.add(BaseCoreZonesBuilder.buildHqAndParadeChunk(worldColliders, interactiveDoors, enterableFloorZones))
+        staticChunks.add(BaseCoreZonesBuilder.buildHqAndParadeChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
         staticChunks.add(BaseSpecializedZonesBuilder.buildBarracksChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(BaseSpecializedZonesBuilder.buildVehicleGarageChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
         staticChunks.add(BaseSpecializedZonesBuilder.buildAirDefenseChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
@@ -244,6 +244,7 @@ class MilitaryBaseRenderer(
         staticChunks.add(BaseSpecializedZonesBuilder.buildSupportFacilitiesChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(AirfieldZoneBuilder.buildAirfieldChunk(worldColliders))
         staticChunks.add(LogisticsAndVegetationBuilder.buildSupplyStorageAndVegetationChunk(worldColliders, interactiveDoors, enterableFloorZones))
+        staticChunks.add(LogisticsAndVegetationBuilder.buildDedicatedLogisticsComplexChunk(worldColliders, interactiveDoors, enterableFloorZones))
 
         // 1B. Update 11 Part 3 Additive Expansion: Enterable Weapons Factory, Missile Production & Storage,
         //     Tall Radio Tower + HQ Roof Antennas, and Expanded Airfield (Control Tower, Runway 09/27, Hangar, Aircraft)
@@ -393,14 +394,15 @@ class MilitaryBaseRenderer(
 
     override fun onDrawFrame(gl: GL10?) {
         val now = SystemClock.elapsedRealtimeNanos()
-        val dt = ((now - lastFrameNanos) / 1e9f).coerceIn(0.001f, 0.05f)
+        val rawRealDt = ((now - lastFrameNanos) / 1e9f).coerceIn(0.001f, 0.50f)
+        val dt = rawRealDt.coerceIn(0.001f, 0.05f)
         lastFrameNanos = now
         elapsedSeconds += dt
 
         val quality = graphicsQuality
         val advGfx = advancedGraphics
-        // Phase 09 Exact 15-min Day / 15-min Night Cycle (weather is strictly independent and never alters clock!)
-        worldTimeController.update(dt)
+        // Update 13: Exact 30-minute real-world Day/Night cycle (15m day + 15m night) using unscaled real elapsed seconds
+        worldTimeController.update(rawRealDt)
         weatherController.update(dt)
         val weatherSample = weatherController.sample()
         currentWeatherSample = weatherSample
@@ -454,7 +456,7 @@ class MilitaryBaseRenderer(
             playerZ = controller.playerZ,
             playerVehicles = vehicleManager.vehicles
         )
-        nightSecurity.update(dt, lighting.nightFactor)
+        nightSecurity.update(dt, lighting.nightFactor, worldTimeController.worldTimeHours)
         dailyLife.update(dt, worldTimeController.worldTimeHours, npcManager.soldiers, worldColliders)
         commandHqOps.update(dt, npcManager.soldiers, clockLabel)
         maintenanceEvents.update(dt, clockLabel)
@@ -783,7 +785,7 @@ class MilitaryBaseRenderer(
             refZ = if (isMenuMode) controller.camTargetZ else controller.playerZ,
             maxCount = 2
         )
-        if (nearestSpots.isNotEmpty() && nightSecurity.spotlightIntensity > 0.02f) {
+        if (nearestSpots.isNotEmpty() && nightSecurity.isNightSecurityActive && nightSecurity.spotlightIntensity > 0.01f) {
             val s0 = nearestSpots[0]
             val s1 = nearestSpots.getOrNull(1) ?: s0
             GLES30.glUniform1i(shaders.uPbrSecSpotActive, nearestSpots.size.coerceAtMost(2))
@@ -791,7 +793,7 @@ class MilitaryBaseRenderer(
             GLES30.glUniform3f(shaders.uPbrSecSpotDir0, s0.dirX, s0.dirY, s0.dirZ)
             GLES30.glUniform3f(shaders.uPbrSecSpotPos1, s1.mountX, s1.mountY, s1.mountZ)
             GLES30.glUniform3f(shaders.uPbrSecSpotDir1, s1.dirX, s1.dirY, s1.dirZ)
-            GLES30.glUniform1f(shaders.uPbrSecSpotIntensity, nightSecurity.spotlightIntensity * 1.65f)
+            GLES30.glUniform1f(shaders.uPbrSecSpotIntensity, nightSecurity.spotlightIntensity * 2.45f)
         } else {
             GLES30.glUniform1i(shaders.uPbrSecSpotActive, 0)
             GLES30.glUniform1f(shaders.uPbrSecSpotIntensity, 0f)
@@ -1878,6 +1880,21 @@ class MilitaryBaseRenderer(
                 drawDynamicChunk(p3.sparkEffect, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
             }
 
+            // 1c. Update 13: Physical 3D Rotating Searchlight Turret Heads mounted on Watchtowers, HQ Roof & Main Gate
+            // Rendered opaque (dark lens by day, blazing emissive lens at night) with real rotating yaw & pitch!
+            GLES30.glUniform1f(shaders.uPbrAlpha, 1.0f)
+            val turretMesh = if (nightSecurity.isNightSecurityActive) p3.searchlightTurretHeadOn else p3.searchlightTurretHeadOff
+            for (spot in nightSecurity.spotlights) {
+                val dx = spot.mountX - controller.camPosX
+                val dz = spot.mountZ - controller.camPosZ
+                if (dx * dx + dz * dz > 280f * 280f) continue
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, spot.mountX, spot.mountY, spot.mountZ)
+                Matrix.rotateM(modelMatrix, 0, spot.currentYawDeg, 0f, 1f, 0f)
+                Matrix.rotateM(modelMatrix, 0, spot.currentPitchDownDeg, 1f, 0f, 0f)
+                drawDynamicChunk(turretMesh, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            }
+
             // 2. Smooth alpha-blended pass (depth write off so translucent plumes, steam & headlight beams blend cleanly)
             GLES30.glEnable(GLES30.GL_BLEND)
             GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
@@ -1902,19 +1919,20 @@ class MilitaryBaseRenderer(
                 }
             }
 
-            // 2a-ii. Phase 10 Rotating Perimeter Night Security Spotlight Cones + Night Patrol Guard Flashlights
-            if (nightSecurity.isNightSecurityActive) {
-                val spotAlpha = (0.042f + 0.088f * nightSecurity.spotlightIntensity).coerceIn(0.03f, 0.14f)
+            // 2a-ii. Phase 10 + Update 13: Rotating Perimeter Night Security Spotlight Cones + Night Patrol Guard Flashlights
+            // Strictly OFF during daytime; visibly sweeping atmospheric beams at dusk/night!
+            if (nightSecurity.isNightSecurityActive && nightSecurity.spotlightIntensity > 0.01f) {
+                val spotAlpha = (0.075f + 0.155f * nightSecurity.spotlightIntensity).coerceIn(0.04f, 0.24f)
                 GLES30.glUniform1f(shaders.uPbrAlpha, spotAlpha)
                 for (spot in nightSecurity.spotlights) {
                     val dx = spot.mountX - controller.camPosX
                     val dz = spot.mountZ - controller.camPosZ
-                    if (dx * dx + dz * dz > 260f * 260f) continue
+                    if (dx * dx + dz * dz > 280f * 280f) continue
                     Matrix.setIdentityM(modelMatrix, 0)
                     Matrix.translateM(modelMatrix, 0, spot.mountX, spot.mountY, spot.mountZ)
                     Matrix.rotateM(modelMatrix, 0, spot.currentYawDeg, 0f, 1f, 0f)
                     Matrix.rotateM(modelMatrix, 0, spot.currentPitchDownDeg, 1f, 0f, 0f)
-                    Matrix.scaleM(modelMatrix, 0, 1.35f, 1.35f, 34f)
+                    Matrix.scaleM(modelMatrix, 0, 1.45f, 1.45f, 40f)
                     drawDynamicChunk(p3.spotlightCone, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
                 }
                 // Compact forward hand-held tactical flashlight cones on active night security patrols

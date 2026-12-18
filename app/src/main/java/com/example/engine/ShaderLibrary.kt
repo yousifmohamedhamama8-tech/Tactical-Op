@@ -468,20 +468,22 @@ class ShaderLibrary {
             vec3 evalSecuritySpotlight(vec3 lightPos, vec3 spotDir, vec3 fragPos, vec3 N, vec3 albedo, vec3 kD) {
                 vec3 toFrag = fragPos - lightPos;
                 float dist = length(toFrag);
-                if (dist > 68.0 || dist < 1.2) return vec3(0.0);
+                if (dist > 96.0 || dist < 1.2) return vec3(0.0);
                 vec3 dirToFrag = toFrag / dist;
                 float cosAngle = dot(dirToFrag, normalize(spotDir));
-                float cone = smoothstep(0.84, 0.965, cosAngle);
+                float cone = smoothstep(0.82, 0.962, cosAngle);
                 if (cone <= 0.001) return vec3(0.0);
 
                 vec3 L = -dirToFrag;
-                // Facing-normal occlusion guard so beams never bleed through rear walls of solid buildings
+                // Facing-normal occlusion guard with grazing floor fill so flat roads & perimeter walls illuminate brightly
                 float rawNdotL = dot(N, L);
-                if (rawNdotL <= 0.06) return vec3(0.0);
-                float rangeFade = clamp(1.0 - dist / 68.0, 0.0, 1.0);
-                float atten = (rangeFade * rangeFade) / (1.0 + 0.012 * dist + 0.0014 * dist * dist);
-                vec3 beamCol = vec3(0.92, 0.96, 1.0) * uSecSpotIntensity * 2.85;
-                return (kD * albedo / PI) * beamCol * rawNdotL * cone * atten;
+                float groundGrazing = max(N.y, 0.0) * 0.42;
+                float litFactor = clamp(max(rawNdotL, groundGrazing), 0.0, 1.0);
+                if (litFactor <= 0.05) return vec3(0.0);
+                float rangeFade = clamp(1.0 - dist / 96.0, 0.0, 1.0);
+                float atten = (rangeFade * rangeFade) / (1.0 + 0.008 * dist + 0.00085 * dist * dist);
+                vec3 beamCol = vec3(0.95, 0.98, 1.0) * uSecSpotIntensity * 4.6;
+                return (kD * albedo / PI) * beamCol * litFactor * cone * atten;
             }
 
             float DistributionGGX(vec3 N, vec3 H, float roughness) {

@@ -1958,7 +1958,7 @@ class NpcSoldierManager {
                 BaseUnitId.LOGISTICS -> if (s.isUnitLeader) SoldierAppearance.ADMIN_OFFICER else SoldierAppearance.LOGISTICS_CREW
                 BaseUnitId.MAINTENANCE -> if (s.role == NpcRole.FACTORY_WORKER) SoldierAppearance.FACTORY_STAFF else if (s.isUnitLeader) SoldierAppearance.LEADER_OFFICER else SoldierAppearance.MAINTENANCE_TECH
                 BaseUnitId.MEDICAL -> SoldierAppearance.MEDICAL_NURSE
-                BaseUnitId.TRAINING -> if (s.isUnitLeader) SoldierAppearance.LEADER_OFFICER else if (s.appearance == SoldierAppearance.DESERT_PATROL) SoldierAppearance.DESERT_PATROL else SoldierAppearance.REGULAR_OLIVE
+                BaseUnitId.TRAINING -> if (s.isUnitLeader) SoldierAppearance.LEADER_OFFICER else SoldierAppearance.REGULAR_OLIVE
                 BaseUnitId.AIRFIELD -> SoldierAppearance.AIRFIELD_CREW
                 BaseUnitId.ADMIN_HQ -> SoldierAppearance.ADMIN_OFFICER
             }

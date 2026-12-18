@@ -38,7 +38,7 @@ object BaseSpecializedZonesBuilder {
         mb.addGroundQuad(-86f, 0.07f, 3f, 4.2f, 66f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
         mb.addGroundQuad(-86f, 0.07f, 3f, 64f, 4.2f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
 
-        // 4 Realistic 2-Story Soldiers' Barracks Buildings (Buildings 1 & 2 enterable with bunk interiors!)
+        // 4 Existing 2-Story Soldiers' Barracks Buildings (Preserved intact: Buildings 1..4)
         val barracksPositions = listOf(
             Triple(-105f, -15f, 0f),
             Triple(-67f, -15f, 0f),
@@ -63,6 +63,39 @@ object BaseSpecializedZonesBuilder {
                 interiorType = BuildingInteriorType.BARRACKS,
                 buildingId = "barracks_${idx + 1}",
                 buildingLabel = "BARRACKS 0${idx + 1}",
+                doors = doors,
+                floorZones = floorZones
+            )
+        }
+
+        // Update 13 Part 1 §6: Dedicated Unit Barracks Annexes (barracks_5..barracks_9) so EVERY one of the 9 military units
+        // has its own dedicated enterable barracks building, doorway exit, assembly apron, and nightly bunk room.
+        val dedicatedUnitAnnexes = listOf(
+            Triple(-105f, -31.5f, 0f) to Triple("barracks_5", "LOGISTICS BARRACKS", Palette.MARKING_YELLOW),
+            Triple(-67f, -31.5f, 0f) to Triple("barracks_6", "MAINTENANCE BARRACKS", Palette.STEEL_GALV),
+            Triple(-105f, 36.5f, 180f) to Triple("barracks_7", "MEDICAL BARRACKS", Palette.CONCRETE_LIGHT),
+            Triple(-67f, 36.5f, 180f) to Triple("barracks_8", "AIRFIELD BARRACKS", Palette.STEEL_GALV),
+            Triple(-126.5f, 3.5f, 90f) to Triple("barracks_9", "HQ STAFF BARRACKS", Palette.OLIVE_DARK)
+        )
+        for ((pose, meta) in dedicatedUnitAnnexes) {
+            val (bx, bz, yaw) = pose
+            val (bId, bLabel, accent) = meta
+            ArchitecturalModules.addDetailedBuilding(
+                mb = mb,
+                colliders = colliders,
+                cx = bx, cz = bz,
+                width = 18f, depth = 8.5f,
+                floors = 1, floorHeight = 3.4f,
+                yawDeg = yaw,
+                wallMat = MaterialType.CMU_BLOCK,
+                wallColor = Palette.CONCRETE_SAND,
+                trimColor = Palette.CONCRETE_MID,
+                accentColor = accent,
+                hasBalconyWalkway = false,
+                hasEntrancePortico = true,
+                interiorType = BuildingInteriorType.BARRACKS,
+                buildingId = bId,
+                buildingLabel = bLabel,
                 doors = doors,
                 floorZones = floorZones
             )

@@ -142,7 +142,7 @@ class MainMenuCameraRig {
                     rawX = -18f * sideBias + t * (28f * sideBias)
                     rawY = 12.5f + t * 8.5f
                     rawZ = 154f - t * 38f
-                    tgtX = 0f
+                    tgtX = -6f * sideBias * t
                     tgtY = 5.0f + t * 2.5f
                     tgtZ = 104f - t * 56f
                 }

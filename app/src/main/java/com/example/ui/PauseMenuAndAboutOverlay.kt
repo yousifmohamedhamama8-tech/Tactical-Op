@@ -68,15 +68,16 @@ import com.example.ui.theme.TacticalTextPrimary
 import com.example.ui.theme.TacticalTextSecondary
 
 /**
- * Update 12 Part 3: Clean 7-Option In-Game Pause Menu (Landscape-Only, EN/AR).
- * Options:
- * 1. CONTINUE
- * 2. GRAPHICS
- * 3. WEATHER
- * 4. TIME
- * 5. CONTROLS AND HUD CUSTOMIZATION
- * 6. ABOUT THE GAME
- * 7. EXIT
+ * Update 13 Part 1: One Unified Military Settings Menu opened from the permanent HUD SETTINGS shortcut.
+ * Presents the 6 core options cleanly:
+ * 1. GRAPHICS
+ * 2. WEATHER
+ * 3. TIME
+ * 4. CONTINUE
+ * 5. ABOUT THE GAME
+ * 6. EXIT (with confirmation dialog)
+ * Plus direct access to CONTROLS AND HUD CUSTOMIZATION (Settings -> Controls & HUD Customization)
+ * and Commander HQ Operations so all existing systems remain cleanly accessible without cluttering the HUD.
  */
 @Composable
 fun PauseMenuOverlay(
@@ -89,10 +90,13 @@ fun PauseMenuOverlay(
     onOpenAbout: () -> Unit,
     onReturnToMainMenu: () -> Unit,
     onExitApp: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenCommanderOps: () -> Unit = {},
+    onToggleAudioMute: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
+    val isAr = strings.language == AppLanguage.ARABIC
     var showExitConfirm by remember { mutableStateOf(false) }
 
     BackHandler(enabled = true) {
@@ -108,17 +112,18 @@ fun PauseMenuOverlay(
             contentAlignment = Alignment.Center,
             modifier = modifier
                 .fillMaxSize()
-                .background(Color(0xA6060B09))
-                .padding(horizontal = 24.dp, vertical = 12.dp)
-                .testTag("pause_menu_overlay")
+                .background(Color(0xA8050908))
+                .padding(horizontal = 24.dp, vertical = 10.dp)
+                .testTag("settings_menu_overlay")
         ) {
             Surface(
-                color = TacticalSurfaceElevated.copy(alpha = 0.97f),
+                color = TacticalSurfaceElevated.copy(alpha = 0.98f),
                 shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.5.dp, DesertGold.copy(alpha = 0.85f)),
+                border = BorderStroke(1.5.dp, DesertGold.copy(alpha = 0.88f)),
                 modifier = Modifier
-                    .fillMaxWidth(0.78f)
-                    .fillMaxHeight(0.92f)
+                    .fillMaxWidth(0.80f)
+                    .fillMaxHeight(0.94f)
+                    .testTag("pause_menu_overlay")
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -134,12 +139,12 @@ fun PauseMenuOverlay(
                     ) {
                         Column {
                             Text(
-                                text = u12.pauseTitle,
+                                text = if (isAr) "قائمة الإعدادات" else "SETTINGS",
                                 fontFamily = RajdhaniFontFamily,
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 22.sp,
                                 color = DesertGold,
-                                letterSpacing = if (strings.language == AppLanguage.ENGLISH) 2.sp else 0.sp
+                                letterSpacing = if (isAr) 0.sp else 2.2.sp
                             )
                             Text(
                                 text = "${u12.pauseSubtitle} · ${uiState.snapshot.worldClockFormatted}",
@@ -221,7 +226,7 @@ fun PauseMenuOverlay(
                             }
                         }
                     } else {
-                        // Landscape 2-column grid for all 7 required Pause Menu items (zero clutter, all >= 48.dp)
+                        // Clean military landscape 2-column menu: 6 core options + Controls & HUD Customization
                         Column(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
@@ -229,18 +234,7 @@ fun PauseMenuOverlay(
                                 .fillMaxWidth()
                                 .verticalScroll(rememberScrollState())
                         ) {
-                            // 1. CONTINUE (full-width hero resume button)
-                            PauseOptionCard(
-                                label = u12.pauseContinue,
-                                icon = Icons.Filled.PlayArrow,
-                                accent = DesertGold,
-                                isPrimary = true,
-                                testTag = "pause_opt_continue",
-                                onClick = onContinue,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-
-                            // Row: 2. GRAPHICS | 3. WEATHER
+                            // Row 1: GRAPHICS | WEATHER
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -263,7 +257,7 @@ fun PauseMenuOverlay(
                                 )
                             }
 
-                            // Row: 4. TIME | 5. CONTROLS AND HUD CUSTOMIZATION
+                            // Row 2: TIME | CONTINUE
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -277,16 +271,17 @@ fun PauseMenuOverlay(
                                     modifier = Modifier.weight(1f)
                                 )
                                 PauseOptionCard(
-                                    label = u12.pauseControlsHud,
-                                    icon = Icons.Filled.Gamepad,
-                                    accent = TacticalOlive,
-                                    testTag = "pause_opt_controls_hud",
-                                    onClick = onOpenControlsAndHud,
+                                    label = u12.pauseContinue,
+                                    icon = Icons.Filled.PlayArrow,
+                                    accent = DesertGold,
+                                    isPrimary = true,
+                                    testTag = "pause_opt_continue",
+                                    onClick = onContinue,
                                     modifier = Modifier.weight(1f)
                                 )
                             }
 
-                            // Row: 6. ABOUT THE GAME | 7. EXIT
+                            // Row 3: ABOUT THE GAME | EXIT
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.fillMaxWidth()
@@ -307,6 +302,31 @@ fun PauseMenuOverlay(
                                     testTag = "pause_opt_exit",
                                     onClick = { showExitConfirm = true },
                                     modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            HorizontalDivider(color = TacticalBorder.copy(alpha = 0.6f))
+
+                            // Row 4: CONTROLS AND HUD CUSTOMIZATION | COMMANDER OPS
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                PauseOptionCard(
+                                    label = u12.pauseControlsHud,
+                                    icon = Icons.Filled.Gamepad,
+                                    accent = TacticalOlive,
+                                    testTag = "pause_opt_controls_hud",
+                                    onClick = onOpenControlsAndHud,
+                                    modifier = Modifier.weight(1.25f)
+                                )
+                                PauseOptionCard(
+                                    label = strings.p9.btnCommander,
+                                    icon = Icons.Filled.Shield,
+                                    accent = DesertGold,
+                                    testTag = "pause_opt_commander",
+                                    onClick = onOpenCommanderOps,
+                                    modifier = Modifier.weight(0.75f)
                                 )
                             }
                         }

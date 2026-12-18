@@ -59,6 +59,8 @@ data class Phase3DynamicMeshes(
     val tankTrackPad: SectorRenderChunk,
     val cargoCrateProp: SectorRenderChunk,
     val spotlightCone: SectorRenderChunk,
+    val searchlightTurretHeadOff: SectorRenderChunk,
+    val searchlightTurretHeadOn: SectorRenderChunk,
     // Update 11 Part 3: Hydraulic lift arms for dual 4-bay missile vehicles + animated factory props
     val simHydraulicLiftArms: SectorRenderChunk,
     val factoryRobotArm: SectorRenderChunk,
@@ -83,6 +85,8 @@ data class Phase3DynamicMeshes(
         tankTrackPad.release()
         cargoCrateProp.release()
         spotlightCone.release()
+        searchlightTurretHeadOff.release()
+        searchlightTurretHeadOn.release()
         simHydraulicLiftArms.release()
         factoryRobotArm.release()
         factoryConveyorCrate.release()
@@ -198,6 +202,8 @@ object VehicleMeshesBuilder {
             tankTrackPad = buildTankTrackPadMesh(),
             cargoCrateProp = buildCargoCrateProp(),
             spotlightCone = buildSpotlightConeMesh(),
+            searchlightTurretHeadOff = buildSearchlightTurretMesh(lit = false),
+            searchlightTurretHeadOn = buildSearchlightTurretMesh(lit = true),
             simHydraulicLiftArms = buildSimHydraulicLiftArmsProp(),
             factoryRobotArm = buildFactoryRobotArmProp(),
             factoryConveyorCrate = buildFactoryConveyorCrateProp()
@@ -1028,22 +1034,60 @@ object VehicleMeshesBuilder {
     }
 
     /**
-     * Phase 10: Soft Translucent Volumetric Night Security Spotlight Cone (origin at lamp pivot pointing along +Z, length 1m).
+     * Update 13: Physical 3D Rotating Security Searchlight Turret Head (origin at pitch/yaw pivot, lens pointing +Z).
+     * Includes yoke bracket, armored cylindrical lamp barrel, cooling fins, reflector hood, and day/night front lens.
+     */
+    private fun buildSearchlightTurretMesh(lit: Boolean): SectorRenderChunk {
+        val mb = MeshBuilder(if (lit) "prop_searchlight_head_on" else "prop_searchlight_head_off")
+        // Pedestal yoke arms under the drum
+        mb.addBox(0f, -0.52f, 0f, 0.56f, 0.14f, 0.56f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(-0.34f, -0.44f, 0f, 0.08f, 0.52f, 0.14f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0.34f, -0.44f, 0f, 0.08f, 0.52f, 0.14f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+        // Cylindrical armored searchlight barrel pointing along +Z
+        mb.addCylinderHorizontal(0f, 0.02f, -0.05f, 0.30f, 0.68f, 12, 0f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
+        // Rear cooling housing + top sighting handle
+        mb.addBox(0f, -0.16f, -0.44f, 0.38f, 0.36f, 0.20f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.32f, -0.02f, 0.14f, 0.08f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+        // Front glare visor rim
+        mb.addBox(0f, 0.28f, 0.34f, 0.58f, 0.06f, 0.18f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        // Front parabolic lens disc (blazing warm-white emissive at night, dark reflective glass by day)
+        if (lit) {
+            mb.addBox(0f, -0.22f, 0.31f, 0.48f, 0.48f, 0.06f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.99f, 0.88f, 0f, 1f, skipBottom = false)
+        } else {
+            mb.addBox(0f, -0.22f, 0.31f, 0.46f, 0.46f, 0.05f, MaterialType.GLASS, 0.16f, 0.20f, 0.22f, 0f, 1f, skipBottom = false)
+        }
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Phase 10 + Update 13: Dual-Shell Volumetric Night Security Spotlight Cone (inner core + outer soft beam along +Z).
      */
     private fun buildSpotlightConeMesh(): SectorRenderChunk {
         val mb = MeshBuilder("fx_security_spotlight_cone")
-        // Multi-segment tapered volumetric beam cone oriented along +Z (0..1.0 normalized length)
-        val segs = 12
-        val rNear = 0.26f
-        val rFar = 2.85f
+        val segs = 14
+        // Outer soft atmospheric cone
+        val rNear = 0.28f
+        val rFar = 3.25f
         for (i in 0 until segs) {
             val a0 = (i.toFloat() / segs) * (2.0 * PI)
             val a1 = ((i + 1).toFloat() / segs) * (2.0 * PI)
-            val p0 = Vec3((cos(a0) * rNear).toFloat(), (sin(a0) * rNear).toFloat(), 0.05f)
-            val p1 = Vec3((cos(a1) * rNear).toFloat(), (sin(a1) * rNear).toFloat(), 0.05f)
+            val p0 = Vec3((cos(a0) * rNear).toFloat(), (sin(a0) * rNear).toFloat(), 0.28f)
+            val p1 = Vec3((cos(a1) * rNear).toFloat(), (sin(a1) * rNear).toFloat(), 0.28f)
             val p2 = Vec3((cos(a1) * rFar).toFloat(), (sin(a1) * rFar).toFloat(), 1.0f)
             val p3 = Vec3((cos(a0) * rFar).toFloat(), (sin(a0) * rFar).toFloat(), 1.0f)
-            mb.addQuadPoints(p0, p1, p2, p3, MaterialType.EMISSIVE_LIGHT, 0.96f, 0.97f, 0.86f, 1f, 1f, LodTier.BASE)
+            mb.addQuadPoints(p0, p1, p2, p3, MaterialType.EMISSIVE_LIGHT, 0.95f, 0.98f, 0.90f, 1f, 1f, LodTier.BASE)
+        }
+        // Brighter inner focused beam core
+        val rCoreNear = 0.16f
+        val rCoreFar = 1.65f
+        for (i in 0 until segs) {
+            val a0 = (i.toFloat() / segs) * (2.0 * PI)
+            val a1 = ((i + 1).toFloat() / segs) * (2.0 * PI)
+            val p0 = Vec3((cos(a0) * rCoreNear).toFloat(), (sin(a0) * rCoreNear).toFloat(), 0.28f)
+            val p1 = Vec3((cos(a1) * rCoreNear).toFloat(), (sin(a1) * rCoreNear).toFloat(), 0.28f)
+            val p2 = Vec3((cos(a1) * rCoreFar).toFloat(), (sin(a1) * rCoreFar).toFloat(), 0.92f)
+            val p3 = Vec3((cos(a0) * rCoreFar).toFloat(), (sin(a0) * rCoreFar).toFloat(), 0.92f)
+            mb.addQuadPoints(p0, p1, p2, p3, MaterialType.EMISSIVE_LIGHT, 1.0f, 1.0f, 0.95f, 1f, 1f, LodTier.BASE)
         }
         return mb.buildAndUpload()
     }

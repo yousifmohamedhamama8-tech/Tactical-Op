@@ -50,22 +50,42 @@ class NightSecuritySystem {
 
     fun activeSpotlightCount(): Int = if (isNightSecurityActive) spotlights.size else 0
 
-    fun update(dt: Float, nightFactor: Float) {
-        val clampedDt = dt.coerceIn(0f, 0.1f)
-        elapsedSec += clampedDt
+    /**
+     * Update 13 Part 1 §5:
+     * Strictly synchronized with the in-game [WorldTimeController] (never device system time):
+     * - Daytime (06:15 .. 17:45): Strictly OFF (isNightSecurityActive = false, spotlightIntensity = 0f).
+     * - Sunset transition (17:45 .. 19:00): Smooth gradual ramp 0 -> 1.
+     * - Nighttime (19:00 .. 05:15): Fully active sweeping beams.
+     * - Sunrise transition (05:15 .. 06:15): Smooth gradual fade-out 1 -> 0.
+     */
+    fun update(dt: Float, nightFactor: Float, worldTimeHours: Float? = null) {
+        val clampedDt = dt.coerceIn(0f, 0.25f)
         val nf = nightFactor.coerceIn(0f, 1f)
-        isNightSecurityActive = nf > 0.22f
-        spotlightIntensity = if (isNightSecurityActive) {
-            ((nf - 0.22f) / 0.78f).coerceIn(0f, 1f)
+
+        val computedIntensity = if (worldTimeHours != null) {
+            val h = ((worldTimeHours % 24f) + 24f) % 24f
+            when {
+                h >= 19.0f || h < 5.15f -> 1.0f
+                h in 17.75f..19.0f -> smoothstep((h - 17.75f) / 1.25f)
+                h in 5.15f..6.25f -> 1.0f - smoothstep((h - 5.15f) / 1.10f)
+                else -> 0.0f // Strictly OFF during daytime (06:25 .. 17:45)
+            }
         } else {
-            0f
+            if (nf > 0.30f) smoothstep(((nf - 0.30f) / 0.55f).coerceIn(0f, 1f)) else 0.0f
+        }
+
+        isNightSecurityActive = computedIntensity > 0.01f
+        spotlightIntensity = if (isNightSecurityActive) computedIntensity.coerceIn(0f, 1f) else 0f
+
+        if (isNightSecurityActive) {
+            elapsedSec += clampedDt
         }
 
         for (s in spotlights) {
             val sweep = sin(elapsedSec * s.sweepSpeedRadSec + s.phaseOffsetRad)
-            val pitchWave = sin(elapsedSec * (s.sweepSpeedRadSec * 0.65f) + s.phaseOffsetRad * 1.4f)
+            val pitchWave = sin(elapsedSec * (s.sweepSpeedRadSec * 0.63f) + s.phaseOffsetRad * 1.45f)
             s.currentYawDeg = s.baseYawDeg + sweep * s.sweepAmplitudeDeg
-            s.currentPitchDownDeg = (s.basePitchDownDeg + pitchWave * 5.5f).coerceIn(14f, 44f)
+            s.currentPitchDownDeg = (s.basePitchDownDeg + pitchWave * 6.0f).coerceIn(14f, 44f)
 
             val yawRad = s.currentYawDeg * (PI / 180.0)
             val pitchRad = s.currentPitchDownDeg * (PI / 180.0)
@@ -74,6 +94,18 @@ class NightSecuritySystem {
             s.dirY = -sin(pitchRad).toFloat()
             s.dirZ = cos(yawRad).toFloat() * cosP
         }
+    }
+
+    /** Computes where a sweeping searchlight beam intersects ground plane y = 0f. */
+    fun groundHitPoint(spot: NightSpotlightUnit): Pair<Float, Float> {
+        val dy = (-spot.dirY).coerceAtLeast(0.15f)
+        val distAlongBeam = (spot.mountY / dy).coerceIn(4f, 88f)
+        return (spot.mountX + spot.dirX * distAlongBeam) to (spot.mountZ + spot.dirZ * distAlongBeam)
+    }
+
+    private fun smoothstep(t: Float): Float {
+        val x = t.coerceIn(0f, 1f)
+        return x * x * (3f - 2f * x)
     }
 
     /**
@@ -88,7 +120,7 @@ class NightSecuritySystem {
                 val dz = s.mountZ - refZ
                 dx * dx + dz * dz
             }
-            .filter { s -> hypot(s.mountX - refX, s.mountZ - refZ) < 155f }
+            .filter { s -> hypot(s.mountX - refX, s.mountZ - refZ) < 165f }
             .take(maxCount)
     }
 
@@ -102,59 +134,59 @@ class NightSecuritySystem {
                     id = "spot_nw_tower",
                     label = "NW Watchtower",
                     mountX = -hw + 4f, mountY = 10.6f, mountZ = -hd + 4f,
-                    baseYawDeg = 42f, sweepAmplitudeDeg = 46f, sweepSpeedRadSec = 0.42f,
+                    baseYawDeg = 42f, sweepAmplitudeDeg = 48f, sweepSpeedRadSec = 0.43f,
                     basePitchDownDeg = 22f, phaseOffsetRad = 0.0f
                 ),
                 NightSpotlightUnit(
                     id = "spot_ne_tower",
                     label = "NE Watchtower",
                     mountX = hw - 4f, mountY = 10.6f, mountZ = -hd + 4f,
-                    baseYawDeg = -42f, sweepAmplitudeDeg = 46f, sweepSpeedRadSec = 0.38f,
-                    basePitchDownDeg = 22f, phaseOffsetRad = 1.1f
+                    baseYawDeg = -42f, sweepAmplitudeDeg = 46f, sweepSpeedRadSec = 0.37f,
+                    basePitchDownDeg = 23f, phaseOffsetRad = 1.25f
                 ),
                 NightSpotlightUnit(
                     id = "spot_sw_tower",
                     label = "SW Watchtower",
                     mountX = -hw + 4f, mountY = 10.6f, mountZ = hd - 4f,
-                    baseYawDeg = 138f, sweepAmplitudeDeg = 46f, sweepSpeedRadSec = 0.45f,
-                    basePitchDownDeg = 23f, phaseOffsetRad = 2.2f
+                    baseYawDeg = 138f, sweepAmplitudeDeg = 50f, sweepSpeedRadSec = 0.49f,
+                    basePitchDownDeg = 22f, phaseOffsetRad = 2.45f
                 ),
                 NightSpotlightUnit(
                     id = "spot_se_tower",
                     label = "SE Watchtower",
                     mountX = hw - 4f, mountY = 10.6f, mountZ = hd - 4f,
-                    baseYawDeg = -138f, sweepAmplitudeDeg = 46f, sweepSpeedRadSec = 0.40f,
-                    basePitchDownDeg = 23f, phaseOffsetRad = 3.3f
+                    baseYawDeg = -138f, sweepAmplitudeDeg = 47f, sweepSpeedRadSec = 0.39f,
+                    basePitchDownDeg = 24f, phaseOffsetRad = 3.65f
                 ),
                 // Main Gate Gantry Searchlights (2 sweeping South approach & checkpoint plaza)
                 NightSpotlightUnit(
                     id = "spot_gate_west",
                     label = "Main Gate West",
                     mountX = -9.2f, mountY = 8.4f, mountZ = 119.5f,
-                    baseYawDeg = 12f, sweepAmplitudeDeg = 48f, sweepSpeedRadSec = 0.52f,
-                    basePitchDownDeg = 25f, phaseOffsetRad = 0.6f
+                    baseYawDeg = 14f, sweepAmplitudeDeg = 50f, sweepSpeedRadSec = 0.56f,
+                    basePitchDownDeg = 25f, phaseOffsetRad = 0.72f
                 ),
                 NightSpotlightUnit(
                     id = "spot_gate_east",
                     label = "Main Gate East",
                     mountX = 9.2f, mountY = 8.4f, mountZ = 119.5f,
-                    baseYawDeg = -12f, sweepAmplitudeDeg = 48f, sweepSpeedRadSec = 0.48f,
-                    basePitchDownDeg = 25f, phaseOffsetRad = 2.8f
+                    baseYawDeg = -14f, sweepAmplitudeDeg = 48f, sweepSpeedRadSec = 0.47f,
+                    basePitchDownDeg = 25f, phaseOffsetRad = 2.95f
                 ),
                 // HQ Roof Perimeter Searchlights (sweeping Central Parade Ground & Spine Roads)
                 NightSpotlightUnit(
                     id = "spot_hq_west",
                     label = "HQ Roof West",
                     mountX = -14.5f, mountY = 10.8f, mountZ = -6.5f,
-                    baseYawDeg = 24f, sweepAmplitudeDeg = 52f, sweepSpeedRadSec = 0.36f,
-                    basePitchDownDeg = 24f, phaseOffsetRad = 1.7f
+                    baseYawDeg = 24f, sweepAmplitudeDeg = 54f, sweepSpeedRadSec = 0.34f,
+                    basePitchDownDeg = 24f, phaseOffsetRad = 1.85f
                 ),
                 NightSpotlightUnit(
                     id = "spot_hq_east",
                     label = "HQ Roof East",
                     mountX = 14.5f, mountY = 10.8f, mountZ = -6.5f,
-                    baseYawDeg = -24f, sweepAmplitudeDeg = 52f, sweepSpeedRadSec = 0.41f,
-                    basePitchDownDeg = 24f, phaseOffsetRad = 4.1f
+                    baseYawDeg = -24f, sweepAmplitudeDeg = 52f, sweepSpeedRadSec = 0.44f,
+                    basePitchDownDeg = 24f, phaseOffsetRad = 4.30f
                 )
             )
         }

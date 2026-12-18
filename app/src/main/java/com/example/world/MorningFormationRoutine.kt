@@ -51,8 +51,22 @@ enum class FormationPhase {
     DISPERSING
 }
 
+/**
+ * Update 13 Part 1 §6: Explicit 5-stage Barracks-to-Parade Automatic Morning Formation lifecycle.
+ */
+enum class MorningFormationStage {
+    IDLE,
+    STAGE_A_EXIT_BARRACKS,
+    STAGE_B_TWO_COLUMN_ASSEMBLY,
+    STAGE_C_MARCH_TO_PARADE,
+    STAGE_D_FINAL_FORMATION,
+    STAGE_E_DISMISSAL
+}
+
 enum class NpcFormationState {
     NORMAL_DUTY,
+    EXITING_BARRACKS,
+    ASSEMBLING_TWO_COLUMNS,
     WALKING_TO_PARADE,
     STANDING_FORMATION,
     RETURNING_TO_DUTY
@@ -64,21 +78,266 @@ data class FormationSlot(
     val z: Float,
     val yawDeg: Float,
     val isLeaderSlot: Boolean,
-    val unitId: BaseUnitId? = null
+    val unitId: BaseUnitId? = null,
+    val y: Float = 0f
 )
 
 /**
- * Phase 09 + Update 11: Unified Daily Morning Formation & Commander Unit Summoning Coordinator.
- *
- * Preserves automatic 06:45–08:15 daily morning formation while adding full Commander Unit Management:
- * - Summon one unit, multiple selected units, or ALL 9 units independently.
- * - Dismiss any single selected unit or dismiss ALL units together.
- * - Every unit forms its own strictly separated block on the Central Parade Ground (zero mixing!),
- *   keeping its distinct uniform & unit leader standing ahead of the block facing North (180°).
- * - PERSISTENT HOLD: Summoned units remain in formation indefinitely until manually dismissed OR until
- *   the real-elapsed 3-minute (180s) away timer expires while the commander is away from the Parade Ground.
- * - Returning to the Parade Ground / Reviewing Stand immediately cancels the 3-minute auto-dismiss timer!
- * - Dismissed units walk back naturally along wall-safe paths (zero teleportation!).
+ * Update 13 Part 1 §6: Dedicated Barracks Assignment per Military Unit.
+ * Guarantees every unit owns its own enterable barracks building, doorway exit, two-column exterior
+ * assembly apron, consistent uniform, and strictly exclusive parade ground formation block.
+ */
+data class UnitBarracksAssignment(
+    val unit: BaseUnitId,
+    val barracksId: String,
+    val barracksNameEn: String,
+    val barracksNameAr: String,
+    val doorInsideX: Float,
+    val doorInsideZ: Float,
+    val doorOutsideX: Float,
+    val doorOutsideZ: Float,
+    val assemblyOriginX: Float,
+    val assemblyOriginZ: Float,
+    val assemblyFacingYawDeg: Float,
+    val marchOrderIndex: Int,
+    val paradeCenterX: Float,
+    val paradeFrontZ: Float,
+    val unitUniform: com.example.engine.SoldierAppearance
+)
+
+object UnitBarracksRegistry {
+    // Parade Ground strictly IN FRONT of Reviewing Stand stairs (Z = 10.3) and NORTH of South Cross Road (Z = 44.5)
+    const val PARADE_PLATFORM_FRONT_EDGE_Z = 10.3f
+    const val PARADE_MIN_FRONT_Z = 13.8f
+    const val PARADE_MAX_Z = 43.2f
+    const val PARADE_MIN_X = -36.5f
+    const val PARADE_MAX_X = 36.5f
+
+    val ASSIGNMENTS: Map<BaseUnitId, UnitBarracksAssignment> = listOf(
+        UnitBarracksAssignment(
+            unit = BaseUnitId.BASE_SECURITY,
+            barracksId = "barracks_1",
+            barracksNameEn = "Barracks 01 — Base Security",
+            barracksNameAr = "الثكنة ٠١ — أمن القاعدة",
+            doorInsideX = -105f, doorInsideZ = -11.2f,
+            doorOutsideX = -105f, doorOutsideZ = -7.8f,
+            assemblyOriginX = -105f, assemblyOriginZ = -5.2f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 0,
+            paradeCenterX = -25.0f, paradeFrontZ = 16.0f,
+            unitUniform = com.example.engine.SoldierAppearance.GUARD_HEAVY
+        ),
+        UnitBarracksAssignment(
+            unit = BaseUnitId.TRAINING,
+            barracksId = "barracks_2",
+            barracksNameEn = "Barracks 02 — Training Unit",
+            barracksNameAr = "الثكنة ٠٢ — وحدة التدريب",
+            doorInsideX = -67f, doorInsideZ = -11.2f,
+            doorOutsideX = -67f, doorOutsideZ = -7.8f,
+            assemblyOriginX = -67f, assemblyOriginZ = -5.2f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 1,
+            paradeCenterX = 0.0f, paradeFrontZ = 16.0f,
+            unitUniform = com.example.engine.SoldierAppearance.REGULAR_OLIVE
+        ),
+        UnitBarracksAssignment(
+            unit = BaseUnitId.ADMIN_HQ,
+            barracksId = "barracks_9",
+            barracksNameEn = "Barracks 09 — HQ Admin Staff",
+            barracksNameAr = "الثكنة ٠٩ — طاقم القيادة والإدارة",
+            doorInsideX = -124.2f, doorInsideZ = 3.5f,
+            doorOutsideX = -120.8f, doorOutsideZ = 3.5f,
+            assemblyOriginX = -118.2f, assemblyOriginZ = 3.5f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 2,
+            paradeCenterX = 25.0f, paradeFrontZ = 16.0f,
+            unitUniform = com.example.engine.SoldierAppearance.ADMIN_OFFICER
+        ),
+        UnitBarracksAssignment(
+            unit = BaseUnitId.AIR_DEFENSE,
+            barracksId = "barracks_3",
+            barracksNameEn = "Barracks 03 — Air Defense Unit",
+            barracksNameAr = "الثكنة ٠٣ — وحدة الدفاع الجوي",
+            doorInsideX = -105f, doorInsideZ = 18.2f,
+            doorOutsideX = -105f, doorOutsideZ = 14.8f,
+            assemblyOriginX = -105f, assemblyOriginZ = 12.2f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 3,
+            paradeCenterX = -25.0f, paradeFrontZ = 26.5f,
+            unitUniform = com.example.engine.SoldierAppearance.AIR_DEFENSE_UNIT
+        ),
+        UnitBarracksAssignment(
+            unit = BaseUnitId.MISSILE_UNIT,
+            barracksId = "barracks_4",
+            barracksNameEn = "Barracks 04 — Missile Unit",
+            barracksNameAr = "الثكنة ٠٤ — وحدة الصواريخ",
+            doorInsideX = -67f, doorInsideZ = 18.2f,
+            doorOutsideX = -67f, doorOutsideZ = 14.8f,
+            assemblyOriginX = -67f, assemblyOriginZ = 12.2f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 4,
+            paradeCenterX = 0.0f, paradeFrontZ = 26.5f,
+            unitUniform = com.example.engine.SoldierAppearance.MISSILE_UNIT
+        ),
+        UnitBarracksAssignment(
+            unit = BaseUnitId.AIRFIELD,
+            barracksId = "barracks_8",
+            barracksNameEn = "Barracks 08 — Airfield Crew",
+            barracksNameAr = "الثكنة ٠٨ — طاقم المطار",
+            doorInsideX = -67f, doorInsideZ = 34.0f,
+            doorOutsideX = -67f, doorOutsideZ = 31.0f,
+            assemblyOriginX = -67f, assemblyOriginZ = 29.2f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 5,
+            paradeCenterX = 25.0f, paradeFrontZ = 26.5f,
+            unitUniform = com.example.engine.SoldierAppearance.AIRFIELD_CREW
+        ),
+        UnitBarracksAssignment(
+            unit = BaseUnitId.LOGISTICS,
+            barracksId = "barracks_5",
+            barracksNameEn = "Barracks 05 — Logistics Unit",
+            barracksNameAr = "الثكنة ٠٥ — وحدة الإمداد",
+            doorInsideX = -105f, doorInsideZ = -29.0f,
+            doorOutsideX = -105f, doorOutsideZ = -26.0f,
+            assemblyOriginX = -105f, assemblyOriginZ = -24.2f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 6,
+            paradeCenterX = -25.0f, paradeFrontZ = 36.8f,
+            unitUniform = com.example.engine.SoldierAppearance.LOGISTICS_CREW
+        ),
+        UnitBarracksAssignment(
+            unit = BaseUnitId.MAINTENANCE,
+            barracksId = "barracks_6",
+            barracksNameEn = "Barracks 06 — Maintenance Crew",
+            barracksNameAr = "الثكنة ٠٦ — طاقم الصيانة",
+            doorInsideX = -67f, doorInsideZ = -29.0f,
+            doorOutsideX = -67f, doorOutsideZ = -26.0f,
+            assemblyOriginX = -67f, assemblyOriginZ = -24.2f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 7,
+            paradeCenterX = 0.0f, paradeFrontZ = 36.8f,
+            unitUniform = com.example.engine.SoldierAppearance.MAINTENANCE_TECH
+        ),
+        UnitBarracksAssignment(
+            unit = BaseUnitId.MEDICAL,
+            barracksId = "barracks_7",
+            barracksNameEn = "Barracks 07 — Medical Staff",
+            barracksNameAr = "الثكنة ٠٧ — الطاقم الطبي",
+            doorInsideX = -105f, doorInsideZ = 34.0f,
+            doorOutsideX = -105f, doorOutsideZ = 31.0f,
+            assemblyOriginX = -105f, assemblyOriginZ = 29.2f,
+            assemblyFacingYawDeg = 90f,
+            marchOrderIndex = 8,
+            paradeCenterX = 25.0f, paradeFrontZ = 36.8f,
+            unitUniform = com.example.engine.SoldierAppearance.MEDICAL_NURSE
+        )
+    ).associateBy { it.unit }
+
+    fun assignmentFor(unit: BaseUnitId): UnitBarracksAssignment =
+        ASSIGNMENTS.getValue(unit)
+
+    /** Computes deterministic two-column assembly coordinates outside a unit's own barracks. */
+    fun twoColumnAssemblySlot(unit: BaseUnitId, memberIndex: Int): Pair<Float, Float> {
+        val a = assignmentFor(unit)
+        val col = memberIndex % 2
+        val rank = memberIndex / 2
+        val colOffset = (col - 0.5f) * 1.35f
+        val rankOffset = rank * 1.35f
+        // Assemble cleanly parallel to the pedestrian walkway outside each unit's own barracks
+        return if (a.barracksId == "barracks_9") {
+            (a.assemblyOriginX + rankOffset).coerceIn(-120f, -108f) to (a.assemblyOriginZ + colOffset)
+        } else {
+            (a.assemblyOriginX + (rank - 1.5f) * 1.35f).coerceIn(-118f, -54f) to (a.assemblyOriginZ + colOffset)
+        }
+    }
+}
+
+/**
+ * Update 13 Part 1 §6: Strict Formation Position Validation System.
+ * Verifies every assigned slot is:
+ * 1. Strictly inside the assigned unit's parade area (never overlapping another unit)
+ * 2. Strictly IN FRONT of the parade platform (Z >= PARADE_MIN_FRONT_Z, never behind Z <= 10.3)
+ * 3. Strictly north of vehicle road South Cross Avenue (Z <= PARADE_MAX_Z)
+ * 4. Flat ground-aligned (y = 0f), clear of buildings, walls, platform colliders & occupied slots.
+ */
+object FormationPositionValidator {
+    const val MIN_SLOT_SEPARATION_M = 1.92f
+
+    fun isSlotValid(
+        x: Float,
+        z: Float,
+        unit: BaseUnitId,
+        occupiedSlots: Collection<FormationSlot>,
+        colliders: List<AABB>
+    ): Boolean {
+        if (x < UnitBarracksRegistry.PARADE_MIN_X || x > UnitBarracksRegistry.PARADE_MAX_X) return false
+        if (z < UnitBarracksRegistry.PARADE_MIN_FRONT_Z || z > UnitBarracksRegistry.PARADE_MAX_Z) return false
+        // Must remain inside this unit's dedicated parade block corridor
+        val a = UnitBarracksRegistry.assignmentFor(unit)
+        if (kotlin.math.abs(x - a.paradeCenterX) > 10.8f) return false
+        if (z < a.paradeFrontZ - 2.35f || z > a.paradeFrontZ + 7.2f) return false
+
+        // Must never intersect any solid building, wall, platform, or prop collider
+        for (box in colliders) {
+            if (box.maxY < 0.30f || box.minY > 1.85f) continue
+            val pad = 0.55f
+            if (x in (box.minX - pad)..(box.maxX + pad) && z in (box.minZ - pad)..(box.maxZ + pad)) {
+                return false
+            }
+        }
+
+        // Must not overlap any already assigned slot
+        for (other in occupiedSlots) {
+            if (hypot(x - other.x, z - other.z) < MIN_SLOT_SEPARATION_M) {
+                return false
+            }
+        }
+        return true
+    }
+
+    /** Returns validated (x, z) inside the SAME unit's parade block, falling back to nearest valid slot if blocked. */
+    fun validateOrFallback(
+        desiredX: Float,
+        desiredZ: Float,
+        unit: BaseUnitId,
+        occupiedSlots: Collection<FormationSlot>,
+        colliders: List<AABB>
+    ): Pair<Float, Float> {
+        val a = UnitBarracksRegistry.assignmentFor(unit)
+        val clampedX = desiredX.coerceIn(a.paradeCenterX - 10.5f, a.paradeCenterX + 10.5f)
+            .coerceIn(UnitBarracksRegistry.PARADE_MIN_X, UnitBarracksRegistry.PARADE_MAX_X)
+        val clampedZ = desiredZ.coerceIn(a.paradeFrontZ - 2.25f, a.paradeFrontZ + 6.6f)
+            .coerceIn(UnitBarracksRegistry.PARADE_MIN_FRONT_Z, UnitBarracksRegistry.PARADE_MAX_Z)
+
+        if (isSlotValid(clampedX, clampedZ, unit, occupiedSlots, colliders)) {
+            return clampedX to clampedZ
+        }
+
+        // Deterministic fine-grid search inside the SAME unit's block for the closest clean unoccupied slot
+        var bestX = clampedX
+        var bestZ = clampedZ
+        var bestDist = Float.MAX_VALUE
+        for (dzStep in 0..13) {
+            val cz = (a.paradeFrontZ + dzStep * 0.50f).coerceAtMost(UnitBarracksRegistry.PARADE_MAX_Z)
+            for (dxStep in -21..21) {
+                val cx = (a.paradeCenterX + dxStep * 0.50f).coerceIn(UnitBarracksRegistry.PARADE_MIN_X, UnitBarracksRegistry.PARADE_MAX_X)
+                if (isSlotValid(cx, cz, unit, occupiedSlots, colliders)) {
+                    val d = hypot(cx - clampedX, cz - clampedZ)
+                    if (d < bestDist) {
+                        bestDist = d
+                        bestX = cx
+                        bestZ = cz
+                    }
+                }
+            }
+        }
+        return bestX to bestZ
+    }
+}
+
+/**
+ * Phase 09 + Update 11 + Update 13: Unified 5-Stage Barracks-to-Parade Morning Formation
+ * & Commander Unit Summoning Coordinator.
  */
 class MorningFormationCoordinator {
 
@@ -87,6 +346,7 @@ class MorningFormationCoordinator {
     }
 
     @Volatile var phase: FormationPhase = FormationPhase.INACTIVE
+    @Volatile var currentStage: MorningFormationStage = MorningFormationStage.IDLE
     @Volatile var presentCount: Int = 0
     @Volatile var expectedCount: Int = 0
     @Volatile var commanderOnParade: Boolean = false
@@ -104,6 +364,7 @@ class MorningFormationCoordinator {
 
     private var manualOverrideTimer: Float = 0f
     private val assignedSlots = HashMap<String, FormationSlot>()
+    private val twoColumnTargets = HashMap<String, Pair<Float, Float>>()
     private val unitSummariesCache = HashMap<BaseUnitId, UnitSummonSummary>()
     private val targetPose = HumanoidPose()
     private val pushScratch = FloatArray(2)
@@ -245,6 +506,7 @@ class MorningFormationCoordinator {
         }
         if (phase != FormationPhase.INACTIVE) {
             phase = FormationPhase.DISPERSING
+            currentStage = MorningFormationStage.STAGE_E_DISMISSAL
             phaseTimerSec = 0f
         }
     }
@@ -253,6 +515,7 @@ class MorningFormationCoordinator {
         manualOverrideTimer = durationSec
         if (phase == FormationPhase.INACTIVE || phase == FormationPhase.DISPERSING) {
             phase = FormationPhase.PREPARATION
+            currentStage = MorningFormationStage.STAGE_A_EXIT_BARRACKS
             phaseTimerSec = 0f
             commanderInspected = false
             announcementIndex = 0
@@ -355,7 +618,7 @@ class MorningFormationCoordinator {
         // Commander Summon Mode takes priority and HOLDS formation persistently until dismissed!
         if (activeSummonedAfterCheck) {
             if (assignedSlots.isEmpty() || needsSlotRebuildForSummoned(soldiers)) {
-                rebuildCommanderUnitSlots(soldiers)
+                rebuildCommanderUnitSlots(soldiers, colliders)
             }
             var arrived = 0
             val total = assignedSlots.size
@@ -365,7 +628,7 @@ class MorningFormationCoordinator {
                 if (npc.formationState == NpcFormationState.NORMAL_DUTY || npc.formationState == NpcFormationState.RETURNING_TO_DUTY) {
                     npc.formationState = NpcFormationState.WALKING_TO_PARADE
                 }
-                val reached = moveNpcSafelyWithRoute(npc, slot.x, slot.z, 2.55f, clampedDt, colliders, doors, vehicles)
+                val reached = moveNpcSafelyWithRoute(npc, slot.x, slot.z, 3.85f, clampedDt, colliders, doors, vehicles)
                 if (reached) {
                     npc.formationState = NpcFormationState.STANDING_FORMATION
                     npc.yawDeg = lerpAngle(npc.yawDeg, slot.yawDeg, 1f - exp(-8f * clampedDt))
@@ -387,35 +650,43 @@ class MorningFormationCoordinator {
             presentCount = arrived
             expectedCount = total
             phase = if (total > 0 && arrived >= total) FormationPhase.ALIGNED_FORMATION else FormationPhase.GATHERING
+            currentStage = if (phase == FormationPhase.ALIGNED_FORMATION) {
+                MorningFormationStage.STAGE_D_FINAL_FORMATION
+            } else {
+                MorningFormationStage.STAGE_C_MARCH_TO_PARADE
+            }
             announcementIndex = if (commanderInspected) 3 else 2
             return
         }
 
-        // Legacy / Scheduled 06:45-08:15 Automatic Morning Formation (100% preserved!)
+        // Update 13: 5-Stage Barracks-to-Parade Automatic Morning Formation (06:45 - 08:15)
         val shouldRun = !isNightTime && (isMorningWindow || manualOverrideTimer > 0f)
         if (!shouldRun) {
             if (phase != FormationPhase.INACTIVE && phase != FormationPhase.DISPERSING) {
                 phase = FormationPhase.DISPERSING
+                currentStage = MorningFormationStage.STAGE_E_DISMISSAL
                 phaseTimerSec = 0f
                 for (npc in soldiers) {
                     if (npc.formationState != NpcFormationState.NORMAL_DUTY) {
                         npc.formationState = NpcFormationState.RETURNING_TO_DUTY
                         npc.routeQueue.clear()
-                        npc.routeQueue.addAll(BaseNavigationGraph.computeRoadRoute(npc.x, npc.z, npc.homeX, npc.homeZ))
+                        npc.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, npc.homeX, npc.homeZ))
                     }
                 }
             }
         } else {
             if (phase == FormationPhase.INACTIVE) {
                 phase = FormationPhase.PREPARATION
+                currentStage = MorningFormationStage.STAGE_A_EXIT_BARRACKS
                 phaseTimerSec = 0f
                 commanderInspected = false
                 announcementIndex = 0
-                assignMorningFormationSlots(soldiers)
+                assignMorningFormationSlots(soldiers, colliders)
             }
         }
 
         if (phase == FormationPhase.INACTIVE) {
+            currentStage = MorningFormationStage.IDLE
             presentCount = 0
             expectedCount = 0
             return
@@ -425,35 +696,75 @@ class MorningFormationCoordinator {
 
         when (phase) {
             FormationPhase.PREPARATION -> {
-                if (assignedSlots.isEmpty()) assignMorningFormationSlots(soldiers)
+                if (assignedSlots.isEmpty()) assignMorningFormationSlots(soldiers, colliders)
                 announcementIndex = 0
-                if (phaseTimerSec >= 4.0f) {
+                // Stage A -> Exit Barracks doors -> Stage B -> Two-Column Assembly outside each unit's own barracks
+                var assembledAtBarracks = 0
+                val totalExpected = assignedSlots.size
+                for (npc in soldiers) {
+                    if (!assignedSlots.containsKey(npc.id) || npc.transportState != PassengerTransportState.NONE) continue
+                    val colPos = twoColumnTargets[npc.id] ?: continue
+                    val reached = moveNpcSafelyWithRoute(npc, colPos.first, colPos.second, 3.45f, clampedDt, colliders, doors, vehicles)
+                    if (reached) {
+                        npc.formationState = NpcFormationState.ASSEMBLING_TWO_COLUMNS
+                        npc.y = 0f
+                        val assign = UnitBarracksRegistry.assignmentFor(npc.unitId)
+                        npc.yawDeg = lerpAngle(npc.yawDeg, assign.assemblyFacingYawDeg, 1f - exp(-8f * clampedDt))
+                        HumanoidPose.setIdle(targetPose, worldTime, npc.phaseOffset, holdingWeapon = npc.hasActiveWeapon)
+                        npc.pose.blendTowards(targetPose, 1f - exp(-9f * clampedDt))
+                        assembledAtBarracks++
+                    } else {
+                        npc.formationState = NpcFormationState.EXITING_BARRACKS
+                        HumanoidPose.setLocomotion(targetPose, npc.walkPhase, 0.72f, isSprinting = false, isCrouching = false, holdingWeapon = npc.hasActiveWeapon)
+                        npc.pose.blendTowards(targetPose, 1f - exp(-10f * clampedDt))
+                    }
+                }
+                currentStage = if (assembledAtBarracks > totalExpected / 3) {
+                    MorningFormationStage.STAGE_B_TWO_COLUMN_ASSEMBLY
+                } else {
+                    MorningFormationStage.STAGE_A_EXIT_BARRACKS
+                }
+                // Transition to Stage C (Organized sequential march to Parade Ground) once assembled or after staging dwell
+                if (phaseTimerSec >= 2.0f && (assembledAtBarracks >= (totalExpected * 0.55f).toInt() || phaseTimerSec >= 4.5f)) {
                     phase = FormationPhase.GATHERING
+                    currentStage = MorningFormationStage.STAGE_C_MARCH_TO_PARADE
                     phaseTimerSec = 0f
                     for (npc in soldiers) {
-                        if (assignedSlots.containsKey(npc.id) && npc.transportState == PassengerTransportState.NONE) {
+                        val slot = assignedSlots[npc.id] ?: continue
+                        if (npc.transportState == PassengerTransportState.NONE) {
                             npc.formationState = NpcFormationState.WALKING_TO_PARADE
+                            npc.routeQueue.clear()
+                            npc.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, slot.x, slot.z))
                         }
                     }
                 }
             }
 
             FormationPhase.GATHERING -> {
+                currentStage = MorningFormationStage.STAGE_C_MARCH_TO_PARADE
                 var arrived = 0
                 val total = assignedSlots.size
                 for (npc in soldiers) {
                     val slot = assignedSlots[npc.id] ?: continue
                     if (npc.transportState != PassengerTransportState.NONE) continue
-                    val reached = moveNpcSafelyWithRoute(npc, slot.x, slot.z, 2.35f, clampedDt, colliders, doors, vehicles)
+                    // Staggered sequential departure per unit marchOrderIndex (0.25s apart) to avoid doorway jams
+                    val unitOrder = UnitBarracksRegistry.assignmentFor(npc.unitId).marchOrderIndex
+                    if (phaseTimerSec < unitOrder * 0.25f) {
+                        HumanoidPose.setIdle(targetPose, worldTime, npc.phaseOffset, holdingWeapon = npc.hasActiveWeapon)
+                        npc.pose.blendTowards(targetPose, 1f - exp(-8f * clampedDt))
+                        continue
+                    }
+                    val reached = moveNpcSafelyWithRoute(npc, slot.x, slot.z, 3.85f, clampedDt, colliders, doors, vehicles)
                     if (reached) {
                         npc.formationState = NpcFormationState.STANDING_FORMATION
+                        npc.y = 0f
                         npc.yawDeg = lerpAngle(npc.yawDeg, slot.yawDeg, 1f - exp(-8f * clampedDt))
                         HumanoidPose.setIdle(targetPose, worldTime, npc.phaseOffset, holdingWeapon = npc.hasActiveWeapon)
                         npc.pose.blendTowards(targetPose, 1f - exp(-9f * clampedDt))
                         arrived++
                     } else {
                         npc.formationState = NpcFormationState.WALKING_TO_PARADE
-                        HumanoidPose.setLocomotion(targetPose, npc.walkPhase, 0.72f, isSprinting = false, isCrouching = false, holdingWeapon = npc.hasActiveWeapon)
+                        HumanoidPose.setLocomotion(targetPose, npc.walkPhase, 0.74f, isSprinting = false, isCrouching = false, holdingWeapon = npc.hasActiveWeapon)
                         npc.pose.blendTowards(targetPose, 1f - exp(-10f * clampedDt))
                     }
                 }
@@ -461,12 +772,14 @@ class MorningFormationCoordinator {
                 expectedCount = total
                 if (total > 0 && (arrived >= (total * 0.75f).toInt() || phaseTimerSec > 28f)) {
                     phase = FormationPhase.ALIGNED_FORMATION
+                    currentStage = MorningFormationStage.STAGE_D_FINAL_FORMATION
                     phaseTimerSec = 0f
                     announcementIndex = 1
                 }
             }
 
             FormationPhase.ALIGNED_FORMATION -> {
+                currentStage = MorningFormationStage.STAGE_D_FINAL_FORMATION
                 var arrived = 0
                 for (npc in soldiers) {
                     val slot = assignedSlots[npc.id] ?: continue
@@ -478,6 +791,7 @@ class MorningFormationCoordinator {
                     } else {
                         arrived++
                         npc.formationState = NpcFormationState.STANDING_FORMATION
+                        npc.y = 0f
                         npc.yawDeg = lerpAngle(npc.yawDeg, slot.yawDeg, 1f - exp(-8f * clampedDt))
                         if (commanderOnParade && (commanderInspected || hypot(playerX - npc.x, playerZ - npc.z) < 22f)) {
                             HumanoidPose.setSalute(targetPose)
@@ -499,6 +813,7 @@ class MorningFormationCoordinator {
             }
 
             FormationPhase.DISPERSING -> {
+                currentStage = MorningFormationStage.STAGE_E_DISMISSAL
                 if (!anyDismissingStillWalking || phaseTimerSec > 24f) {
                     for (npc in soldiers) {
                         if (npc.formationState != NpcFormationState.NORMAL_DUTY) {
@@ -507,14 +822,18 @@ class MorningFormationCoordinator {
                         }
                     }
                     assignedSlots.clear()
+                    twoColumnTargets.clear()
                     presentCount = 0
                     expectedCount = 0
                     phase = FormationPhase.INACTIVE
+                    currentStage = MorningFormationStage.IDLE
                     phaseTimerSec = 0f
                 }
             }
 
-            FormationPhase.INACTIVE -> Unit
+            FormationPhase.INACTIVE -> {
+                currentStage = MorningFormationStage.IDLE
+            }
         }
     }
 
@@ -530,37 +849,23 @@ class MorningFormationCoordinator {
     }
 
     /**
-     * Update 11: Assigns strictly separated unit formation blocks on the Central Parade Ground!
-     * Each unit gets its own dedicated sub-zone in a disciplined 3x3 battalion layout (X: -24, 0, +24; Z rows: 14, 23, 32).
-     * Different units NEVER mix, and every unit's leader stands centered 2.0m in front facing North (180°).
+     * Update 11 + Update 13: Assigns strictly separated, validated unit formation blocks on the Central Parade Ground!
+     * Every unit gets its own dedicated block strictly IN FRONT of the parade platform (Z >= 13.8f, never behind Z <= 10.3f),
+     * flat ground-aligned (y = 0f), facing North (180°), validated by [FormationPositionValidator].
      */
-    private fun rebuildCommanderUnitSlots(soldiers: List<NpcSoldier>) {
+    private fun rebuildCommanderUnitSlots(soldiers: List<NpcSoldier>, colliders: List<AABB> = emptyList()) {
         val activeUnits = synchronized(summonedUnits) { summonedUnits.toList() }
-        // Remove slots for non-summoned units
         val activeSet = activeUnits.toSet()
         assignedSlots.entries.removeAll { (_, slot) -> slot.unitId == null || slot.unitId !in activeSet }
 
-        // Dedicated strictly non-overlapping block origins for all 9 BaseUnitId units on Central Parade Ground (X: -36..36, Z: 10..40)
-        // Row 0: leader Z=11.0, troops Z=12.6..17.8 | Row 1: leader Z=21.6, troops Z=23.2..28.4 | Row 2: leader Z=31.6, troops Z=33.2..38.4
-        // Minimum guaranteed corridor between adjacent unit blocks: >= 3.2m in Z and >= 11.5m in X!
-        val blockCenters = mapOf(
-            BaseUnitId.BASE_SECURITY to (-24.5f to 12.6f),
-            BaseUnitId.TRAINING      to (  0.0f to 12.6f),
-            BaseUnitId.ADMIN_HQ      to ( 24.5f to 12.6f),
-            BaseUnitId.AIR_DEFENSE   to (-24.5f to 23.2f),
-            BaseUnitId.MISSILE_UNIT  to (  0.0f to 23.2f),
-            BaseUnitId.AIRFIELD      to ( 24.5f to 23.2f),
-            BaseUnitId.LOGISTICS     to (-24.5f to 33.2f),
-            BaseUnitId.MAINTENANCE   to (  0.0f to 33.2f),
-            BaseUnitId.MEDICAL       to ( 24.5f to 33.2f)
-        )
-
-        val colSpacing = 1.60f
-        val rowSpacing = 1.55f
+        val colSpacing = 2.15f
+        val rowSpacing = 2.00f
 
         for (unit in activeUnits) {
-            val (centerX, frontZ) = blockCenters[unit] ?: (0f to 23.2f)
-            val maxBlockZ = frontZ + 5.2f // Hard Z ceiling keeps >= 3.2m clear gap to the next unit's leader!
+            val assign = UnitBarracksRegistry.assignmentFor(unit)
+            val centerX = assign.paradeCenterX
+            val frontZ = assign.paradeFrontZ
+            val maxBlockZ = (frontZ + 6.4f).coerceAtMost(UnitBarracksRegistry.PARADE_MAX_Z)
             val members = soldiers.filter {
                 it.unitId == unit &&
                     it.role != NpcRole.HOSPITAL_PATIENT_BED &&
@@ -569,32 +874,38 @@ class MorningFormationCoordinator {
             }
             if (members.isEmpty()) continue
 
-            // Pick visually identifiable unit leader (or first senior member) to stand centered 1.6m in front facing North (180°)
             val leader = members.firstOrNull { it.isUnitLeader } ?: members.first()
             val troops = members.filter { it.id != leader.id }
 
             if (!assignedSlots.containsKey(leader.id)) {
-                val leaderZ = (frontZ - 1.60f).coerceAtLeast(10.8f)
+                val rawLeaderZ = (frontZ - 2.05f).coerceAtLeast(UnitBarracksRegistry.PARADE_MIN_FRONT_Z)
+                val (validLx, validLz) = FormationPositionValidator.validateOrFallback(
+                    centerX, rawLeaderZ, unit, assignedSlots.values, colliders
+                )
                 assignedSlots[leader.id] = FormationSlot(
                     battalionIndex = unit.ordinal,
-                    x = centerX,
-                    z = leaderZ,
+                    x = validLx,
+                    z = validLz,
                     yawDeg = 180f,
                     isLeaderSlot = true,
-                    unitId = unit
+                    unitId = unit,
+                    y = 0f
                 )
                 leader.routeQueue.clear()
-                leader.routeQueue.addAll(BaseNavigationGraph.computeRoadRoute(leader.x, leader.z, centerX, leaderZ))
+                leader.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(leader.x, leader.z, validLx, validLz))
                 leader.formationState = NpcFormationState.WALKING_TO_PARADE
             }
 
             val troopCount = troops.size
-            // Dynamically pick 5..8 columns so even large units stay within <= 4 rows and never spill into adjacent unit blocks
             val colsPerUnit = when {
-                troopCount > 24 -> 8
-                troopCount > 16 -> 7
-                troopCount > 10 -> 6
-                else -> 5
+                troopCount > 32 -> 10
+                troopCount > 16 -> 8
+                else -> 4
+            }
+            val effectiveColSpacing = when (colsPerUnit) {
+                10 -> 1.98f
+                8 -> 2.05f
+                else -> colSpacing
             }
             for ((idx, soldier) in troops.withIndex()) {
                 val row = idx / colsPerUnit
@@ -602,21 +913,25 @@ class MorningFormationCoordinator {
                 val rowStart = row * colsPerUnit
                 val itemsInRow = (troopCount - rowStart).coerceIn(1, colsPerUnit)
                 val halfSpan = (itemsInRow - 1) * 0.5f
-                val minBlockX = (centerX - 6.4f).coerceAtLeast(-34.2f)
-                val maxBlockX = (centerX + 6.4f).coerceAtMost(34.2f)
-                val sx = (centerX + (col - halfSpan) * colSpacing).coerceIn(minBlockX, maxBlockX)
-                val sz = (frontZ + row * rowSpacing).coerceIn(frontZ, maxBlockZ)
+                val minBlockX = (centerX - 10.5f).coerceAtLeast(UnitBarracksRegistry.PARADE_MIN_X)
+                val maxBlockX = (centerX + 10.5f).coerceAtMost(UnitBarracksRegistry.PARADE_MAX_X)
+                val rawSx = (centerX + (col - halfSpan) * effectiveColSpacing).coerceIn(minBlockX, maxBlockX)
+                val rawSz = (frontZ + row * rowSpacing).coerceIn(frontZ, maxBlockZ)
                 if (!assignedSlots.containsKey(soldier.id)) {
+                    val (validSx, validSz) = FormationPositionValidator.validateOrFallback(
+                        rawSx, rawSz, unit, assignedSlots.values, colliders
+                    )
                     assignedSlots[soldier.id] = FormationSlot(
                         battalionIndex = unit.ordinal,
-                        x = sx,
-                        z = sz,
+                        x = validSx,
+                        z = validSz,
                         yawDeg = 180f,
                         isLeaderSlot = false,
-                        unitId = unit
+                        unitId = unit,
+                        y = 0f
                     )
                     soldier.routeQueue.clear()
-                    soldier.routeQueue.addAll(BaseNavigationGraph.computeRoadRoute(soldier.x, soldier.z, sx, sz))
+                    soldier.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(soldier.x, soldier.z, validSx, validSz))
                     soldier.formationState = NpcFormationState.WALKING_TO_PARADE
                 }
             }
@@ -624,67 +939,93 @@ class MorningFormationCoordinator {
         expectedCount = assignedSlots.size
     }
 
-    private fun assignMorningFormationSlots(soldiers: List<NpcSoldier>) {
+    /**
+     * Update 13 Part 1 §6: Assigns per-unit 2-column barracks assembly targets AND validated
+     * exclusive Parade Ground formation slots for the 5-stage Automatic Morning Formation.
+     */
+    private fun assignMorningFormationSlots(soldiers: List<NpcSoldier>, colliders: List<AABB> = emptyList()) {
         assignedSlots.clear()
-        val leaders = ArrayList<NpcSoldier>()
-        val troops = ArrayList<NpcSoldier>()
-        for (s in soldiers) {
-            if (!isFormationParticipant(s)) continue
-            if (s.role == NpcRole.TRAIN_GROUP_A_LEADER ||
-                s.role == NpcRole.TRAIN_GROUP_B_LEADER ||
-                s.role == NpcRole.TRAIN_GROUP_C_LEADER
-            ) {
-                leaders.add(s)
-            } else {
-                troops.add(s)
-            }
-        }
+        twoColumnTargets.clear()
 
-        val platoonCenters = floatArrayOf(-16.0f, 0.0f, 16.0f)
-        for ((idx, leader) in leaders.take(3).withIndex()) {
+        val participants = soldiers.filter { isFormationParticipant(it) }
+        val byUnit = participants.groupBy { it.unitId }
+
+        for ((unit, members) in byUnit) {
+            val assign = UnitBarracksRegistry.assignmentFor(unit)
+            val centerX = assign.paradeCenterX
+            val frontZ = assign.paradeFrontZ
+            val maxBlockZ = (frontZ + 6.4f).coerceAtMost(UnitBarracksRegistry.PARADE_MAX_Z)
+
+            val leader = members.firstOrNull { it.isUnitLeader } ?: members.first()
+            val troops = members.filter { it.id != leader.id }
+
+            // Assign 2-column assembly outside this unit's own dedicated barracks for barracks-side personnel
+            // (personnel already posted near the parade side stage cleanly closer to their march corridor)
+            val orderedForAssembly = listOf(leader) + troops
+            orderedForAssembly.forEachIndexed { idx, s ->
+                val nearBarracks = hypot(s.x - assign.assemblyOriginX, s.z - assign.assemblyOriginZ) < 32f
+                val colTarget = if (nearBarracks) {
+                    UnitBarracksRegistry.twoColumnAssemblySlot(unit, idx)
+                } else {
+                    (centerX + ((idx % 2) - 0.5f) * 1.4f) to (frontZ + (idx / 2) * 1.6f)
+                }
+                twoColumnTargets[s.id] = colTarget
+                s.routeQueue.clear()
+                if (hypot(s.x - assign.doorInsideX, s.z - assign.doorInsideZ) < 12f) {
+                    s.routeQueue.addLast(assign.doorOutsideX to assign.doorOutsideZ)
+                    s.routeQueue.addLast(colTarget)
+                } else {
+                    s.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(s.x, s.z, colTarget.first, colTarget.second))
+                }
+                s.formationState = NpcFormationState.EXITING_BARRACKS
+            }
+
+            // Validated leader slot strictly in front of parade platform (>= 13.8f, >= 2.05m ahead of front row)
+            val rawLeaderZ = (frontZ - 2.05f).coerceAtLeast(UnitBarracksRegistry.PARADE_MIN_FRONT_Z)
+            val (validLx, validLz) = FormationPositionValidator.validateOrFallback(
+                centerX, rawLeaderZ, unit, assignedSlots.values, colliders
+            )
             assignedSlots[leader.id] = FormationSlot(
-                battalionIndex = idx,
-                x = platoonCenters[idx],
-                z = 13.5f,
+                battalionIndex = unit.ordinal,
+                x = validLx,
+                z = validLz,
                 yawDeg = 180f,
                 isLeaderSlot = true,
-                unitId = leader.unitId
+                unitId = unit,
+                y = 0f
             )
-        }
 
-        val maxTroops = troops.take(48)
-        val colsPerPlatoon = 4
-        val colSpacingM = 2.05f
-        val rowSpacingM = 2.00f
-        val baseRowZ = 16.5f
-        val perPlatoonCounts = IntArray(3)
-        val basePerPlatoon = maxTroops.size / 3
-        val remainder = maxTroops.size % 3
-        for (p in 0..2) {
-            perPlatoonCounts[p] = basePerPlatoon + if (p < remainder) 1 else 0
-        }
-
-        var cursor = 0
-        for (platoon in 0..2) {
-            val count = perPlatoonCounts[platoon]
-            val centerX = platoonCenters[platoon]
-            for (localIdx in 0 until count) {
-                if (cursor >= maxTroops.size) break
-                val soldier = maxTroops[cursor++]
-                val row = localIdx / colsPerPlatoon
-                val col = localIdx % colsPerPlatoon
-                val rowStart = row * colsPerPlatoon
-                val itemsInRow = (count - rowStart).coerceIn(1, colsPerPlatoon)
+            // Validated straight rows & columns with >= 1.98m separation (zero overlap even for large units!)
+            val colsPerUnit = when {
+                troops.size > 32 -> 10
+                troops.size > 16 -> 8
+                else -> 4
+            }
+            val colSpacing = when (colsPerUnit) {
+                10 -> 1.98f
+                8 -> 2.05f
+                else -> 2.15f
+            }
+            val rowSpacing = 2.00f
+            for ((idx, soldier) in troops.withIndex()) {
+                val row = idx / colsPerUnit
+                val col = idx % colsPerUnit
+                val rowStart = row * colsPerUnit
+                val itemsInRow = (troops.size - rowStart).coerceIn(1, colsPerUnit)
                 val halfSpan = (itemsInRow - 1) * 0.5f
-                val sx = centerX + (col - halfSpan) * colSpacingM
-                val sz = baseRowZ + row * rowSpacingM
+                val rawSx = centerX + (col - halfSpan) * colSpacing
+                val rawSz = (frontZ + row * rowSpacing).coerceIn(frontZ, maxBlockZ)
+                val (validSx, validSz) = FormationPositionValidator.validateOrFallback(
+                    rawSx, rawSz, unit, assignedSlots.values, colliders
+                )
                 assignedSlots[soldier.id] = FormationSlot(
-                    battalionIndex = platoon,
-                    x = sx,
-                    z = sz,
+                    battalionIndex = unit.ordinal,
+                    x = validSx,
+                    z = validSz,
                     yawDeg = 180f,
                     isLeaderSlot = false,
-                    unitId = soldier.unitId
+                    unitId = unit,
+                    y = 0f
                 )
             }
         }

@@ -952,6 +952,7 @@ data class LocalizedStrings(
             raw.contains("BAY 01", true) -> "منصة الصيانة ٠١ · M-600"
             raw.contains("BAY 02", true) -> "منصة الصيانة ٠٢ · دورية 4x4"
             raw.contains("WORKSHOP", true) || raw.contains("DIAG", true) -> "محطة فحص الورشة الفنية"
+            raw.contains("COMMANDER CHAIR", true) || raw.contains("HQ MEETING", true) -> "كرسي القائد · غرفة اجتماعات القيادة"
             else -> raw
         }
     }
@@ -969,6 +970,7 @@ data class LocalizedStrings(
             InteractionType.MISSILE_CONSOLE -> "تشغيل · ${translateStationLabel(targetPart)}"
             InteractionType.MAINTENANCE_BAY -> "فحص وصيانة · ${translateStationLabel(targetPart)}"
             InteractionType.NPC_GREET -> "تحية عسكرية · ${translateNpcName(targetPart)}"
+            InteractionType.COMMAND_MEETING -> "جلوس · ${translateStationLabel(targetPart)}"
         }
     }
 

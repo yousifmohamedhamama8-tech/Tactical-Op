@@ -320,29 +320,57 @@ object DynamicPropsBuilder {
             }
         }
 
-        // 2. Head (origin at neck base Y = 0.0, extends upward +0.34m)
+        // 2. Head & Detailed 3D Facial Features (origin at neck base Y = 0.0, extends upward +0.34m, facing +Z)
         val headMb = MeshBuilder("head_$appearance")
-        headMb.addCylinderY(0f, 0f, 0f, 0.068f, 0.068f, 0.09f, 8, MaterialType.CONCRETE, skin[0], skin[1], skin[2])
-        headMb.addDome(0f, 0.18f, 0f, 0.122f, 0.138f, 0.132f, 6, 10, MaterialType.CONCRETE, skin[0], skin[1], skin[2], fullSphere = true)
+        val skinShadow = floatArrayOf(skin[0] * 0.86f, skin[1] * 0.84f, skin[2] * 0.82f)
+        val browHair = floatArrayOf(0.14f, 0.11f, 0.09f)
+        val lipColor = floatArrayOf(skin[0] * 0.78f, skin[1] * 0.56f, skin[2] * 0.52f)
+        val eyeWhite = floatArrayOf(0.94f, 0.94f, 0.92f)
+        val irisDark = floatArrayOf(0.10f, 0.08f, 0.07f)
+
+        // Sculpted neck + collar transition + cranium + contoured jawline/chin
+        headMb.addCylinderY(0f, 0f, 0f, 0.068f, 0.062f, 0.095f, 8, MaterialType.CONCRETE, skinShadow[0], skinShadow[1], skinShadow[2])
+        headMb.addDome(0f, 0.182f, 0f, 0.120f, 0.136f, 0.128f, 6, 10, MaterialType.CONCRETE, skin[0], skin[1], skin[2], fullSphere = true)
+        // Contoured lower jaw / chin structure
+        headMb.addBox(0f, 0.072f, 0.036f, 0.145f, 0.068f, 0.132f, MaterialType.CONCRETE, skin[0], skin[1], skin[2], 0f, 1f)
+        headMb.addBox(0f, 0.058f, 0.078f, 0.082f, 0.040f, 0.068f, MaterialType.CONCRETE, skinShadow[0], skinShadow[1], skinShadow[2], 0f, 1f)
+        // Left & Right sculpted ears
+        headMb.addBox(-0.124f, 0.160f, -0.008f, 0.022f, 0.056f, 0.038f, MaterialType.CONCRETE, skinShadow[0], skinShadow[1], skinShadow[2], 0f, 1f)
+        headMb.addBox(0.124f, 0.160f, -0.008f, 0.022f, 0.056f, 0.038f, MaterialType.CONCRETE, skinShadow[0], skinShadow[1], skinShadow[2], 0f, 1f)
+        // Sculpted nose bridge & tip
+        headMb.addBox(0f, 0.148f, 0.128f, 0.024f, 0.044f, 0.028f, MaterialType.CONCRETE, skin[0], skin[1], skin[2], 0f, 1f)
+        headMb.addBox(0f, 0.136f, 0.138f, 0.030f, 0.020f, 0.020f, MaterialType.CONCRETE, skinShadow[0], skinShadow[1], skinShadow[2], 0f, 1f)
+        // Left & Right Eyes (white sclera + dark iris/pupil) + expressive eyebrows
+        for (ex in floatArrayOf(-0.044f, 0.044f)) {
+            headMb.addBox(ex, 0.180f, 0.118f, 0.034f, 0.017f, 0.012f, MaterialType.CONCRETE, eyeWhite[0], eyeWhite[1], eyeWhite[2], 0f, 1f)
+            headMb.addBox(ex, 0.180f, 0.124f, 0.016f, 0.015f, 0.008f, MaterialType.METAL_PAINTED, irisDark[0], irisDark[1], irisDark[2], 0f, 1f)
+            headMb.addBox(ex, 0.200f, 0.120f, 0.042f, 0.011f, 0.014f, MaterialType.CMU_BLOCK, browHair[0], browHair[1], browHair[2], 0f, 1f)
+        }
+        // Defined mouth / lips (neutral calm military expression)
+        headMb.addBox(0f, 0.104f, 0.118f, 0.054f, 0.014f, 0.014f, MaterialType.CMU_BLOCK, lipColor[0], lipColor[1], lipColor[2], 0f, 1f)
+        // Subtle jawline/sideburn hair trim on sides & back of neck
+        headMb.addBox(-0.114f, 0.185f, -0.025f, 0.018f, 0.055f, 0.065f, MaterialType.CMU_BLOCK, browHair[0], browHair[1], browHair[2], 0f, 1f)
+        headMb.addBox(0.114f, 0.185f, -0.025f, 0.018f, 0.055f, 0.065f, MaterialType.CMU_BLOCK, browHair[0], browHair[1], browHair[2], 0f, 1f)
+
         when (headgearStyle) {
             1 -> {
                 // Distinct tilted beret with gold/silver unit crest badge
-                headMb.addDome(0.02f, 0.24f, -0.01f, 0.16f, 0.10f, 0.16f, 5, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2], fullSphere = false)
-                headMb.addBox(0.02f, 0.26f, 0.14f, 0.06f, 0.06f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                headMb.addDome(0.02f, 0.242f, -0.01f, 0.156f, 0.098f, 0.156f, 5, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2], fullSphere = false)
+                headMb.addBox(0.02f, 0.262f, 0.136f, 0.058f, 0.056f, 0.036f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
             }
             2 -> {
-                // Officer peaked garrison cap / logistics patrol cap with visor brim
-                headMb.addCylinderY(0f, 0.23f, -0.01f, 0.14f, 0.155f, 0.085f, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2])
-                headMb.addBox(0f, 0.22f, 0.14f, 0.20f, 0.025f, 0.11f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
-                headMb.addBox(0f, 0.27f, 0.135f, 0.055f, 0.045f, 0.03f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                // Officer peaked garrison cap / logistics patrol cap with visor brim (seated cleanly above brows)
+                headMb.addCylinderY(0f, 0.232f, -0.01f, 0.138f, 0.152f, 0.084f, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2])
+                headMb.addBox(0f, 0.224f, 0.138f, 0.195f, 0.024f, 0.105f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                headMb.addBox(0f, 0.272f, 0.134f, 0.054f, 0.044f, 0.028f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
             }
             3 -> {
                 // Industrial hard-hat / Airfield flight-deck headset helmet
-                headMb.addDome(0f, 0.21f, -0.01f, 0.155f, 0.135f, 0.165f, 6, 10, MaterialType.METAL_PAINTED, headgear[0], headgear[1], headgear[2], fullSphere = false)
-                headMb.addBox(0f, 0.21f, 0.14f, 0.21f, 0.03f, 0.08f, MaterialType.METAL_PAINTED, headgear[0], headgear[1], headgear[2], 0f, 1f)
+                headMb.addDome(0f, 0.220f, -0.01f, 0.150f, 0.128f, 0.158f, 6, 10, MaterialType.METAL_PAINTED, headgear[0], headgear[1], headgear[2], fullSphere = false)
+                headMb.addBox(0f, 0.222f, 0.138f, 0.20f, 0.026f, 0.075f, MaterialType.METAL_PAINTED, headgear[0], headgear[1], headgear[2], 0f, 1f)
                 // Side ear-defender comms cups for flight/maintenance crew
-                headMb.addBox(-0.145f, 0.16f, 0f, 0.045f, 0.09f, 0.085f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
-                headMb.addBox(0.145f, 0.16f, 0f, 0.045f, 0.09f, 0.085f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                headMb.addBox(-0.145f, 0.162f, 0f, 0.042f, 0.085f, 0.080f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                headMb.addBox(0.145f, 0.162f, 0f, 0.042f, 0.085f, 0.080f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
             }
             4 -> {
                 // Tall white pleated culinary chef toque hat
@@ -351,22 +379,22 @@ object DynamicPropsBuilder {
             }
             5 -> {
                 // Clean surgical/clinical cap with red emblem
-                headMb.addDome(0f, 0.21f, -0.01f, 0.142f, 0.12f, 0.148f, 5, 10, MaterialType.CONCRETE, headgear[0], headgear[1], headgear[2], fullSphere = false)
-                headMb.addBox(0f, 0.24f, 0.13f, 0.10f, 0.04f, 0.03f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f)
+                headMb.addDome(0f, 0.218f, -0.01f, 0.140f, 0.118f, 0.145f, 5, 10, MaterialType.CONCRETE, headgear[0], headgear[1], headgear[2], fullSphere = false)
+                headMb.addBox(0f, 0.246f, 0.128f, 0.095f, 0.038f, 0.028f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f)
             }
             6 -> {
-                // Natural dark hair dome
-                headMb.addDome(0f, 0.20f, -0.015f, 0.135f, 0.125f, 0.142f, 5, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2], fullSphere = false)
+                // Natural sculpted dark hair dome above forehead
+                headMb.addDome(0f, 0.214f, -0.015f, 0.132f, 0.118f, 0.138f, 5, 10, MaterialType.CMU_BLOCK, headgear[0], headgear[1], headgear[2], fullSphere = false)
             }
             else -> {
-                // Combat tactical helmet shell + ballistic goggles + commander comms boom
-                headMb.addDome(0f, 0.20f, -0.01f, 0.155f, 0.145f, 0.165f, 6, 10, MaterialType.METAL_PAINTED, headgear[0], headgear[1], headgear[2], fullSphere = false)
-                headMb.addBox(0f, 0.20f, 0.13f, 0.20f, 0.06f, 0.05f, MaterialType.GLASS, 0.18f, 0.24f, 0.28f, 0f, 1f)
+                // Combat tactical helmet shell seated above forehead (goggles parked on helmet brow so eyes remain visible!)
+                headMb.addDome(0f, 0.218f, -0.01f, 0.150f, 0.138f, 0.158f, 6, 10, MaterialType.METAL_PAINTED, headgear[0], headgear[1], headgear[2], fullSphere = false)
+                headMb.addBox(0f, 0.248f, 0.134f, 0.185f, 0.048f, 0.042f, MaterialType.GLASS, 0.18f, 0.24f, 0.28f, 0f, 1f)
                 if (isCommander) {
-                    // Commander gold front helmet star bar + tactical headset ear-cup
-                    headMb.addBox(0f, 0.27f, 0.142f, 0.07f, 0.035f, 0.025f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
-                    headMb.addBox(-0.142f, 0.16f, 0f, 0.04f, 0.08f, 0.075f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
-                    headMb.addBox(0.142f, 0.16f, 0f, 0.04f, 0.08f, 0.075f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                    // Commander gold front helmet insignia bar + tactical headset ear-cups
+                    headMb.addBox(0f, 0.295f, 0.134f, 0.07f, 0.032f, 0.024f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                    headMb.addBox(-0.142f, 0.162f, 0f, 0.038f, 0.078f, 0.072f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
+                    headMb.addBox(0.142f, 0.162f, 0f, 0.038f, 0.078f, 0.072f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f)
                 }
             }
         }

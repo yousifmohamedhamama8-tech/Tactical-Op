@@ -58,6 +58,7 @@ enum class InteractionType {
     RADAR_CONSOLE,
     MISSILE_CONSOLE,
     MAINTENANCE_BAY,
+    COMMAND_MEETING,
     NPC_GREET
 }
 
@@ -980,6 +981,10 @@ class TpsController {
                     HumanoidPose.setIdle(targetPlayerPose, worldTime, 0.2f, holdingWeapon = false)
                 }
             }
+            StationType.COMMAND_MEETING -> {
+                animState = PlayerAnimState.SIT
+                HumanoidPose.setSit(targetPlayerPose, worldTime, 0.1f, holdingWeapon = false)
+            }
         }
         playerPose.blendTowards(targetPlayerPose, 1f - exp(-10f * dt))
 
@@ -1709,9 +1714,11 @@ class TpsController {
                     StationType.RADAR_CONSOLE -> InteractionType.RADAR_CONSOLE
                     StationType.MISSILE_CONTROL_CONSOLE -> InteractionType.MISSILE_CONSOLE
                     StationType.VEHICLE_MAINTENANCE -> InteractionType.MAINTENANCE_BAY
+                    StationType.COMMAND_MEETING -> InteractionType.COMMAND_MEETING
                 }
                 val verb = when (nearestStation.stationType) {
                     StationType.VEHICLE_MAINTENANCE -> "INSPECT"
+                    StationType.COMMAND_MEETING -> "SIT"
                     else -> "OPERATE"
                 }
                 InteractionPrompt(

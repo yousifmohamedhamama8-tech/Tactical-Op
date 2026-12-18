@@ -16,14 +16,26 @@ import kotlin.math.sin
  *
  * All cargo is strictly administrative/fictional (food supplies, troop transport, sealed general equipment crates).
  */
+enum class LogisticsWarehouseId(val labelEn: String, val labelAr: String) {
+    GENERAL_SUPPLIES("General Supplies Warehouse", "مستودع الإمدادات العامة"),
+    MILITARY_STORES("Military Stores Warehouse", "مستودع المخازن العسكرية"),
+    TROOP_TRANSPORT_DEPOT("Soldier Transport Depot", "محطة نقل الجنود")
+}
+
 enum class LogisticsFleetType(
     val code: String,
     val labelEn: String,
     val labelAr: String
 ) {
-    SUPPLY_FOOD("SUP", "Supply & Food Fleet", "أسطول التموين والغذاء"),
+    SUPPLY_FOOD("SUP", "General Supplies Fleet", "أسطول الإمدادات العامة"),
     SOLDIER_TRANSPORT("TRP", "Soldier Transport Fleet", "أسطول نقل الجنود"),
-    EQUIPMENT_SUPPLY("EQP", "Equipment & Cargo Fleet", "أسطول المعدات والإمداد")
+    EQUIPMENT_SUPPLY("EQP", "Military Stores Fleet", "أسطول المخازن العسكرية");
+
+    fun assignedWarehouse(): LogisticsWarehouseId = when (this) {
+        SUPPLY_FOOD -> LogisticsWarehouseId.GENERAL_SUPPLIES
+        EQUIPMENT_SUPPLY -> LogisticsWarehouseId.MILITARY_STORES
+        SOLDIER_TRANSPORT -> LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT
+    }
 }
 
 enum class LogisticsVehicleRole {
@@ -62,7 +74,8 @@ data class ParkingSlotDef(
     val isLoadingBay: Boolean,
     val x: Float,
     val z: Float,
-    val parkYawDeg: Float
+    val parkYawDeg: Float,
+    val warehouseId: LogisticsWarehouseId = fleet.assignedWarehouse()
 )
 
 class LogisticsVehicle(
@@ -93,7 +106,7 @@ class LogisticsVehicle(
     internal var lateralBypassOffsetM: Float = 0f
     internal var lateralBypassTimerSec: Float = 0f
 
-    // Update 12: Realistic reverse-gear docking into loading bays & storage docks
+    // Update 12 + Update 13: Realistic drive-past + smooth reverse-gear docking into warehouse loading bays
     @Volatile var isReversing: Boolean = false
     @Volatile var reverseLightsOn: Boolean = false
     @Volatile var reverseManeuversCompleted: Int = 0
@@ -118,12 +131,12 @@ class LogisticsVehicle(
 }
 
 /**
- * Shared Logistics Traffic Manager governing all 15 persistent vehicles across 3 independent fleets.
- * Guarantees:
- * - Every vehicle has a unique persistent ID and NEVER disappears after checkpoint or exit.
- * - Exclusive parking/loading slot ownership (zero double-occupancy).
- * - Smooth road-following navigation, headway spacing & collision avoidance against all other vehicles.
- * - Coordinated swap between Waiting Bays and Loading/Unloading Bays.
+ * Shared Logistics Traffic Manager governing all 15 persistent vehicles across independent fleets.
+ * Update 13 Guarantees:
+ * - Fleet 1 (General Supplies / SUPPLY_FOOD) exclusively serves Warehouse A (General Supplies Warehouse at 168, 88).
+ * - Fleet 2 (Military Stores / EQUIPMENT_SUPPLY) exclusively serves Warehouse B (Military Stores Warehouse at 204, 112).
+ * - Both warehouses are located inside the Dedicated Logistics Storage Complex, completely away from Hospital, Canteen, and Barracks.
+ * - Realistic drive-past -> align -> smooth reverse-into-bay docking with zero instant spin-in-place and zero disappearing vehicles.
  */
 class LogisticsTrafficManager {
 
@@ -155,6 +168,32 @@ class LogisticsTrafficManager {
         initializeSlotsAndFleets()
     }
 
+    fun allSlotsSnapshot(): List<ParkingSlotDef> = allSlots.toList()
+
+    /**
+     * Update 13 Integrity Validator:
+     * Verifies:
+     * 1. General Supplies slots ONLY belong to GENERAL_SUPPLIES warehouse (away from Hospital/Canteen X=64..102, Z=67).
+     * 2. Military Stores slots ONLY belong to MILITARY_STORES warehouse and are spatially separated from General Supplies.
+     * 3. Every vehicle with an assigned slot owns a slot matching its own fleet & warehouse.
+     */
+    fun validateFleetWarehouseSeparation(): Boolean {
+        if (hasAnySlotConflict()) return false
+        val genSlots = allSlots.filter { it.fleet == LogisticsFleetType.SUPPLY_FOOD }
+        val milSlots = allSlots.filter { it.fleet == LogisticsFleetType.EQUIPMENT_SUPPLY }
+        if (genSlots.isEmpty() || milSlots.isEmpty()) return false
+        // Must be inside Dedicated Logistics Complex (X >= 145) — strictly away from Hospital/Canteen/Barracks!
+        if (genSlots.any { it.warehouseId != LogisticsWarehouseId.GENERAL_SUPPLIES || it.x < 145f }) return false
+        if (milSlots.any { it.warehouseId != LogisticsWarehouseId.MILITARY_STORES || it.x < 188f }) return false
+        // Verify every active vehicle only holds a slot matching its own fleet & warehouse
+        for (v in vehicles) {
+            val sid = v.assignedSlotId ?: continue
+            val slot = allSlots.firstOrNull { it.slotId == sid } ?: return false
+            if (slot.fleet != v.fleet || slot.warehouseId != v.fleet.assignedWarehouse()) return false
+        }
+        return true
+    }
+
     /** Returns all 17 persistent logistics vehicles (15 main base fleets + 2 missile facility transfer shuttles) for rendering. */
     fun allRenderableVehicles(): List<LogisticsVehicle> {
         val out = ArrayList<LogisticsVehicle>(vehicles.size + missileTransferShuttles.size)
@@ -169,29 +208,29 @@ class LogisticsTrafficManager {
         allSlots.clear()
         slotOccupancy.clear()
 
-        // --- EXCLUSIVE LOADING & WAITING SLOTS FOR ALL 3 FLEETS (Zero overlaps!) ---
-        // A. Supply & Food Storage Complex (beside Hospital & Canteen)
-        allSlots.add(ParkingSlotDef("sup_load_1", LogisticsFleetType.SUPPLY_FOOD, true, 30.0f, 61.5f, 180f))
-        allSlots.add(ParkingSlotDef("sup_load_2", LogisticsFleetType.SUPPLY_FOOD, true, 38.0f, 61.5f, 180f))
-        allSlots.add(ParkingSlotDef("sup_wait_1", LogisticsFleetType.SUPPLY_FOOD, false, 25.0f, 91.0f, 0f))
-        allSlots.add(ParkingSlotDef("sup_wait_2", LogisticsFleetType.SUPPLY_FOOD, false, 33.0f, 91.0f, 0f))
-        allSlots.add(ParkingSlotDef("sup_wait_3", LogisticsFleetType.SUPPLY_FOOD, false, 41.0f, 91.0f, 0f))
+        // --- EXCLUSIVE LOADING & WAITING SLOTS FOR ALL FLEETS (Zero overlaps, strict warehouse separation!) ---
+        // A. Dedicated Logistics Complex — Warehouse A: General Supplies Warehouse (168, 88)
+        allSlots.add(ParkingSlotDef("sup_load_1", LogisticsFleetType.SUPPLY_FOOD, true, 163.0f, 75.5f, 180f, LogisticsWarehouseId.GENERAL_SUPPLIES))
+        allSlots.add(ParkingSlotDef("sup_load_2", LogisticsFleetType.SUPPLY_FOOD, true, 173.0f, 75.5f, 180f, LogisticsWarehouseId.GENERAL_SUPPLIES))
+        allSlots.add(ParkingSlotDef("sup_wait_1", LogisticsFleetType.SUPPLY_FOOD, false, 152.0f, 104.5f, 0f, LogisticsWarehouseId.GENERAL_SUPPLIES))
+        allSlots.add(ParkingSlotDef("sup_wait_2", LogisticsFleetType.SUPPLY_FOOD, false, 160.0f, 104.5f, 0f, LogisticsWarehouseId.GENERAL_SUPPLIES))
+        allSlots.add(ParkingSlotDef("sup_wait_3", LogisticsFleetType.SUPPLY_FOOD, false, 168.0f, 104.5f, 0f, LogisticsWarehouseId.GENERAL_SUPPLIES))
 
         // B. Soldier Transport Depot (West of Parade / East of Barracks along South Cross Ave)
-        allSlots.add(ParkingSlotDef("trp_load_1", LogisticsFleetType.SOLDIER_TRANSPORT, true, -20.0f, 34.0f, 90f))
-        allSlots.add(ParkingSlotDef("trp_load_2", LogisticsFleetType.SOLDIER_TRANSPORT, true, -28.0f, 34.0f, 90f))
-        allSlots.add(ParkingSlotDef("trp_wait_1", LogisticsFleetType.SOLDIER_TRANSPORT, false, -58.0f, 36.0f, 90f))
-        allSlots.add(ParkingSlotDef("trp_wait_2", LogisticsFleetType.SOLDIER_TRANSPORT, false, -72.0f, 36.0f, 90f))
-        allSlots.add(ParkingSlotDef("trp_wait_3", LogisticsFleetType.SOLDIER_TRANSPORT, false, -86.0f, 36.0f, 90f))
+        allSlots.add(ParkingSlotDef("trp_load_1", LogisticsFleetType.SOLDIER_TRANSPORT, true, -20.0f, 34.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        allSlots.add(ParkingSlotDef("trp_load_2", LogisticsFleetType.SOLDIER_TRANSPORT, true, -28.0f, 34.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        allSlots.add(ParkingSlotDef("trp_wait_1", LogisticsFleetType.SOLDIER_TRANSPORT, false, -58.0f, 36.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        allSlots.add(ParkingSlotDef("trp_wait_2", LogisticsFleetType.SOLDIER_TRANSPORT, false, -72.0f, 36.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        allSlots.add(ParkingSlotDef("trp_wait_3", LogisticsFleetType.SOLDIER_TRANSPORT, false, -86.0f, 36.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
 
-        // C. Equipment & General Cargo Dock (South-East Motor Pool open lanes)
-        allSlots.add(ParkingSlotDef("eqp_load_1", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 56.0f, 36.0f, 0f))
-        allSlots.add(ParkingSlotDef("eqp_load_2", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 64.0f, 36.0f, 0f))
-        allSlots.add(ParkingSlotDef("eqp_wait_1", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 123.5f, 34.0f, 180f))
-        allSlots.add(ParkingSlotDef("eqp_wait_2", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 123.5f, 20.0f, 180f))
-        allSlots.add(ParkingSlotDef("eqp_wait_3", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 123.5f, 6.0f, 180f))
+        // C. Dedicated Logistics Complex — Warehouse B: Military Stores Warehouse (204, 112)
+        allSlots.add(ParkingSlotDef("eqp_load_1", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 199.0f, 99.5f, 180f, LogisticsWarehouseId.MILITARY_STORES))
+        allSlots.add(ParkingSlotDef("eqp_load_2", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 209.0f, 99.5f, 180f, LogisticsWarehouseId.MILITARY_STORES))
+        allSlots.add(ParkingSlotDef("eqp_wait_1", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 194.0f, 128.5f, 0f, LogisticsWarehouseId.MILITARY_STORES))
+        allSlots.add(ParkingSlotDef("eqp_wait_2", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 202.0f, 128.5f, 0f, LogisticsWarehouseId.MILITARY_STORES))
+        allSlots.add(ParkingSlotDef("eqp_wait_3", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 210.0f, 128.5f, 0f, LogisticsWarehouseId.MILITARY_STORES))
 
-        // === FLEET A: SUPPLY & FOOD TRANSPORT (2 Internal + 3 External = 5 persistent vehicles) ===
+        // === FLEET 1: GENERAL SUPPLIES FLEET -> WAREHOUSE A ONLY (2 Internal + 3 External = 5 persistent vehicles) ===
         spawnFleetVehicle("log_sup_int_1", LogisticsFleetType.SUPPLY_FOOD, LogisticsVehicleRole.INTERNAL, VehicleCategory.TRANSPORT_TRUCK, "sup_load_1", LogisticsVehicleState.LOADING_UNLOADING, 4.0f)
         spawnFleetVehicle("log_sup_int_2", LogisticsFleetType.SUPPLY_FOOD, LogisticsVehicleRole.INTERNAL, VehicleCategory.SUPPORT_VAN, "sup_load_2", LogisticsVehicleState.READY, 1.5f)
         spawnFleetVehicle("log_sup_ext_1", LogisticsFleetType.SUPPLY_FOOD, LogisticsVehicleRole.EXTERNAL, VehicleCategory.TRANSPORT_TRUCK, "sup_wait_1", LogisticsVehicleState.WAITING, 3.0f)
@@ -205,7 +244,7 @@ class LogisticsTrafficManager {
         spawnExternalArriving("log_trp_ext_2", LogisticsFleetType.SOLDIER_TRANSPORT, VehicleCategory.PERSONNEL_CARRIER, startZ = 218.0f, passengers = 6)
         spawnExternalArriving("log_trp_ext_3", LogisticsFleetType.SOLDIER_TRANSPORT, VehicleCategory.TRANSPORT_TRUCK, startZ = 278.0f, passengers = 8)
 
-        // === FLEET C: EQUIPMENT & GENERAL SUPPLY FLEET (2 Internal + 3 External = 5 persistent vehicles) ===
+        // === FLEET 2: MILITARY STORES FLEET -> WAREHOUSE B ONLY (2 Internal + 3 External = 5 persistent vehicles) ===
         spawnFleetVehicle("log_eqp_int_1", LogisticsFleetType.EQUIPMENT_SUPPLY, LogisticsVehicleRole.INTERNAL, VehicleCategory.HEAVY_HAULER, "eqp_load_1", LogisticsVehicleState.LOADING_UNLOADING, 4.5f)
         spawnFleetVehicle("log_eqp_int_2", LogisticsFleetType.EQUIPMENT_SUPPLY, LogisticsVehicleRole.INTERNAL, VehicleCategory.MAINTENANCE_TRUCK, "eqp_load_2", LogisticsVehicleState.READY, 2.5f)
         spawnFleetVehicle("log_eqp_ext_1", LogisticsFleetType.EQUIPMENT_SUPPLY, LogisticsVehicleRole.EXTERNAL, VehicleCategory.HEAVY_HAULER, "eqp_wait_1", LogisticsVehicleState.WAITING, 3.5f)
@@ -366,13 +405,8 @@ class LogisticsTrafficManager {
                         veh.speedMps = 0f
                         val slot = allSlots.firstOrNull { it.slotId == veh.assignedSlotId }
                         if (slot != null && slot.isLoadingBay) {
-                            // Update 12: Stage slightly ahead of bay and back smoothly in reverse into the dock!
-                            val rad = slot.parkYawDeg * (PI / 180.0)
-                            val fwdX = sin(rad).toFloat()
-                            val fwdZ = cos(rad).toFloat()
-                            veh.x = slot.x + fwdX * 3.8f
-                            veh.z = slot.z + fwdZ * 3.8f
-                            veh.yawDeg = slot.parkYawDeg
+                            // Update 13: Vehicle has driven past/ahead to the staging point in front of the bay;
+                            // now smoothly align heading and back into the dock in reverse gear (ZERO teleport/snap!).
                             veh.reverseTargetX = slot.x
                             veh.reverseTargetZ = slot.z
                             veh.reverseTargetYawDeg = slot.parkYawDeg
@@ -380,7 +414,7 @@ class LogisticsTrafficManager {
                             veh.reverseLightsOn = true
                             veh.state = LogisticsVehicleState.REVERSING_INTO_BAY
                             veh.stopReason = TrafficStopReason.NONE
-                            veh.stateTimerSec = 2.6f
+                            veh.stateTimerSec = 4.2f
                         } else if (slot != null) {
                             veh.yawDeg = slot.parkYawDeg
                             veh.state = LogisticsVehicleState.PARKED
@@ -827,6 +861,14 @@ class LogisticsTrafficManager {
         veh.assignedSlotId = null
     }
 
+    /** Computes the drive-past reverse-staging alignment point 5.5m ahead of a loading bay along its forward exit vector. */
+    private fun bayStagingPoint(slot: ParkingSlotDef): WaypointXZ {
+        val rad = slot.parkYawDeg * (PI / 180.0)
+        val fwdX = sin(rad).toFloat()
+        val fwdZ = cos(rad).toFloat()
+        return WaypointXZ(slot.x + fwdX * 5.5f, slot.z + fwdZ * 5.5f)
+    }
+
     private fun buildGateToSlotRoute(slot: ParkingSlotDef): List<WaypointXZ> {
         val list = ArrayList<WaypointXZ>()
         // Drive North through Main Gate (+4.2 lane) to South Cross Avenue (Z = 48)
@@ -834,28 +876,44 @@ class LogisticsTrafficManager {
         list.add(WaypointXZ(GateTrafficAndInspectionSystem.ENTRY_LANE_X, 49.8f))
         when (slot.fleet) {
             LogisticsFleetType.SUPPLY_FOOD -> {
+                // Dedicated Logistics Complex -> Warehouse A (General Supplies Warehouse, 168, 88)
+                list.add(WaypointXZ(132.0f, 49.8f))
+                list.add(WaypointXZ(132.0f, 68.0f))
                 if (slot.isLoadingBay) {
-                    list.add(WaypointXZ(slot.x, 49.8f))
-                    list.add(WaypointXZ(slot.x, slot.z))
+                    val stage = bayStagingPoint(slot)
+                    list.add(WaypointXZ(stage.x + 3.2f, 68.0f)) // Drive slightly past bay on apron boulevard
+                    list.add(stage)                             // Pull straight ahead of bay ready for smooth reverse
                 } else {
-                    // Use Supply Storage East service spur (X = 46) down to South waiting loop (Z = 98)
-                    list.add(WaypointXZ(46.0f, 49.8f))
-                    list.add(WaypointXZ(46.0f, 97.5f))
-                    list.add(WaypointXZ(slot.x, 97.5f))
+                    // Enter Warehouse A West Waiting Loop (X=146 -> Z=112 -> Waiting Bay)
+                    list.add(WaypointXZ(146.0f, 68.0f))
+                    list.add(WaypointXZ(146.0f, 112.0f))
+                    list.add(WaypointXZ(slot.x, 112.0f))
                     list.add(WaypointXZ(slot.x, slot.z))
                 }
             }
             LogisticsFleetType.SOLDIER_TRANSPORT -> {
-                list.add(WaypointXZ(slot.x, 49.8f))
-                list.add(WaypointXZ(slot.x, slot.z))
-            }
-            LogisticsFleetType.EQUIPMENT_SUPPLY -> {
                 if (slot.isLoadingBay) {
+                    val stage = bayStagingPoint(slot)
+                    list.add(WaypointXZ(stage.x, 49.8f))
+                    list.add(stage)
+                } else {
                     list.add(WaypointXZ(slot.x, 49.8f))
                     list.add(WaypointXZ(slot.x, slot.z))
+                }
+            }
+            LogisticsFleetType.EQUIPMENT_SUPPLY -> {
+                // Dedicated Logistics Complex -> Warehouse B (Military Stores Warehouse, 204, 112) via East Approach Road (X=220)
+                list.add(WaypointXZ(132.0f, 49.8f))
+                list.add(WaypointXZ(132.0f, 68.0f))
+                list.add(WaypointXZ(220.0f, 68.0f))
+                if (slot.isLoadingBay) {
+                    val stage = bayStagingPoint(slot)
+                    list.add(WaypointXZ(220.0f, 93.0f))
+                    list.add(WaypointXZ(stage.x + 3.2f, 93.0f))
+                    list.add(stage)
                 } else {
-                    list.add(WaypointXZ(129.0f, 49.8f))
-                    list.add(WaypointXZ(129.0f, slot.z))
+                    list.add(WaypointXZ(220.0f, 134.0f))
+                    list.add(WaypointXZ(slot.x, 134.0f))
                     list.add(WaypointXZ(slot.x, slot.z))
                 }
             }
@@ -867,23 +925,41 @@ class LogisticsTrafficManager {
         val list = ArrayList<WaypointXZ>()
         when (dest.fleet) {
             LogisticsFleetType.SUPPLY_FOOD -> {
-                // Exit south waiting bay via West spur (X = 21) -> South Cross Ave -> Loading bay
-                list.add(WaypointXZ(fromX, 97.5f))
-                list.add(WaypointXZ(21.0f, 97.5f))
-                list.add(WaypointXZ(21.0f, 49.8f))
-                list.add(WaypointXZ(dest.x, 49.8f))
-                list.add(WaypointXZ(dest.x, dest.z))
+                // Warehouse A waiting pad -> West internal loop (X=146) -> North apron (Z=68) -> Drive-past staging point
+                list.add(WaypointXZ(fromX, 112.0f))
+                list.add(WaypointXZ(146.0f, 112.0f))
+                list.add(WaypointXZ(146.0f, 68.0f))
+                if (dest.isLoadingBay) {
+                    val stage = bayStagingPoint(dest)
+                    list.add(WaypointXZ(stage.x + 3.2f, 68.0f))
+                    list.add(stage)
+                } else {
+                    list.add(WaypointXZ(dest.x, dest.z))
+                }
             }
             LogisticsFleetType.SOLDIER_TRANSPORT -> {
                 list.add(WaypointXZ(fromX, 46.2f))
-                list.add(WaypointXZ(dest.x, 46.2f))
-                list.add(WaypointXZ(dest.x, dest.z))
+                if (dest.isLoadingBay) {
+                    val stage = bayStagingPoint(dest)
+                    list.add(WaypointXZ(stage.x, 46.2f))
+                    list.add(stage)
+                } else {
+                    list.add(WaypointXZ(dest.x, 46.2f))
+                    list.add(WaypointXZ(dest.x, dest.z))
+                }
             }
             LogisticsFleetType.EQUIPMENT_SUPPLY -> {
-                list.add(WaypointXZ(129.0f, fromZ))
-                list.add(WaypointXZ(129.0f, 46.2f))
-                list.add(WaypointXZ(dest.x, 46.2f))
-                list.add(WaypointXZ(dest.x, dest.z))
+                // Warehouse B waiting pad -> East road (X=220) -> Warehouse B north apron (Z=93) -> Drive-past staging point
+                list.add(WaypointXZ(fromX, 134.0f))
+                list.add(WaypointXZ(220.0f, 134.0f))
+                list.add(WaypointXZ(220.0f, 93.0f))
+                if (dest.isLoadingBay) {
+                    val stage = bayStagingPoint(dest)
+                    list.add(WaypointXZ(stage.x + 3.2f, 93.0f))
+                    list.add(stage)
+                } else {
+                    list.add(WaypointXZ(dest.x, dest.z))
+                }
             }
         }
         return list
@@ -893,13 +969,21 @@ class LogisticsTrafficManager {
         val list = ArrayList<WaypointXZ>()
         when (fleet) {
             LogisticsFleetType.SUPPLY_FOOD -> {
-                list.add(WaypointXZ(fromX, 46.2f))
+                // Pull straight forward out of Warehouse A dock onto Z=68 -> East Perimeter (132) -> South Cross Ave -> Main Gate
+                list.add(WaypointXZ(fromX, 68.0f))
+                list.add(WaypointXZ(132.0f, 68.0f))
+                list.add(WaypointXZ(132.0f, 46.2f))
             }
             LogisticsFleetType.SOLDIER_TRANSPORT -> {
                 list.add(WaypointXZ(fromX, 46.2f))
             }
             LogisticsFleetType.EQUIPMENT_SUPPLY -> {
-                list.add(WaypointXZ(fromX, 46.2f))
+                // Pull straight forward out of Warehouse B dock onto Z=93 -> East road (220) -> Z=68 -> East Perimeter (132) -> Gate
+                list.add(WaypointXZ(fromX, 93.0f))
+                list.add(WaypointXZ(220.0f, 93.0f))
+                list.add(WaypointXZ(220.0f, 68.0f))
+                list.add(WaypointXZ(132.0f, 68.0f))
+                list.add(WaypointXZ(132.0f, 46.2f))
             }
         }
         list.add(WaypointXZ(GateTrafficAndInspectionSystem.EXIT_LANE_X, 46.2f))
@@ -915,25 +999,53 @@ class LogisticsTrafficManager {
         destIdx: Int
     ): List<WaypointXZ> = when (fleet) {
         LogisticsFleetType.SUPPLY_FOOD -> if (destIdx == 0) {
-            // Supply Storage -> Base Canteen Kitchen Delivery Apron (102, 54)
-            listOf(WaypointXZ(fromX, 49.8f), WaypointXZ(102f, 49.8f), WaypointXZ(102f, 54.5f))
+            // General Supplies Warehouse -> Base Canteen Kitchen Delivery Apron (102, 54.5)
+            listOf(
+                WaypointXZ(fromX, 68.0f),
+                WaypointXZ(132.0f, 68.0f),
+                WaypointXZ(132.0f, 49.8f),
+                WaypointXZ(102f, 49.8f),
+                WaypointXZ(102f, 54.5f)
+            )
         } else {
-            // Supply Storage -> Medical Clinic Delivery Bay (64, 54)
-            listOf(WaypointXZ(fromX, 49.8f), WaypointXZ(64f, 49.8f), WaypointXZ(64f, 54.5f))
+            // General Supplies Warehouse -> Medical Clinic Provisions Bay (64, 54.5)
+            listOf(
+                WaypointXZ(fromX, 68.0f),
+                WaypointXZ(132.0f, 68.0f),
+                WaypointXZ(132.0f, 49.8f),
+                WaypointXZ(64f, 49.8f),
+                WaypointXZ(64f, 54.5f)
+            )
         }
         LogisticsFleetType.SOLDIER_TRANSPORT -> if (destIdx == 0) {
-            // Troop Depot -> Training Area Drop-off (-78, 52)
+            // Troop Depot -> Training Area Drop-off (-78, 52.5)
             listOf(WaypointXZ(fromX, 46.2f), WaypointXZ(-78f, 46.2f), WaypointXZ(-78f, 52.5f))
         } else {
-            // Troop Depot -> East Airfield Apron Access (132, 48)
+            // Troop Depot -> East Airfield Apron Access (132, 49.8)
             listOf(WaypointXZ(fromX, 49.8f), WaypointXZ(132f, 49.8f))
         }
         LogisticsFleetType.EQUIPMENT_SUPPLY -> if (destIdx == 0) {
-            // Equipment Dock -> North Cross Ave HQ / Air Defense Support Point (-26, -44)
-            listOf(WaypointXZ(fromX, 46.2f), WaypointXZ(44f, 46.2f), WaypointXZ(44f, -44f), WaypointXZ(-26f, -44f))
+            // Military Stores Warehouse -> North Cross Ave Support Point (-26, -44)
+            listOf(
+                WaypointXZ(fromX, 93.0f),
+                WaypointXZ(220.0f, 93.0f),
+                WaypointXZ(220.0f, 68.0f),
+                WaypointXZ(132.0f, 68.0f),
+                WaypointXZ(132.0f, 46.2f),
+                WaypointXZ(44f, 46.2f),
+                WaypointXZ(44f, -44f),
+                WaypointXZ(-26f, -44f)
+            )
         } else {
-            // Equipment Dock -> East Airfield Support Apron (158, 48)
-            listOf(WaypointXZ(fromX, 49.8f), WaypointXZ(158f, 49.8f))
+            // Military Stores Warehouse -> East Airfield Apron Support Point (158, 49.8)
+            listOf(
+                WaypointXZ(fromX, 93.0f),
+                WaypointXZ(220.0f, 93.0f),
+                WaypointXZ(220.0f, 68.0f),
+                WaypointXZ(132.0f, 68.0f),
+                WaypointXZ(132.0f, 49.8f),
+                WaypointXZ(158f, 49.8f)
+            )
         }
     }
 
@@ -945,8 +1057,47 @@ class LogisticsTrafficManager {
         } else {
             list.add(WaypointXZ(fromX, 46.2f))
         }
-        list.add(WaypointXZ(dest.x, 46.2f))
-        list.add(WaypointXZ(dest.x, dest.z))
+        when (dest.fleet) {
+            LogisticsFleetType.SUPPLY_FOOD -> {
+                list.add(WaypointXZ(132.0f, 46.2f))
+                list.add(WaypointXZ(132.0f, 68.0f))
+                if (dest.isLoadingBay) {
+                    val stage = bayStagingPoint(dest)
+                    list.add(WaypointXZ(stage.x + 3.2f, 68.0f))
+                    list.add(stage)
+                } else {
+                    list.add(WaypointXZ(146.0f, 68.0f))
+                    list.add(WaypointXZ(146.0f, 112.0f))
+                    list.add(WaypointXZ(dest.x, 112.0f))
+                    list.add(WaypointXZ(dest.x, dest.z))
+                }
+            }
+            LogisticsFleetType.EQUIPMENT_SUPPLY -> {
+                list.add(WaypointXZ(132.0f, 46.2f))
+                list.add(WaypointXZ(132.0f, 68.0f))
+                list.add(WaypointXZ(220.0f, 68.0f))
+                if (dest.isLoadingBay) {
+                    val stage = bayStagingPoint(dest)
+                    list.add(WaypointXZ(220.0f, 93.0f))
+                    list.add(WaypointXZ(stage.x + 3.2f, 93.0f))
+                    list.add(stage)
+                } else {
+                    list.add(WaypointXZ(220.0f, 134.0f))
+                    list.add(WaypointXZ(dest.x, 134.0f))
+                    list.add(WaypointXZ(dest.x, dest.z))
+                }
+            }
+            LogisticsFleetType.SOLDIER_TRANSPORT -> {
+                if (dest.isLoadingBay) {
+                    val stage = bayStagingPoint(dest)
+                    list.add(WaypointXZ(stage.x, 46.2f))
+                    list.add(stage)
+                } else {
+                    list.add(WaypointXZ(dest.x, 46.2f))
+                    list.add(WaypointXZ(dest.x, dest.z))
+                }
+            }
+        }
         return list
     }
 

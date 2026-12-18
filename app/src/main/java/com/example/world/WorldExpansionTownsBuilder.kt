@@ -122,6 +122,10 @@ object WorldExpansionTownsBuilder {
         // Training swimming pool + weightlifting pad
         if (x in (-142f - margin)..(-86f + margin) && z in (78f - margin)..(108f + margin)) return true
 
+        // Update 13 Dedicated Logistics Storage Complex & East Logistics Connector Spur
+        if (x in (140f - margin)..(234f + margin) && z in (62f - margin)..(142f + margin)) return true
+        if (x in (164f - margin)..(186f + margin) && z in (130f - margin)..(262f + margin)) return true
+
         // Three surrounding towns
         for (t in TOWNS) {
             if (hypot(x - t.cx, z - t.cz) <= t.radius + margin) return true
@@ -245,48 +249,90 @@ object WorldExpansionTownsBuilder {
     }
 
     private fun buildRegionalHighwaysChunk(): SectorRenderChunk {
-        val mb = MeshBuilder("update12_regional_highways")
+        val mb = MeshBuilder("update13_regional_highways")
         val roadY = 0.04f
-        val markY = 0.065f
+        val shoulderY = 0.032f
+        val markY = 0.068f
 
-        // 1. South Regional Main Highway extending from Main Gate (Z=120) to Z=340
-        mb.addGroundQuad(0f, roadY, 230f, 15.5f, 220f, MaterialType.ASPHALT, 0.22f, 0.23f, 0.25f, 0f, 6f)
-        // Dashed yellow centerline
-        var z = 128f
-        while (z < 332f) {
-            mb.addGroundQuad(0f, markY, z, 0.26f, 4.4f, MaterialType.MARKING_PAINT, 0.90f, 0.76f, 0.22f, 0f, 2f, LodTier.DETAIL)
+        // 1. South Regional Main Highway extending from Main Gate (Z=120) to Z=340 with paved shoulders & edge markings
+        mb.addGroundQuad(0f, shoulderY, 230f, 20.5f, 224f, MaterialType.CONCRETE_PAVED, 0.56f, 0.52f, 0.44f, 0f, 6f)
+        mb.addGroundQuad(0f, roadY, 230f, 15.5f, 222f, MaterialType.ASPHALT, 0.22f, 0.23f, 0.25f, 0f, 6f)
+        // Continuous crisp white road edge lines on both sides
+        mb.addGroundQuad(-7.1f, markY, 230f, 0.20f, 220f, MaterialType.MARKING_PAINT, 0.88f, 0.88f, 0.85f, 0f, 4f, LodTier.DETAIL)
+        mb.addGroundQuad(7.1f, markY, 230f, 0.20f, 220f, MaterialType.MARKING_PAINT, 0.88f, 0.88f, 0.85f, 0f, 4f, LodTier.DETAIL)
+        var z = 126f
+        while (z < 334f) {
+            if (z < 245f || z > 265f) {
+                mb.addGroundQuad(0f, markY, z, 0.26f, 4.4f, MaterialType.MARKING_PAINT, 0.92f, 0.76f, 0.22f, 0f, 2f, LodTier.DETAIL)
+            }
             z += 11f
+        }
+        // Roadside highway lighting poles along Main Highway approach
+        for (lz in floatArrayOf(155f, 195f, 235f, 285f, 320f)) {
+            for (sx in floatArrayOf(-10.2f, 10.2f)) {
+                mb.addCylinderY(sx, 0f, lz, 0.13f, 0.09f, 7.0f, 6, MaterialType.METAL_PAINTED, 0.30f, 0.32f, 0.34f, LodTier.DETAIL)
+                val armX = if (sx < 0f) sx + 0.9f else sx - 0.9f
+                mb.addBox(armX, 6.85f, lz, 1.8f, 0.12f, 0.14f, MaterialType.METAL_PAINTED, 0.30f, 0.32f, 0.34f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(armX, 6.72f, lz, 0.75f, 0.16f, 0.32f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.88f, 0.64f, 0f, 1f, LodTier.DETAIL)
+            }
         }
 
         // 2. East-West Regional Highway at Z=255 connecting Al-Noor (-175) <-> Main Hwy (0) <-> Al-Salam (+175)
-        mb.addGroundQuad(0f, roadY + 0.005f, 255f, 380f, 13.0f, MaterialType.ASPHALT, 0.23f, 0.24f, 0.26f, 0f, 6f)
-        var x = -182f
-        while (x < 182f) {
-            if (abs(x) > 10f) {
-                mb.addGroundQuad(x, markY + 0.005f, 255f, 4.4f, 0.24f, MaterialType.MARKING_PAINT, 0.90f, 0.76f, 0.22f, 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(0f, shoulderY + 0.004f, 255f, 412f, 17.5f, MaterialType.CONCRETE_PAVED, 0.56f, 0.52f, 0.44f, 0f, 6f)
+        mb.addGroundQuad(0f, roadY + 0.005f, 255f, 408f, 13.0f, MaterialType.ASPHALT, 0.23f, 0.24f, 0.26f, 0f, 6f)
+        mb.addGroundQuad(0f, markY + 0.005f, 249.1f, 396f, 0.18f, MaterialType.MARKING_PAINT, 0.88f, 0.88f, 0.85f, 0f, 4f, LodTier.DETAIL)
+        mb.addGroundQuad(0f, markY + 0.005f, 260.9f, 396f, 0.18f, MaterialType.MARKING_PAINT, 0.88f, 0.88f, 0.85f, 0f, 4f, LodTier.DETAIL)
+        var x = -190f
+        while (x < 190f) {
+            if (abs(x) > 12f) {
+                mb.addGroundQuad(x, markY + 0.006f, 255f, 4.4f, 0.24f, MaterialType.MARKING_PAINT, 0.92f, 0.76f, 0.22f, 0f, 2f, LodTier.DETAIL)
             }
             x += 12f
         }
+        // Main Highway Crossroads Intersection Box + Zebra Crosswalk Stripes + Turn Apron
+        mb.addGroundQuad(0f, roadY + 0.008f, 255f, 21f, 19f, MaterialType.ASPHALT, 0.21f, 0.22f, 0.24f, 0f, 4f)
+        for (i in -3..3) {
+            mb.addGroundQuad(i * 1.9f, markY + 0.008f, 245.5f, 0.85f, 2.4f, MaterialType.MARKING_PAINT, 0.92f, 0.92f, 0.90f, 0f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(i * 1.9f, markY + 0.008f, 264.5f, 0.85f, 2.4f, MaterialType.MARKING_PAINT, 0.92f, 0.92f, 0.90f, 0f, 1f, LodTier.DETAIL)
+        }
+        // Overhead Highway Directional Gantry Arch at Z = 232 (before Crossroads)
+        mb.addCylinderY(-9.4f, 0f, 232f, 0.24f, 0.20f, 6.6f, 8, MaterialType.METAL_PAINTED, 0.44f, 0.46f, 0.48f, LodTier.DETAIL)
+        mb.addCylinderY(9.4f, 0f, 232f, 0.24f, 0.20f, 6.6f, 8, MaterialType.METAL_PAINTED, 0.44f, 0.46f, 0.48f, LodTier.DETAIL)
+        mb.addBox(0f, 6.2f, 232f, 19.4f, 0.36f, 0.42f, MaterialType.METAL_PAINTED, 0.46f, 0.48f, 0.50f, 0f, 2f, LodTier.DETAIL)
+        mb.addBox(0f, 5.45f, 232.22f, 8.8f, 1.45f, 0.14f, MaterialType.METAL_PAINTED, 0.10f, 0.34f, 0.22f, 0f, 2f, LodTier.DETAIL)
+        mb.addBox(0f, 6.25f, 232.34f, 7.6f, 0.14f, 0.10f, MaterialType.MARKING_PAINT, 0.94f, 0.94f, 0.92f, 0f, 1f, LodTier.DETAIL)
 
         // 3. West Perimeter Highway running North from Al-Noor (Z=255) up to Jabal Ridge (Z=-148) along X=-145
-        mb.addGroundQuad(-145f, roadY, 54f, 11.0f, 405f, MaterialType.ASPHALT, 0.24f, 0.25f, 0.27f, 0f, 6f)
-        mb.addGroundQuad(-168f, roadY + 0.004f, -148f, 46f, 10.5f, MaterialType.ASPHALT, 0.24f, 0.25f, 0.27f, 0f, 5f)
+        mb.addGroundQuad(-145f, shoulderY, 54f, 14.8f, 412f, MaterialType.CONCRETE_PAVED, 0.56f, 0.52f, 0.44f, 0f, 6f)
+        mb.addGroundQuad(-145f, roadY, 54f, 11.0f, 408f, MaterialType.ASPHALT, 0.24f, 0.25f, 0.27f, 0f, 6f)
+        mb.addGroundQuad(-150.0f, markY, 54f, 0.18f, 402f, MaterialType.MARKING_PAINT, 0.88f, 0.88f, 0.85f, 0f, 4f, LodTier.DETAIL)
+        mb.addGroundQuad(-140.0f, markY, 54f, 0.18f, 402f, MaterialType.MARKING_PAINT, 0.88f, 0.88f, 0.85f, 0f, 4f, LodTier.DETAIL)
+        mb.addGroundQuad(-168f, roadY + 0.004f, -148f, 52f, 10.5f, MaterialType.ASPHALT, 0.24f, 0.25f, 0.27f, 0f, 5f)
         var nz = -138f
         while (nz < 245f) {
-            mb.addGroundQuad(-145f, markY, nz, 0.24f, 4.0f, MaterialType.MARKING_PAINT, 0.88f, 0.88f, 0.85f, 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(-145f, markY, nz, 0.24f, 4.0f, MaterialType.MARKING_PAINT, 0.90f, 0.78f, 0.26f, 0f, 2f, LodTier.DETAIL)
             nz += 14f
         }
 
-        // 4. Dry Wadi Culvert Bridge & Guardrails along East-West Highway at X=-78
-        mb.addBox(-78f, -0.05f, 255f, 26f, 0.16f, 16f, MaterialType.TERRAIN_GROUND, 0.60f, 0.52f, 0.38f, 0f, 4f)
-        mb.addBox(-78f, 0.08f, 248.2f, 22f, 0.82f, 0.36f, MaterialType.CONCRETE, 0.76f, 0.74f, 0.69f, 0f, 2f)
-        mb.addBox(-78f, 0.08f, 261.8f, 22f, 0.82f, 0.36f, MaterialType.CONCRETE, 0.76f, 0.74f, 0.69f, 0f, 2f)
+        // 4. East Regional Logistics Connector Spur from Al-Salam (175, 255) North to Dedicated Logistics Complex (Z=124)
+        mb.addGroundQuad(175f, shoulderY, 190f, 14.0f, 134f, MaterialType.CONCRETE_PAVED, 0.56f, 0.52f, 0.44f, 0f, 5f)
+        mb.addGroundQuad(175f, roadY + 0.003f, 190f, 10.5f, 132f, MaterialType.ASPHALT, 0.23f, 0.24f, 0.26f, 0f, 5f)
+        var ez = 132f
+        while (ez < 246f) {
+            mb.addGroundQuad(175f, markY + 0.003f, ez, 0.22f, 4.0f, MaterialType.MARKING_PAINT, 0.90f, 0.78f, 0.24f, 0f, 2f, LodTier.DETAIL)
+            ez += 13f
+        }
 
-        // 5. Highway Lighting Poles at main Crossroads (0, 255)
-        for (px in floatArrayOf(-10.5f, 10.5f)) {
-            for (pz in floatArrayOf(245f, 265f)) {
-                mb.addCylinderY(px, 0f, pz, 0.14f, 0.10f, 7.2f, 6, MaterialType.METAL_PAINTED, 0.30f, 0.32f, 0.34f, LodTier.DETAIL)
-                mb.addBox(px, 7.1f, pz, 0.8f, 0.22f, 0.35f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.88f, 0.64f, 0f, 1f, LodTier.DETAIL)
+        // 5. Dry Wadi Culvert Bridge & Concrete Guardrails along East-West Highway at X=-78
+        mb.addBox(-78f, -0.05f, 255f, 26f, 0.16f, 16f, MaterialType.TERRAIN_GROUND, 0.60f, 0.52f, 0.38f, 0f, 4f)
+        mb.addBox(-78f, 0.08f, 248.0f, 24f, 0.86f, 0.42f, MaterialType.CONCRETE, 0.76f, 0.74f, 0.69f, 0f, 2f)
+        mb.addBox(-78f, 0.08f, 262.0f, 24f, 0.86f, 0.42f, MaterialType.CONCRETE, 0.76f, 0.74f, 0.69f, 0f, 2f)
+
+        // 6. Highway Lighting Poles at main Crossroads (0, 255)
+        for (px in floatArrayOf(-10.8f, 10.8f)) {
+            for (pz in floatArrayOf(244.5f, 265.5f)) {
+                mb.addCylinderY(px, 0f, pz, 0.14f, 0.10f, 7.4f, 6, MaterialType.METAL_PAINTED, 0.30f, 0.32f, 0.34f, LodTier.DETAIL)
+                mb.addBox(px, 7.25f, pz, 0.85f, 0.22f, 0.36f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.88f, 0.64f, 0f, 1f, LodTier.DETAIL)
             }
         }
 
@@ -294,31 +340,66 @@ object WorldExpansionTownsBuilder {
     }
 
     private fun buildTownChunk(town: TownDefinition, colliders: MutableList<AABB>): SectorRenderChunk {
-        val mb = MeshBuilder("update12_${town.id}")
+        val mb = MeshBuilder("update13_${town.id}")
         val cx = town.cx
         val cz = town.cz
 
-        // Paved central town plaza + internal street cross
-        mb.addGroundQuad(cx, 0.035f, cz, town.radius * 1.45f, town.radius * 1.45f, MaterialType.CONCRETE_PAVED, 0.68f, 0.64f, 0.56f, 0f, 5f)
-        mb.addGroundQuad(cx, 0.05f, cz, town.radius * 1.75f, 9.5f, MaterialType.ASPHALT, 0.25f, 0.26f, 0.28f, 0f, 5f)
-        mb.addGroundQuad(cx, 0.052f, cz, 9.5f, town.radius * 1.75f, MaterialType.ASPHALT, 0.25f, 0.26f, 0.28f, 0f, 5f)
+        // Paved central town plaza, raised stone sidewalks, and striped internal cross streets
+        mb.addGroundQuad(cx, 0.032f, cz, town.radius * 1.56f, town.radius * 1.56f, MaterialType.CONCRETE_PAVED, 0.70f, 0.65f, 0.56f, 0f, 5f)
+        // Raised pedestrian sidewalks flanking both avenues
+        for (side in floatArrayOf(-6.8f, 6.8f)) {
+            mb.addBox(cx, 0.04f, cz + side, town.radius * 1.65f, 0.16f, 2.8f, MaterialType.CONCRETE_PAVED, 0.76f, 0.73f, 0.66f, 0f, 4f)
+            mb.addBox(cx + side, 0.04f, cz, 2.8f, 0.16f, town.radius * 1.65f, MaterialType.CONCRETE_PAVED, 0.76f, 0.73f, 0.66f, 0f, 4f)
+        }
+        // Main asphalt avenues + lane center dashes + pedestrian crosswalks
+        mb.addGroundQuad(cx, 0.052f, cz, town.radius * 1.82f, 10.2f, MaterialType.ASPHALT, 0.24f, 0.25f, 0.27f, 0f, 5f)
+        mb.addGroundQuad(cx, 0.054f, cz, 10.2f, town.radius * 1.82f, MaterialType.ASPHALT, 0.24f, 0.25f, 0.27f, 0f, 5f)
+        for (step in -3..3) {
+            if (step == 0) continue
+            mb.addGroundQuad(cx + step * 11f, 0.068f, cz, 3.6f, 0.20f, MaterialType.MARKING_PAINT, 0.90f, 0.78f, 0.24f, 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(cx, 0.070f, cz + step * 11f, 0.20f, 3.6f, MaterialType.MARKING_PAINT, 0.90f, 0.78f, 0.24f, 0f, 2f, LodTier.DETAIL)
+        }
+        // Town Square Central Fountain / Monument Island at (cx, cz) — low curb ring cleanly placed at plaza corner
+        val plazaX = cx - 9.2f
+        val plazaZ = cz - 9.2f
+        mb.addBox(plazaX, 0.16f, plazaZ, 4.6f, 0.42f, 4.6f, MaterialType.CONCRETE, 0.78f, 0.74f, 0.66f, 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(plazaX, 0.59f, plazaZ, 3.6f, 3.6f, MaterialType.GLASS, 0.22f, 0.54f, 0.66f, 0f, 1f, LodTier.DETAIL)
+        mb.addCylinderY(plazaX, 0.45f, plazaZ, 0.45f, 0.26f, 1.4f, 8, MaterialType.CONCRETE, 0.84f, 0.80f, 0.72f, LodTier.DETAIL)
 
-        // Modular low-rise town blocks arranged in 4 neat quadrants around the town square
+        // Dedicated Town Visitor Parking Lot with painted bays & curbs (SE plaza pocket)
+        val parkX = cx + 28.5f
+        val parkZ = cz + 31.5f
+        mb.addGroundQuad(parkX, 0.056f, parkZ, 17f, 11f, MaterialType.ASPHALT, 0.23f, 0.24f, 0.26f, 0f, 4f)
+        for (i in 0..4) {
+            val sx = parkX - 6.8f + i * 3.4f
+            mb.addGroundQuad(sx, 0.072f, parkZ, 0.14f, 5.2f, MaterialType.MARKING_PAINT, 0.92f, 0.92f, 0.90f, 0f, 2f, LodTier.DETAIL)
+        }
+        mb.addBox(parkX, 0.06f, parkZ + 5.6f, 17.4f, 0.22f, 0.36f, MaterialType.CONCRETE, 0.74f, 0.72f, 0.68f, 0f, 2f, LodTier.DETAIL)
+
+        // Detailed Multi-Part Town Architecture: residences, shopfronts, cafes, workshops, civic offices
+        // Format: [ox, oz, w, h, d, r, g, b, archetype (0=Residence, 1=Shopfront/Cafe, 2=Workshop/Service, 3=Civic/Apartments)]
         val blockOffsets = arrayOf(
             // Quadrant NW
-            floatArrayOf(-18f, -18f, 11f, 6.4f, 9.5f, 0.84f, 0.79f, 0.68f),
-            floatArrayOf(-32f, -15f, 9.5f, 4.2f, 8.0f, 0.80f, 0.73f, 0.62f),
-            floatArrayOf(-17f, -32f, 10.5f, 7.8f, 8.5f, 0.78f, 0.76f, 0.70f),
+            floatArrayOf(-19.5f, -18.5f, 11.5f, 6.8f, 9.8f, 0.85f, 0.79f, 0.68f, 1f),
+            floatArrayOf(-33.5f, -16.0f, 10.0f, 4.6f, 8.4f, 0.80f, 0.73f, 0.62f, 0f),
+            floatArrayOf(-18.5f, -33.0f, 11.0f, 8.2f, 8.8f, 0.79f, 0.77f, 0.71f, 3f),
             // Quadrant NE
-            floatArrayOf(18f, -18f, 11.5f, 5.2f, 9.5f, 0.82f, 0.77f, 0.66f),
-            floatArrayOf(32f, -16f, 9.0f, 4.4f, 8.5f, 0.76f, 0.71f, 0.61f),
-            floatArrayOf(17f, -31f, 10.0f, 6.8f, 8.0f, 0.85f, 0.81f, 0.73f),
+            floatArrayOf(19.5f, -18.5f, 12.0f, 5.6f, 9.8f, 0.83f, 0.77f, 0.66f, 1f),
+            floatArrayOf(33.5f, -16.5f, 9.6f, 4.8f, 8.6f, 0.76f, 0.71f, 0.61f, 2f),
+            floatArrayOf(18.5f, -32.5f, 10.5f, 7.2f, 8.4f, 0.86f, 0.81f, 0.73f, 3f),
             // Quadrant SW
-            floatArrayOf(-18f, 18f, 11.0f, 5.6f, 9.0f, 0.81f, 0.74f, 0.63f),
-            floatArrayOf(-31f, 19f, 9.5f, 4.0f, 8.0f, 0.84f, 0.78f, 0.67f),
+            floatArrayOf(-19.5f, 18.5f, 11.4f, 6.0f, 9.4f, 0.82f, 0.74f, 0.63f, 1f),
+            floatArrayOf(-33.0f, 19.5f, 10.0f, 4.4f, 8.4f, 0.84f, 0.78f, 0.67f, 0f),
             // Quadrant SE
-            floatArrayOf(18f, 18f, 12.0f, 6.2f, 9.5f, 0.79f, 0.75f, 0.67f),
-            floatArrayOf(31f, 18f, 9.2f, 4.6f, 8.2f, 0.83f, 0.77f, 0.68f)
+            floatArrayOf(19.5f, 18.5f, 12.4f, 6.6f, 9.8f, 0.79f, 0.75f, 0.67f, 2f),
+            floatArrayOf(33.5f, 18.0f, 9.6f, 5.0f, 8.6f, 0.83f, 0.77f, 0.68f, 0f)
+        )
+
+        val awningPalette = arrayOf(
+            floatArrayOf(0.68f, 0.28f, 0.20f),
+            floatArrayOf(0.20f, 0.44f, 0.34f),
+            floatArrayOf(0.22f, 0.36f, 0.56f),
+            floatArrayOf(0.74f, 0.52f, 0.20f)
         )
 
         for ((idx, spec) in blockOffsets.withIndex()) {
@@ -330,56 +411,128 @@ object WorldExpansionTownsBuilder {
             val r = spec[5]
             val g = spec[6]
             val b = spec[7]
+            val archetype = spec[8].toInt()
+            val facesSouth = spec[1] < 0f
+            val frontSign = if (facesSouth) 1f else -1f
+            val frontZ = bz + frontSign * (d * 0.5f)
 
-            // Main plastered masonry structure
-            mb.addBox(bx, 0.04f, bz, w, h, d, MaterialType.CMU_BLOCK, r, g, b, 0f, 4f)
-            // Rooftop parapet trim
-            mb.addBox(bx, h + 0.04f, bz, w + 0.25f, 0.45f, d + 0.25f, MaterialType.CONCRETE, r * 0.86f, g * 0.86f, b * 0.86f, 0f, 3f)
-            // Illuminated night window band along facades
-            mb.addBox(bx, h * 0.56f, bz + d * 0.502f, w * 0.72f, 1.15f, 0.08f, MaterialType.GLASS, 0.34f, 0.44f, 0.50f, 0f, 2f, LodTier.DETAIL)
-            mb.addBox(bx, h * 0.56f, bz - d * 0.502f, w * 0.72f, 1.15f, 0.08f, MaterialType.GLASS, 0.34f, 0.44f, 0.50f, 0f, 2f, LodTier.DETAIL)
-            // Rooftop water tank on alternate buildings
+            // 1. Stone foundation plinth + main plastered masonry body
+            mb.addBox(bx, 0.04f, bz, w + 0.34f, 0.42f, d + 0.34f, MaterialType.CONCRETE, r * 0.76f, g * 0.75f, b * 0.72f, 0f, 3f)
+            mb.addBox(bx, 0.46f, bz, w, h - 0.42f, d, MaterialType.CMU_BLOCK, r, g, b, 0f, 4f)
+
+            // 2. Vertical corner architectural pilasters & mid-floor cornice band
+            for (sx in floatArrayOf(-w * 0.49f, w * 0.49f)) {
+                for (sz in floatArrayOf(-d * 0.49f, d * 0.49f)) {
+                    mb.addBox(bx + sx, 0.46f, bz + sz, 0.42f, h - 0.35f, 0.42f, MaterialType.CONCRETE, r * 0.88f, g * 0.87f, b * 0.84f, 0f, 2f, LodTier.DETAIL)
+                }
+            }
+            if (h > 5.4f) {
+                mb.addBox(bx, 3.35f, bz, w + 0.26f, 0.20f, d + 0.26f, MaterialType.CONCRETE, r * 0.84f, g * 0.82f, b * 0.78f, 0f, 3f, LodTier.DETAIL)
+            }
+
+            // 3. Rooftop crenellated parapet walls + HVAC/water tank/solar rooftop detail
+            val roofY = h + 0.04f
+            mb.addBox(bx, roofY, bz + d * 0.46f, w + 0.22f, 0.58f, 0.36f, MaterialType.CONCRETE, r * 0.84f, g * 0.83f, b * 0.80f, 0f, 3f)
+            mb.addBox(bx, roofY, bz - d * 0.46f, w + 0.22f, 0.58f, 0.36f, MaterialType.CONCRETE, r * 0.84f, g * 0.83f, b * 0.80f, 0f, 3f)
+            mb.addBox(bx - w * 0.46f, roofY, bz, 0.36f, 0.58f, d - 0.3f, MaterialType.CONCRETE, r * 0.84f, g * 0.83f, b * 0.80f, 0f, 3f)
+            mb.addBox(bx + w * 0.46f, roofY, bz, 0.36f, 0.58f, d - 0.3f, MaterialType.CONCRETE, r * 0.84f, g * 0.83f, b * 0.80f, 0f, 3f)
+            // Rooftop stair penthouse or water tank + AC condenser
             if (idx % 2 == 0) {
-                mb.addBox(bx + w * 0.22f, h + 0.50f, bz - d * 0.18f, 1.4f, 1.3f, 1.4f, MaterialType.CONCRETE, 0.82f, 0.84f, 0.86f, 0f, 1f, LodTier.DETAIL)
+                mb.addCylinderY(bx + w * 0.22f, roofY + 0.05f, bz - d * 0.16f, 0.72f, 0.72f, 1.35f, 8, MaterialType.METAL_PAINTED, 0.84f, 0.86f, 0.88f, LodTier.DETAIL)
+            } else {
+                mb.addBox(bx - w * 0.18f, roofY + 0.04f, bz - d * 0.14f, 2.4f, 1.6f, 2.2f, MaterialType.CMU_BLOCK, r * 0.92f, g * 0.90f, b * 0.86f, 0f, 2f, LodTier.DETAIL)
             }
-            // Ground-floor market awning on street-facing side
-            if (idx % 3 == 0) {
-                mb.addBox(bx, 2.75f, bz + d * 0.56f, w * 0.76f, 0.18f, 1.35f, MaterialType.METAL_PAINTED, 0.62f, 0.34f, 0.22f, 0f, 2f, LodTier.DETAIL)
+            mb.addBox(bx - w * 0.28f, roofY + 0.04f, bz + d * 0.20f, 0.95f, 0.72f, 0.65f, MaterialType.METAL_PAINTED, 0.68f, 0.70f, 0.72f, 0f, 1f, LodTier.DETAIL)
+
+            // 4. Individual Framed Recessed Windows with Sills on Ground & Upper Floors (front + back)
+            val winCols = if (w >= 11f) 3 else 2
+            val floorsCount = if (h >= 6.4f) 2 else 1
+            for (fl in 0 until floorsCount) {
+                val wy = if (fl == 0) 1.55f else 4.35f
+                for (c in 0 until winCols) {
+                    if (fl == 0 && c == winCols / 2 && archetype != 2) continue // Reserve center bay for entry door
+                    val wx = bx + ((c - (winCols - 1) * 0.5f) * (w / (winCols + 0.5f)))
+                    // Front window frame + glass pane + projecting stone sill
+                    mb.addBox(wx, wy, frontZ + frontSign * 0.04f, 1.42f, 1.32f, 0.12f, MaterialType.CONCRETE, 0.88f, 0.86f, 0.82f, 0f, 1f, LodTier.DETAIL)
+                    mb.addBox(wx, wy + 0.08f, frontZ + frontSign * 0.08f, 1.18f, 1.12f, 0.06f, MaterialType.GLASS, 0.30f, 0.42f, 0.50f, 0f, 1f, LodTier.DETAIL)
+                    mb.addBox(wx, wy - 0.08f, frontZ + frontSign * 0.12f, 1.58f, 0.12f, 0.24f, MaterialType.CONCRETE, 0.74f, 0.70f, 0.64f, 0f, 1f, LodTier.DETAIL)
+                    // Back facade window
+                    val backZ = bz - frontSign * (d * 0.5f)
+                    mb.addBox(wx, wy + 0.06f, backZ - frontSign * 0.04f, 1.18f, 1.08f, 0.08f, MaterialType.GLASS, 0.28f, 0.38f, 0.46f, 0f, 1f, LodTier.DETAIL)
+                }
             }
+
+            // 5. Detailed Entry Door, Steps, and Archetype-Specific Streetfront Features
+            if (archetype == 1) {
+                // Market Shopfront / Neighborhood Cafe: broad display window, colorful canopy awning, warm fascia sign & cafe stools
+                val aw = awningPalette[idx % awningPalette.size]
+                mb.addBox(bx, 0.46f, frontZ + frontSign * 0.06f, 1.65f, 2.35f, 0.14f, MaterialType.WOOD_TRAINING, 0.36f, 0.24f, 0.16f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(bx, 0.04f, frontZ + frontSign * 0.52f, 2.4f, 0.36f, 0.92f, MaterialType.CONCRETE, 0.72f, 0.70f, 0.66f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(bx, 2.90f, frontZ + frontSign * 0.85f, w * 0.84f, 0.20f, 1.65f, MaterialType.METAL_PAINTED, aw[0], aw[1], aw[2], 0f, 2f, LodTier.DETAIL)
+                mb.addBox(bx, 3.16f, frontZ + frontSign * 0.12f, w * 0.62f, 0.56f, 0.14f, MaterialType.METAL_PAINTED, 0.14f, 0.22f, 0.26f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(bx, 2.84f, frontZ + frontSign * 0.65f, w * 0.52f, 0.06f, 0.14f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.86f, 0.60f, 0f, 1f, LodTier.DETAIL)
+            } else if (archetype == 2) {
+                // Local Workshop / Garage Service Building: corrugated roll-up bay shutter + tool sign + safety bollard
+                mb.addBox(bx, 0.46f, frontZ + frontSign * 0.06f, 3.8f, 3.1f, 0.16f, MaterialType.METAL_CORRUGATED, 0.38f, 0.42f, 0.46f, 0f, 2f, LodTier.DETAIL)
+                mb.addBox(bx, 3.68f, frontZ + frontSign * 0.14f, 4.4f, 0.48f, 0.14f, MaterialType.MARKING_PAINT, 0.86f, 0.62f, 0.18f, 0f, 1f, LodTier.DETAIL)
+            } else {
+                // Residence / Civic Apartments: recessed wooden front door, steps, shaded upper balcony railing
+                mb.addBox(bx, 0.46f, frontZ + frontSign * 0.06f, 1.45f, 2.28f, 0.14f, MaterialType.WOOD_TRAINING, 0.38f, 0.26f, 0.16f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(bx, 0.04f, frontZ + frontSign * 0.48f, 2.1f, 0.36f, 0.86f, MaterialType.CONCRETE, 0.72f, 0.70f, 0.65f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(bx, 2.86f, frontZ + frontSign * 0.42f, 2.4f, 0.16f, 0.88f, MaterialType.CONCRETE, 0.76f, 0.74f, 0.70f, 0f, 1f, LodTier.DETAIL)
+                if (h >= 6.4f) {
+                    // Upper-floor cantilevered balcony slab & railing
+                    mb.addBox(bx, 3.55f, frontZ + frontSign * 0.62f, 3.4f, 0.18f, 1.25f, MaterialType.CONCRETE, 0.80f, 0.78f, 0.74f, 0f, 1f, LodTier.DETAIL)
+                    mb.addBox(bx, 3.73f, frontZ + frontSign * 1.18f, 3.4f, 0.86f, 0.12f, MaterialType.METAL_PAINTED, 0.28f, 0.30f, 0.32f, 0f, 1f, LodTier.DETAIL)
+                }
+            }
+
             colliders.add(AABB(bx - w * 0.52f, 0f, bz - d * 0.52f, bx + w * 0.52f, h + 0.6f, bz + d * 0.52f))
         }
 
-        // Civic Landmark Dome & Minaret Tower in towns with landmark flag
+        // Civic Landmark Mosque with Dome, Minaret, Arched Courtyard & Porch
         if (town.hasMosqueLandmark) {
             val lx = cx
-            val lz = cz - 34f
-            mb.addBox(lx, 0.04f, lz, 13.0f, 6.2f, 11.5f, MaterialType.CONCRETE, 0.88f, 0.85f, 0.78f, 0f, 4f)
-            mb.addDome(lx, 6.24f, lz, 4.2f, 3.6f, 4.2f, 6, 10, MaterialType.METAL_PAINTED, 0.76f, 0.68f, 0.42f, LodTier.BASE)
-            mb.addCylinderY(lx + 6.8f, 0.04f, lz + 4.2f, 1.1f, 0.85f, 15.5f, 8, MaterialType.CONCRETE, 0.88f, 0.85f, 0.78f, LodTier.BASE)
-            colliders.add(AABB(lx - 6.8f, 0f, lz - 6.0f, lx + 8.1f, 15.5f, lz + 6.0f))
+            val lz = cz - 35f
+            mb.addBox(lx, 0.04f, lz, 13.4f, 6.4f, 11.8f, MaterialType.CONCRETE, 0.90f, 0.87f, 0.80f, 0f, 4f)
+            mb.addBox(lx, 0.04f, lz + 6.4f, 8.6f, 0.38f, 2.0f, MaterialType.CONCRETE, 0.80f, 0.77f, 0.70f, 0f, 2f)
+            mb.addBox(lx, 0.42f, lz + 5.95f, 2.6f, 3.2f, 0.18f, MaterialType.WOOD_TRAINING, 0.40f, 0.28f, 0.16f, 0f, 2f, LodTier.DETAIL)
+            mb.addDome(lx, 6.44f, lz, 4.4f, 3.8f, 4.4f, 6, 10, MaterialType.METAL_PAINTED, 0.78f, 0.68f, 0.40f, LodTier.BASE)
+            mb.addCylinderY(lx + 7.0f, 0.04f, lz + 4.2f, 1.12f, 0.82f, 16.0f, 8, MaterialType.CONCRETE, 0.90f, 0.87f, 0.80f, LodTier.BASE)
+            mb.addCylinderY(lx + 7.0f, 12.2f, lz + 4.2f, 1.38f, 1.38f, 0.65f, 8, MaterialType.CONCRETE, 0.84f, 0.78f, 0.64f, LodTier.DETAIL)
+            mb.addDome(lx + 7.0f, 16.0f, lz + 4.2f, 0.85f, 1.35f, 0.85f, 5, 8, MaterialType.METAL_PAINTED, 0.78f, 0.68f, 0.40f, LodTier.DETAIL)
+            colliders.add(AABB(lx - 6.9f, 0f, lz - 6.1f, lx + 8.3f, 16.5f, lz + 6.3f))
         }
 
-        // Oasis Palm Trees around plaza corners (uses MaterialType.FOLIAGE so Update 12 wind sway shader animates them!)
-        val palmSpots = arrayOf(-7.5f to -7.5f, 7.5f to -7.5f, -7.5f to 7.5f, 7.5f to 7.5f, -26f to 0f, 26f to 0f)
+        // Oasis Palm Trees around plaza corners & sidewalks (MaterialType.FOLIAGE gets Update 12 wind sway!)
+        val palmSpots = arrayOf(-8.5f to -12.5f, 8.5f to -12.5f, -8.5f to 12.5f, 8.5f to 12.5f, -26f to -7.8f, 26f to -7.8f, -26f to 7.8f, 26f to 7.8f)
         for ((ox, oz) in palmSpots) {
             val px = cx + ox
             val pz = cz + oz
-            mb.addCylinderY(px, 0.04f, pz, 0.28f, 0.18f, 5.4f, 6, MaterialType.WOOD_TRAINING, 0.42f, 0.31f, 0.20f, LodTier.DETAIL)
-            for (frond in 0 until 5) {
-                val ang = frond * 72f
+            mb.addBox(px, 0.16f, pz, 1.45f, 0.36f, 1.45f, MaterialType.CONCRETE, 0.72f, 0.68f, 0.60f, 0f, 1f, LodTier.DETAIL)
+            mb.addCylinderY(px, 0.20f, pz, 0.28f, 0.18f, 5.5f, 6, MaterialType.WOOD_TRAINING, 0.42f, 0.31f, 0.20f, LodTier.DETAIL)
+            for (frond in 0 until 6) {
+                val ang = frond * 60f
                 val rad = ang * (Math.PI / 180.0)
-                val fx = px + cos(rad).toFloat() * 1.4f
-                val fz = pz + sin(rad).toFloat() * 1.4f
-                mb.addBox(fx, 5.2f, fz, 2.4f, 0.22f, 0.85f, MaterialType.FOLIAGE, 0.24f, 0.44f, 0.22f, ang, 2f, LodTier.DETAIL)
+                val fx = px + cos(rad).toFloat() * 1.45f
+                val fz = pz + sin(rad).toFloat() * 1.45f
+                mb.addBox(fx, 5.45f, fz, 2.5f, 0.22f, 0.85f, MaterialType.FOLIAGE, 0.24f, 0.45f, 0.22f, ang, 2f, LodTier.DETAIL)
             }
         }
 
-        // Town street lamps along the main cross avenues
-        for (offset in floatArrayOf(-24f, -10f, 10f, 24f)) {
+        // Sidewalk Street Furniture (wooden benches + shade pergolas + dual-sided warm streetlights)
+        for (offset in floatArrayOf(-24f, -11f, 11f, 24f)) {
             val sx = cx + offset
-            val sz = cz + 6.2f
-            mb.addCylinderY(sx, 0.04f, sz, 0.12f, 0.08f, 5.8f, 6, MaterialType.METAL_PAINTED, 0.26f, 0.28f, 0.30f, LodTier.DETAIL)
-            mb.addBox(sx, 5.75f, sz, 0.65f, 0.18f, 0.30f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.86f, 0.58f, 0f, 1f, LodTier.DETAIL)
+            for (sideZ in floatArrayOf(-6.8f, 6.8f)) {
+                val sz = cz + sideZ
+                mb.addCylinderY(sx, 0.16f, sz, 0.12f, 0.08f, 5.8f, 6, MaterialType.METAL_PAINTED, 0.26f, 0.28f, 0.30f, LodTier.DETAIL)
+                mb.addBox(sx, 5.90f, sz, 0.68f, 0.18f, 0.32f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.86f, 0.58f, 0f, 1f, LodTier.DETAIL)
+            }
+            if (abs(offset) < 16f) {
+                // Public sidewalk bench
+                mb.addBox(sx + 2.5f, 0.54f, cz + 7.2f, 2.0f, 0.10f, 0.52f, MaterialType.WOOD_TRAINING, 0.46f, 0.32f, 0.20f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(sx + 2.5f, 0.82f, cz + 7.45f, 2.0f, 0.42f, 0.08f, MaterialType.WOOD_TRAINING, 0.46f, 0.32f, 0.20f, 0f, 1f, LodTier.DETAIL)
+            }
         }
 
         return mb.buildAndUpload()

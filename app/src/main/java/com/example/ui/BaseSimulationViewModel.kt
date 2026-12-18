@@ -553,6 +553,7 @@ class BaseSimulationViewModel : ViewModel() {
             HudButtonAction.CAMERA -> toggleCameraMode()
             HudButtonAction.JUMP -> triggerJump()
             HudButtonAction.CROUCH -> toggleCrouch()
+            HudButtonAction.SIT -> toggleSit()
             HudButtonAction.SPRINT -> toggleSprint()
             HudButtonAction.SALUTE -> triggerPlayerSalute()
             HudButtonAction.FIRE -> {
@@ -561,8 +562,10 @@ class BaseSimulationViewModel : ViewModel() {
             }
             HudButtonAction.AIM -> toggleAim()
             HudButtonAction.RELOAD -> triggerReload()
-            HudButtonAction.MAP -> togglePanel(HudPanel.TACTICAL_MAP)
+            HudButtonAction.MAP, HudButtonAction.MINIMAP -> togglePanel(HudPanel.TACTICAL_MAP)
             HudButtonAction.WEAPON -> toggleWeapon()
+            HudButtonAction.SUMMON -> togglePanel(HudPanel.SUMMON_UNITS)
+            HudButtonAction.SETTINGS -> togglePanel(HudPanel.PAUSE_MENU)
             HudButtonAction.JOYSTICK -> return false
         }
         return true

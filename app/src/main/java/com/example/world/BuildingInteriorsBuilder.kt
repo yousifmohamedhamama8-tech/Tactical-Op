@@ -24,7 +24,8 @@ enum class BuildingInteriorType {
 enum class StationType {
     RADAR_CONSOLE,
     MISSILE_CONTROL_CONSOLE,
-    VEHICLE_MAINTENANCE
+    VEHICLE_MAINTENANCE,
+    COMMAND_MEETING
 }
 
 data class InteractiveStation(
@@ -291,7 +292,7 @@ object BuildingInteriorsBuilder {
 
         // 4. Tailored Interior Furnishings & Architecture by Building Role
         when (type) {
-            BuildingInteriorType.ADMIN_HQ -> buildAdminHqInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
+            BuildingInteriorType.ADMIN_HQ -> buildAdminHqInterior(mb, colliders, stations, buildingId, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
             BuildingInteriorType.BARRACKS -> buildBarracksInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
             BuildingInteriorType.MEDICAL_CLINIC -> buildMedicalInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
             BuildingInteriorType.CANTEEN -> buildCanteenInterior(mb, colliders, ::wx, ::wz, floorY, innerW, innerD, yawDeg)
@@ -306,6 +307,8 @@ object BuildingInteriorsBuilder {
     private fun buildAdminHqInterior(
         mb: MeshBuilder,
         colliders: MutableList<AABB>,
+        stations: MutableList<InteractiveStation>?,
+        buildingId: String,
         wx: (Float, Float) -> Float,
         wz: (Float, Float) -> Float,
         floorY: Float,
@@ -313,30 +316,157 @@ object BuildingInteriorsBuilder {
         innerD: Float,
         yawDeg: Float
     ) {
-        // Central Reception / Command Briefing Desk facing entry
-        addDeskAndChair(mb, colliders, wx(0f, -0.8f), wz(0f, -0.8f), floorY, 4.4f, 1.3f, yawDeg, hasMonitor = true)
+        // =========================================================================
+        // UPDATE 13 PART 2 §5 — DETAILED 3-ZONE COMMAND HEADQUARTERS INTERIOR
+        // Inside Admin HQ main building (cx = 0, cz = -26, innerW = 35.4, innerD = 14.4)
+        // =========================================================================
 
-        // Tactical Operations Map Table in Left Wing + Surrounding Chairs
-        val mapX = -innerW * 0.27f
-        val mapZ = -1.2f
-        mb.addBox(wx(mapX, mapZ), floorY, wz(mapX, mapZ), 4.6f, 0.85f, 2.4f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 2f, LodTier.DETAIL)
-        mb.addBox(wx(mapX, mapZ), floorY + 0.85f, wz(mapX, mapZ), 4.2f, 0.08f, 2.0f, MaterialType.MARKING_PAINT, 0.22f, 0.38f, 0.32f, yawDeg, 2f, LodTier.DETAIL)
-        ArchitecturalModules.addRotatedCollider(colliders, wx(mapX, mapZ), floorY, wz(mapX, mapZ), 4.8f, 1.0f, 2.6f, yawDeg, blocksCamera = false)
+        // Low glass-and-steel architectural room dividers separating the 3 organized zones (wide open walkways!)
+        for (divX in floatArrayOf(-3.2f, 4.2f)) {
+            mb.addBox(wx(divX, -innerD * 0.34f), floorY, wz(divX, -innerD * 0.34f), 0.16f, 2.8f, 3.6f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], yawDeg, 2f, LodTier.DETAIL)
+            mb.addBox(wx(divX, -innerD * 0.12f), floorY + 0.95f, wz(divX, -innerD * 0.12f), 0.10f, 1.85f, 2.2f, MaterialType.GLASS, 0.24f, 0.42f, 0.48f, yawDeg, 1f, LodTier.DETAIL)
+        }
 
-        // Officer Office Desks in Right Wing
-        val offX = innerW * 0.26f
-        addDeskAndChair(mb, colliders, wx(offX, -2.6f), wz(offX, -2.6f), floorY, 2.6f, 1.1f, yawDeg, hasMonitor = true)
-        addDeskAndChair(mb, colliders, wx(offX, 1.8f), wz(offX, 1.8f), floorY, 2.6f, 1.1f, yawDeg + 180f, hasMonitor = true)
+        // -------------------------------------------------------------------------
+        // ZONE 1: RADAR DISPLAY AREA (North-Center Wall, local X: -3.0..+4.0)
+        // Large live animated fictional base radar screen + operations monitoring console
+        // -------------------------------------------------------------------------
+        val radarWallZ = -innerD * 0.46f
+        mb.addBox(wx(0.5f, radarWallZ - 0.04f), floorY + 1.05f, wz(0.5f, radarWallZ - 0.04f), 5.6f, 2.35f, 0.16f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+        // Register live animated HQ Radar Display screen (rendered by ControlRoomDynamicFeed with sweeping fictional radar!)
+        controlRoomMonitors.add(
+            ControlRoomMonitorMount(
+                screenKind = ControlRoomScreenKind.COMMUNICATIONS,
+                cx = wx(0.5f, radarWallZ + 0.06f),
+                bottomY = floorY + 1.15f,
+                cz = wz(0.5f, radarWallZ + 0.06f),
+                width = 5.2f,
+                height = 2.10f,
+                yawDeg = yawDeg,
+                roomId = buildingId
+            )
+        )
+        // Radar Duty Watch Desk right in front of the Radar Display Area (clear entry aisle south of Z = -2.2)
+        addDeskAndChair(mb, colliders, wx(0.5f, -3.5f), wz(0.5f, -3.5f), floorY, 3.8f, 1.05f, yawDeg, hasMonitor = true)
+        // Recessed floor cable tray connecting Radar Console to Operations Server Racks
+        mb.addBox(wx(3.8f, -3.6f), floorY, wz(3.8f, -3.6f), 4.2f, 0.04f, 0.45f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
 
-        // Back Wall Filing / Storage Cabinets & Command Wall Display Board
-        for (cxOff in floatArrayOf(-11f, -8.8f, 8.8f, 11f)) {
+        // -------------------------------------------------------------------------
+        // ZONE 2: COMMAND OPERATIONS ROOM (East Wing, local X: +5.2..+15.6)
+        // Tactical workstations, dual monitors, swivel chairs, server/comms racks & wall status displays
+        // -------------------------------------------------------------------------
+        val opsDesks = listOf(
+            Triple(7.8f, -3.2f, yawDeg),
+            Triple(12.2f, -3.2f, yawDeg),
+            Triple(7.8f, 1.4f, yawDeg + 180f),
+            Triple(12.2f, 1.4f, yawDeg + 180f)
+        )
+        for ((ox, oz, oyaw) in opsDesks) {
+            if (kotlin.math.abs(ox) < innerW * 0.44f) {
+                addDeskAndChair(mb, colliders, wx(ox, oz), wz(ox, oz), floorY, 2.7f, 1.12f, oyaw, hasMonitor = true)
+            }
+        }
+        // Communications & Telemetry Server Racks along East Operations rear wall with green/cyan status LEDs
+        for (rx in floatArrayOf(6.8f, 9.2f, 11.6f, 14.0f)) {
+            if (rx < innerW * 0.44f) {
+                val sx = wx(rx, -innerD * 0.42f)
+                val sz = wz(rx, -innerD * 0.42f)
+                mb.addBox(sx, floorY, sz, 1.15f, 2.45f, 0.92f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+                mb.addBox(wx(rx, -innerD * 0.42f + 0.48f), floorY + 1.85f, wz(rx, -innerD * 0.42f + 0.48f), 0.72f, 0.08f, 0.04f, MaterialType.EMISSIVE_LIGHT, 0.18f, 0.92f, 0.62f, yawDeg, 1f, LodTier.DETAIL)
+                mb.addBox(wx(rx, -innerD * 0.42f + 0.48f), floorY + 1.55f, wz(rx, -innerD * 0.42f + 0.48f), 0.72f, 0.08f, 0.04f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.76f, 0.96f, yawDeg, 1f, LodTier.DETAIL)
+                ArchitecturalModules.addRotatedCollider(colliders, sx, floorY, sz, 1.2f, 2.5f, 0.95f, yawDeg, blocksCamera = false)
+            }
+        }
+        // East Wall Operations Overview Monitor
+        if (innerW >= 24f) {
+            controlRoomMonitors.add(
+                ControlRoomMonitorMount(
+                    screenKind = ControlRoomScreenKind.OVERVIEW,
+                    cx = wx(innerW * 0.46f, -0.8f),
+                    bottomY = floorY + 1.25f,
+                    cz = wz(innerW * 0.46f, -0.8f),
+                    width = 4.4f,
+                    height = 1.95f,
+                    yawDeg = yawDeg - 90f,
+                    roomId = buildingId
+                )
+            )
+        }
+
+        // -------------------------------------------------------------------------
+        // ZONE 3: COMMAND MEETING ROOM (West Wing, centered cleanly at world (-8.4, -23.8) -> local (-8.4, +2.2))
+        // Matches CommandHqOperationsSystem.MEETING_SEATS exactly!
+        // -------------------------------------------------------------------------
+        val tblLocalX = -8.4f
+        val tblLocalZ = 2.2f // world cz = -26 + 2.2 = -23.8f (matches CommandHqOperationsSystem.MEETING_ROOM_CENTER_Z!)
+        val tblWorldX = wx(tblLocalX, tblLocalZ)
+        val tblWorldZ = wz(tblLocalX, tblLocalZ)
+
+        // Polished dark walnut & brass conference table + central tabletop inlay + briefing folders
+        mb.addBox(tblWorldX, floorY, tblWorldZ, 5.4f, 0.80f, 2.15f, MaterialType.WOOD_TRAINING, 0.36f, 0.24f, 0.16f, yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(tblWorldX, floorY + 0.80f, tblWorldZ, 4.7f, 0.04f, 1.45f, MaterialType.MARKING_PAINT, 0.16f, 0.30f, 0.26f, yawDeg, 2f, LodTier.DETAIL)
+        // Briefing folders & brass nameplate plaques along conference table
+        for (fx in floatArrayOf(-1.8f, -0.6f, 0.6f, 1.8f)) {
+            mb.addBox(wx(tblLocalX + fx, tblLocalZ - 0.72f), floorY + 0.84f, wz(tblLocalX + fx, tblLocalZ - 0.72f), 0.38f, 0.03f, 0.28f, MaterialType.CONCRETE, 0.90f, 0.88f, 0.82f, yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(tblLocalX + fx, tblLocalZ + 0.72f), floorY + 0.84f, wz(tblLocalX + fx, tblLocalZ + 0.72f), 0.38f, 0.03f, 0.28f, MaterialType.CONCRETE, 0.90f, 0.88f, 0.82f, yawDeg, 1f, LodTier.DETAIL)
+        }
+        ArchitecturalModules.addRotatedCollider(colliders, tblWorldX, floorY, tblWorldZ, 5.5f, 0.95f, 2.25f, yawDeg, blocksCamera = false)
+
+        // 9 Distinct Unit Leader Conference Chairs aligned with CommandHqOperationsSystem.MEETING_SEATS (zero table overlap)
+        for ((seatX, seatZ, seatYaw) in CommandHqOperationsSystem.MEETING_SEATS) {
+            mb.addBox(seatX, floorY, seatZ, 0.56f, 0.46f, 0.54f, MaterialType.METAL_PAINTED, 0.22f, 0.25f, 0.28f, seatYaw, 1f, LodTier.DETAIL)
+            val rad = seatYaw * (PI / 180.0)
+            val backX = seatX - sin(rad).toFloat() * 0.24f
+            val backZ = seatZ - cos(rad).toFloat() * 0.24f
+            mb.addBox(backX, floorY + 0.46f, backZ, 0.54f, 0.56f, 0.10f, MaterialType.METAL_PAINTED, 0.24f, 0.28f, 0.30f, seatYaw, 1f, LodTier.DETAIL)
+        }
+
+        // Dedicated Elevated COMMANDER CHAIR at East Head of Conference Table (-4.75, -23.8), facing West (-90°)
+        val cmdChairX = wx(tblLocalX + 3.65f, tblLocalZ)
+        val cmdChairZ = wz(tblLocalX + 3.65f, tblLocalZ)
+        mb.addBox(cmdChairX, floorY, cmdChairZ, 0.74f, 0.50f, 0.70f, MaterialType.METAL_PAINTED, 0.32f, 0.24f, 0.16f, yawDeg - 90f, 1f, LodTier.DETAIL)
+        mb.addBox(cmdChairX + 0.30f, floorY + 0.50f, cmdChairZ, 0.14f, 0.78f, 0.68f, MaterialType.METAL_PAINTED, 0.36f, 0.26f, 0.16f, yawDeg, 1f, LodTier.DETAIL)
+        // Gold command crest bar on Commander Chair headrest
+        mb.addBox(cmdChairX + 0.30f, floorY + 1.24f, cmdChairZ, 0.16f, 0.08f, 0.56f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], yawDeg, 1f, LodTier.DETAIL)
+
+        // Register Interactive Commander Chair Station so Player can physically sit & lead HQ Meetings!
+        stations?.add(
+            InteractiveStation(
+                id = "hq_commander_chair",
+                label = "COMMANDER CHAIR · HQ MEETING",
+                stationType = StationType.COMMAND_MEETING,
+                interactX = cmdChairX + 0.55f,
+                interactY = floorY,
+                interactZ = cmdChairZ,
+                seatX = cmdChairX,
+                seatY = floorY,
+                seatZ = cmdChairZ,
+                seatYawDeg = yawDeg - 90f,
+                buildingId = buildingId
+            )
+        )
+
+        // West Meeting Room Briefing Presentation Screen
+        if (innerW >= 24f) {
+            controlRoomMonitors.add(
+                ControlRoomMonitorMount(
+                    screenKind = ControlRoomScreenKind.MAINTENANCE,
+                    cx = wx(-innerW * 0.46f, tblLocalZ),
+                    bottomY = floorY + 1.20f,
+                    cz = wz(-innerW * 0.46f, tblLocalZ),
+                    width = 4.4f,
+                    height = 1.95f,
+                    yawDeg = yawDeg + 90f,
+                    roomId = buildingId
+                )
+            )
+        }
+        // Meeting Room Rear Filing & Briefing Cabinets
+        for (cxOff in floatArrayOf(-13.8f, -11.4f, -9.0f)) {
             if (kotlin.math.abs(cxOff) < innerW * 0.44f) {
                 addStorageCabinet(mb, colliders, wx(cxOff, -innerD * 0.42f), wz(cxOff, -innerD * 0.42f), floorY, yawDeg)
             }
         }
-        // Tactical Wall Status Board on rear center wall
-        mb.addBox(wx(0f, -innerD * 0.47f), floorY + 1.1f, wz(0f, -innerD * 0.47f), 5.6f, 1.65f, 0.14f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
-        mb.addBox(wx(0f, -innerD * 0.45f), floorY + 1.25f, wz(0f, -innerD * 0.45f), 5.1f, 1.35f, 0.08f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.42f, 0.44f, yawDeg, 2f, LodTier.DETAIL)
     }
 
     private fun buildBarracksInterior(
