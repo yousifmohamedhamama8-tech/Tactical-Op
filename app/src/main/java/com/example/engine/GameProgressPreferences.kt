@@ -53,9 +53,15 @@ object GameProgressPreferences {
     fun load(context: Context): SavedGameProgress {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val hasSaved = prefs.getBoolean(KEY_HAS_SAVED, false)
-        val px = prefs.getFloat(KEY_PLAYER_X, 0f).coerceIn(-248f, 272f)
+        val px = prefs.getFloat(KEY_PLAYER_X, 0f).coerceIn(
+            com.example.world.WorldExpansionTownsBuilder.WORLD_MIN_X,
+            com.example.world.WorldExpansionTownsBuilder.WORLD_MAX_X
+        )
         val py = prefs.getFloat(KEY_PLAYER_Y, 0f).coerceIn(0f, 12f)
-        val pz = prefs.getFloat(KEY_PLAYER_Z, 104f).coerceIn(-146f, 312f)
+        val pz = prefs.getFloat(KEY_PLAYER_Z, 104f).coerceIn(
+            com.example.world.WorldExpansionTownsBuilder.WORLD_MIN_Z,
+            com.example.world.WorldExpansionTownsBuilder.WORLD_MAX_Z
+        )
         val yaw = prefs.getFloat(KEY_PLAYER_YAW, 180f)
         val sectorId = prefs.getString(KEY_SECTOR_ID, "main_entrance") ?: "main_entrance"
         val qualityName = prefs.getString(KEY_QUALITY, GraphicsQuality.HIGH.name)

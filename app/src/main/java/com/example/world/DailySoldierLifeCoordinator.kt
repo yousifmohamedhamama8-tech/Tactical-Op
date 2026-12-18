@@ -11,11 +11,26 @@ import kotlin.math.sin
 
 enum class DailyRoutinePhase(val labelEn: String, val labelAr: String) {
     MORNING_PARADE("Morning Parade", "الطابور الصباحي"),
-    MIDDAY_TRAINING("Daily Training Drills", "التدريبات اليومية"),
-    AFTERNOON_MEALS_AND_REST("Meals & Rest", "الغداء والراحة"),
+    MIDDAY_TRAINING("Daily Training & Duties", "التدريبات والمهام اليومية"),
+    AFTERNOON_MEALS_AND_REST("Lunch & Rest Period", "الغداء وفترة الراحة"),
+    EVENING_PRAYER("Evening Prayer at Base Mosque", "صلاة المساء في مسجد القاعدة"),
     EVENING_DUTIES("Evening Duties & Security Prep", "المهام المسائية وتجهيز الحراسة"),
     NIGHT_BARRACKS("Night Barracks & Guard Shift", "المبيت الليلي ونوبات الحراسة")
 }
+
+/**
+ * Update 14 Part 1 §2: Authoritative per-unit daily schedule definition binding each of the 9 units
+ * to its dedicated barracks, uniform, work destination, formation destination, and rest area.
+ */
+data class DailyUnitScheduleEntry(
+    val unit: BaseUnitId,
+    val barracksId: String,
+    val workDestX: Float,
+    val workDestZ: Float,
+    val restAreaX: Float,
+    val restAreaZ: Float,
+    val participatesInPrayer: Boolean
+)
 
 enum class TrainingGroupType(
     val labelEn: String,
@@ -46,14 +61,34 @@ data class TrainingGroupStatus(
  */
 class DailySoldierLifeCoordinator {
 
+    companion object {
+        /** Authoritative single-source schedule registry for all 9 military & service units. */
+        val UNIT_SCHEDULES: Map<BaseUnitId, DailyUnitScheduleEntry> = mapOf(
+            BaseUnitId.BASE_SECURITY to DailyUnitScheduleEntry(BaseUnitId.BASE_SECURITY, "barracks_1", 0f, 114f, -86f, 3f, participatesInPrayer = false),
+            BaseUnitId.TRAINING to DailyUnitScheduleEntry(BaseUnitId.TRAINING, "barracks_2", -86f, 74f, -168f, 74f, participatesInPrayer = true),
+            BaseUnitId.ADMIN_HQ to DailyUnitScheduleEntry(BaseUnitId.ADMIN_HQ, "barracks_9", 0f, -24f, -168f, 76f, participatesInPrayer = true),
+            BaseUnitId.AIR_DEFENSE to DailyUnitScheduleEntry(BaseUnitId.AIR_DEFENSE, "barracks_3", -72f, -66f, -86f, 3f, participatesInPrayer = true),
+            BaseUnitId.MISSILE_UNIT to DailyUnitScheduleEntry(BaseUnitId.MISSILE_UNIT, "barracks_4", 70f, -66f, -86f, 3f, participatesInPrayer = true),
+            BaseUnitId.AIRFIELD to DailyUnitScheduleEntry(BaseUnitId.AIRFIELD, "barracks_8", 156f, 2f, -168f, 78f, participatesInPrayer = true),
+            BaseUnitId.LOGISTICS to DailyUnitScheduleEntry(BaseUnitId.LOGISTICS, "barracks_5", 168f, 76f, -168f, 80f, participatesInPrayer = true),
+            BaseUnitId.MAINTENANCE to DailyUnitScheduleEntry(BaseUnitId.MAINTENANCE, "barracks_6", 104f, 22f, -168f, 82f, participatesInPrayer = true),
+            BaseUnitId.MEDICAL to DailyUnitScheduleEntry(BaseUnitId.MEDICAL, "barracks_7", 64f, 64f, 64f, 56f, participatesInPrayer = false)
+        )
+    }
+
     @Volatile var currentPhase: DailyRoutinePhase = DailyRoutinePhase.MORNING_PARADE; private set
     @Volatile var activeTrainingGroupCounts: Map<TrainingGroupType, Int> = emptyMap(); private set
     @Volatile var totalSoldiersInTraining: Int = 0; private set
+    @Volatile var activePrayerParticipantsCount: Int = 0; private set
+    @Volatile var activeRestingSoldiersCount: Int = 0; private set
+    @Volatile var completedDaysCount: Int = 0; private set
 
     private val groupAssignments = HashMap<String, TrainingGroupType>()
     private val groupSlotIndices = HashMap<String, Int>()
     private val groupLeaders = HashMap<TrainingGroupType, String>()
+    private val prayerSlotAssignments = HashMap<String, Int>()
     private var elapsedSec: Float = 0f
+    private var lastObservedHour: Float = -1f
 
     fun phaseForHour(worldTimeHours: Float): DailyRoutinePhase {
         val h = ((worldTimeHours % 24f) + 24f) % 24f
@@ -61,7 +96,8 @@ class DailySoldierLifeCoordinator {
             h >= 6.0f && h < 9.0f -> DailyRoutinePhase.MORNING_PARADE
             h >= 9.0f && h < 13.0f -> DailyRoutinePhase.MIDDAY_TRAINING
             h >= 13.0f && h < 16.0f -> DailyRoutinePhase.AFTERNOON_MEALS_AND_REST
-            h >= 16.0f && h < 21.0f -> DailyRoutinePhase.EVENING_DUTIES
+            h >= 16.0f && h < 18.0f -> DailyRoutinePhase.EVENING_PRAYER
+            h >= 18.0f && h < 21.0f -> DailyRoutinePhase.EVENING_DUTIES
             else -> DailyRoutinePhase.NIGHT_BARRACKS
         }
     }
@@ -82,28 +118,72 @@ class DailySoldierLifeCoordinator {
         dt: Float,
         worldTimeHours: Float,
         soldiers: List<NpcSoldier>,
-        staticColliders: List<AABB>
+        staticColliders: List<AABB>,
+        doors: List<InteractiveDoor> = emptyList()
     ) {
         val stepDt = dt.coerceIn(0f, 0.25f)
         elapsedSec += stepDt
-        val newPhase = phaseForHour(worldTimeHours)
+        val normHour = ((worldTimeHours % 24f) + 24f) % 24f
+        if (lastObservedHour > 20f && normHour < 8f) {
+            completedDaysCount++
+        }
+        lastObservedHour = normHour
+
+        val newPhase = phaseForHour(normHour)
         currentPhase = newPhase
 
         // Assign trainable soldiers cleanly across all 5 groups once
         if (groupAssignments.isEmpty() && soldiers.isNotEmpty()) {
             assignTrainingGroups(soldiers)
         }
+        if (prayerSlotAssignments.isEmpty() && soldiers.isNotEmpty()) {
+            assignPrayerSlots(soldiers)
+        }
 
         val counts = HashMap<TrainingGroupType, Int>()
         for (g in TrainingGroupType.entries) counts[g] = 0
 
         if (newPhase != DailyRoutinePhase.MIDDAY_TRAINING) {
-            // Reset pool swimming Y back to ground level cleanly when training ends
             for (s in soldiers) {
                 if (s.y < 0f) s.y = 0f
             }
             activeTrainingGroupCounts = counts
             totalSoldiersInTraining = 0
+        }
+
+        // Update 14 Part 1 §4 & §5: Respectful Evening Prayer at the Base Mosque (16:00..18:00)
+        // Never interrupts essential security guards, medical staff, or gate inspectors!
+        if (newPhase == DailyRoutinePhase.EVENING_PRAYER) {
+            activeRestingSoldiersCount = 0
+            updateEveningPrayerRoutine(stepDt, soldiers, doors)
+            return
+        } else {
+            activePrayerParticipantsCount = 0
+            // Return soldiers gracefully from Mosque floor height when prayer period ends
+            for (s in soldiers) {
+                if (prayerSlotAssignments.containsKey(s.id) && s.x < -150f && s.z in 8f..28f) {
+                    val dx = s.homeX - s.x
+                    val dz = s.homeZ - s.z
+                    val d = hypot(dx, dz)
+                    if (d > 1.2f) {
+                        val step = (2.4f * stepDt).coerceAtMost(d)
+                        s.x += (dx / d) * step
+                        s.z += (dz / d) * step
+                        s.y = 0f
+                    }
+                }
+            }
+        }
+
+        // Update 14 Part 1 §4: Post-Lunch Designated Rest Areas (14:00..16:00)
+        if (newPhase == DailyRoutinePhase.AFTERNOON_MEALS_AND_REST && normHour >= 14.0f) {
+            updateAfternoonRestRoutine(stepDt, soldiers)
+            return
+        } else {
+            activeRestingSoldiersCount = 0
+        }
+
+        if (newPhase != DailyRoutinePhase.MIDDAY_TRAINING) {
             return
         }
 
@@ -231,6 +311,116 @@ class DailySoldierLifeCoordinator {
                 groupLeaders[chosenGroup] = soldier.displayName
             }
         }
+    }
+
+    private fun assignPrayerSlots(soldiers: List<NpcSoldier>) {
+        val maxSlots = BaseExpansionAndMosqueBuilder.MOSQUE_PRAYER_SLOTS.size
+        var idx = 0
+        for (s in soldiers) {
+            if (idx >= maxSlots) break
+            val sched = UNIT_SCHEDULES[s.unitId] ?: continue
+            if (!sched.participatesInPrayer) continue
+            // Never pull essential guards, gate inspectors, doctors, or patients off duty
+            val isEssential = s.isFixedEntranceGuard ||
+                s.role == NpcRole.GATE_GUARD ||
+                s.role == NpcRole.WATCHTOWER_GUARD ||
+                s.role == NpcRole.GATE_INSPECTOR ||
+                s.role == NpcRole.GATE_SUPERVISOR ||
+                s.role == NpcRole.NIGHT_SECURITY_PATROL ||
+                s.role == NpcRole.HOSPITAL_DOCTOR ||
+                s.role == NpcRole.HOSPITAL_NURSE ||
+                s.role == NpcRole.HOSPITAL_PATIENT_BED ||
+                s.role == NpcRole.HOSPITAL_PATIENT_WAITING
+            if (isEssential) continue
+            prayerSlotAssignments[s.id] = idx++
+        }
+    }
+
+    private fun updateEveningPrayerRoutine(dt: Float, soldiers: List<NpcSoldier>, doors: List<InteractiveDoor>) {
+        val slots = BaseExpansionAndMosqueBuilder.MOSQUE_PRAYER_SLOTS
+        var prayingNow = 0
+        for (s in soldiers) {
+            val slotIdx = prayerSlotAssignments[s.id] ?: continue
+            if (s.formationState != NpcFormationState.NORMAL_DUTY) continue
+            if (s.lunchState != NpcLunchState.NORMAL_DUTY) continue
+            if (s.nightState != NpcNightState.DAYTIME_NORMAL) continue
+            if (s.transportState != PassengerTransportState.NONE) continue
+
+            val (slotX, slotZ, slotYaw) = slots[slotIdx % slots.size]
+            val distToSlot = hypot(slotX - s.x, slotZ - s.z)
+            if (distToSlot < 0.45f) {
+                s.x = slotX
+                s.z = slotZ
+                s.y = BaseExpansionAndMosqueBuilder.MOSQUE_FLOOR_Y
+                s.yawDeg = lerpAngleDeg(s.yawDeg, slotYaw, 1f - exp(-8f * dt))
+                s.isCurrentlyMoving = false
+                s.speedMps = 0f
+                s.state = NpcState.PRAYING
+                HumanoidPose.setPrayer(s.pose, elapsedSec)
+                prayingNow++
+            } else {
+                // Approach Mosque entrance smoothly via pedestrian walkway, trigger door open, enter calmly
+                val insideHall = s.x < BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_X + 0.4f && s.z in 10.2f..25.8f
+                val targetX = if (insideHall) slotX else BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_X - 0.5f
+                val targetZ = if (insideHall) slotZ else BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z
+                if (!insideHall && hypot(s.x - BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_X, s.z - BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z) < 4.5f) {
+                    doors.firstOrNull { it.id == "door_base_mosque" }?.isOpen = true
+                }
+                val dx = targetX - s.x
+                val dz = targetZ - s.z
+                val d = hypot(dx, dz).coerceAtLeast(0.001f)
+                val step = (2.85f * dt).coerceAtMost(d)
+                s.x += (dx / d) * step
+                s.z += (dz / d) * step
+                s.y = if (insideHall) BaseExpansionAndMosqueBuilder.MOSQUE_FLOOR_Y else 0f
+                s.yawDeg = lerpAngleDeg(s.yawDeg, (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat(), 1f - exp(-8f * dt))
+                s.walkPhase += step * 2.5f
+                s.isCurrentlyMoving = true
+                s.speedMps = 2.85f
+                s.state = NpcState.WALKING
+                HumanoidPose.setLocomotion(s.pose, s.walkPhase, 0.65f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+            }
+        }
+        activePrayerParticipantsCount = prayingNow
+    }
+
+    private fun updateAfternoonRestRoutine(dt: Float, soldiers: List<NpcSoldier>) {
+        var resting = 0
+        for (s in soldiers) {
+            val slotIdx = prayerSlotAssignments[s.id] ?: continue
+            if (s.formationState != NpcFormationState.NORMAL_DUTY) continue
+            if (s.lunchState != NpcLunchState.NORMAL_DUTY) continue
+            if (s.nightState != NpcNightState.DAYTIME_NORMAL) continue
+            if (s.transportState != PassengerTransportState.NONE) continue
+            val sched = UNIT_SCHEDULES[s.unitId] ?: continue
+            val col = slotIdx % 4
+            val row = slotIdx / 4
+            val restX = sched.restAreaX + (col - 1.5f) * 2.1f
+            val restZ = sched.restAreaZ + (row - 1.5f) * 2.1f
+            val dx = restX - s.x
+            val dz = restZ - s.z
+            val d = hypot(dx, dz)
+            if (d < 0.55f) {
+                s.isCurrentlyMoving = false
+                s.speedMps = 0f
+                s.y = 0f
+                s.state = NpcState.SITTING
+                HumanoidPose.setRestBench(s.pose, elapsedSec, s.phaseOffset)
+                resting++
+            } else {
+                val step = (2.35f * dt).coerceAtMost(d)
+                s.x += (dx / d) * step
+                s.z += (dz / d) * step
+                s.y = 0f
+                s.yawDeg = lerpAngleDeg(s.yawDeg, (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat(), 1f - exp(-8f * dt))
+                s.walkPhase += step * 2.5f
+                s.isCurrentlyMoving = true
+                s.speedMps = 2.35f
+                s.state = NpcState.WALKING
+                HumanoidPose.setLocomotion(s.pose, s.walkPhase, 0.62f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+            }
+        }
+        activeRestingSoldiersCount = resting
     }
 
     private fun computeTrainingTarget(

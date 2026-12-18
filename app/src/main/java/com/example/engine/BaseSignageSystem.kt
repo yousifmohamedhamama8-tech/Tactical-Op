@@ -237,6 +237,26 @@ class BaseSignageSystem {
                 subtitleEn = "JET & TRANSPORT MAINTENANCE", subtitleAr = "صيانة الطائرات والنقل الجوي",
                 cx = 233.85f, bottomY = 6.25f, cz = 8f, width = 6.8f, height = 1.08f, yawDeg = -90f, accentRgb = 0x4CA6D9
             ),
+            BaseSignMount(
+                id = "sign_base_mosque", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BASE MOSQUE", titleAr = "مسجد القاعدة العسكرية",
+                subtitleEn = "PRAYER HALL & ABLUTION", subtitleAr = "المصلى والوضوء · بوابة الدخول",
+                cx = -158.85f, bottomY = 4.65f, cz = 18.0f, width = 5.6f, height = 0.92f, yawDeg = 90f, accentRgb = 0x34B89A
+            ),
+            BaseSignMount(
+                id = "sign_west_annex_gate", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "WEST ANNEX SECURITY GATE", titleAr = "بوابة الملحق الغربي",
+                subtitleEn = "AUTHORIZED BASE ACCESS · MOSQUE & PARK", subtitleAr = "دخول مصرح · المسجد والملحق الغربي",
+                cx = -199.5f, bottomY = 2.45f, cz = 41.2f, width = 4.6f, height = 0.96f, yawDeg = 90f, accentRgb = 0xD9A652,
+                hasPosts = true, postHeight = 2.6f
+            ),
+            BaseSignMount(
+                id = "sign_east_logistics_gate", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "EAST LOGISTICS GATE", titleAr = "بوابة مجمع الإمداد الشرقي",
+                subtitleEn = "GENERAL SUPPLIES & MILITARY STORES", subtitleAr = "مستودع الإمدادات العامة والمخازن",
+                cx = 183.5f, bottomY = 2.45f, cz = 149.2f, width = 4.8f, height = 0.96f, yawDeg = 0f, accentRgb = 0x62C98A,
+                hasPosts = true, postHeight = 2.6f
+            ),
 
             // ================= B. BASE DIRECTIONAL & ZONE ROAD SIGNS (17 — DUAL GROUNDED POSTS) =================
             BaseSignMount(

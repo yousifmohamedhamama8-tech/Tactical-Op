@@ -29,7 +29,9 @@ enum class PlayerAnimState(val displayLabel: String) {
     OPERATING_CONSOLE("CONSOLE OPS"),
     MAINTENANCE_INSPECT("MAINTENANCE"),
     CLIMBING_STAIRS("CLIMBING"),
-    SALUTING("SALUTING")
+    SALUTING("SALUTING"),
+    WALK_BACKWARD("WALK BACK"),
+    COMMANDER_INSPECT("INSPECTING")
 }
 
 /**
@@ -858,6 +860,190 @@ data class HumanoidPose(
             out.leftArmRollDeg = 12f
             out.rightArmPitchDeg = -20f
             out.rightArmRollDeg = -12f
+        }
+
+        /**
+         * Update 14 Part 1 §5: Respectful, calm synchronized mosque prayer sequence
+         * (Standing Qiyam -> Bowing Ruku -> Standing -> Prostration Sujud -> Seated Jalsa)
+         * grounded cleanly on the prayer carpet with zero floating or clipping.
+         */
+        fun setPrayer(out: HumanoidPose, cycleSec: Float) {
+            val phase = ((cycleSec % 24f) + 24f) % 24f
+            out.bodyLayPitchDeg = 0f
+            out.headYawDeg = 0f
+            when {
+                // Qiyam (standing calmly, hands folded over torso)
+                phase < 7.0f -> {
+                    out.pelvisOffsetY = sin(cycleSec * 1.4f) * 0.008f
+                    out.torsoPitchDeg = 2f
+                    out.headPitchDeg = 10f
+                    out.leftLegPitchDeg = 0f
+                    out.rightLegPitchDeg = 0f
+                    out.leftArmPitchDeg = -44f
+                    out.leftArmRollDeg = 24f
+                    out.rightArmPitchDeg = -46f
+                    out.rightArmRollDeg = -24f
+                }
+                // Ruku (calm forward bow, hands resting toward knees)
+                phase < 11.0f -> {
+                    out.pelvisOffsetY = -0.06f
+                    out.torsoPitchDeg = 64f
+                    out.headPitchDeg = -12f
+                    out.leftLegPitchDeg = 4f
+                    out.rightLegPitchDeg = 4f
+                    out.leftArmPitchDeg = -58f
+                    out.leftArmRollDeg = 8f
+                    out.rightArmPitchDeg = -58f
+                    out.rightArmRollDeg = -8f
+                }
+                // Brief upright return
+                phase < 13.0f -> {
+                    out.pelvisOffsetY = 0f
+                    out.torsoPitchDeg = 0f
+                    out.headPitchDeg = 6f
+                    out.leftLegPitchDeg = 0f
+                    out.rightLegPitchDeg = 0f
+                    out.leftArmPitchDeg = -4f
+                    out.leftArmRollDeg = 6f
+                    out.rightArmPitchDeg = -4f
+                    out.rightArmRollDeg = -6f
+                }
+                // Sujud (respectful kneeling prostration grounded on carpet)
+                phase < 18.0f -> {
+                    out.pelvisOffsetY = -0.58f
+                    out.torsoPitchDeg = 76f
+                    out.headPitchDeg = 18f
+                    out.leftLegPitchDeg = -78f
+                    out.rightLegPitchDeg = -78f
+                    out.leftArmPitchDeg = -84f
+                    out.leftArmRollDeg = 16f
+                    out.rightArmPitchDeg = -84f
+                    out.rightArmRollDeg = -16f
+                }
+                // Seated Jalsa / Tashahhud
+                else -> {
+                    out.pelvisOffsetY = -0.48f
+                    out.torsoPitchDeg = 4f
+                    out.headPitchDeg = 12f
+                    out.leftLegPitchDeg = -86f
+                    out.rightLegPitchDeg = -86f
+                    out.leftArmPitchDeg = -42f
+                    out.leftArmRollDeg = 12f
+                    out.rightArmPitchDeg = -42f
+                    out.rightArmRollDeg = -12f
+                }
+            }
+        }
+
+        /**
+         * Update 14 Part 3 §6: Crisp parade-ground Standing at Attention pose.
+         */
+        fun setAttention(out: HumanoidPose, time: Float, seed: Float, holdingWeapon: Boolean) {
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = sin(time * 1.6f + seed) * 0.008f
+            out.torsoPitchDeg = -1.5f
+            out.headYawDeg = 0f
+            out.headPitchDeg = 0f
+            out.leftLegPitchDeg = 0f
+            out.rightLegPitchDeg = 0f
+            if (holdingWeapon) {
+                out.leftArmPitchDeg = -46f
+                out.leftArmRollDeg = 16f
+                out.rightArmPitchDeg = -50f
+                out.rightArmRollDeg = -10f
+            } else {
+                out.leftArmPitchDeg = 0f
+                out.leftArmRollDeg = 3f
+                out.rightArmPitchDeg = 0f
+                out.rightArmRollDeg = -3f
+            }
+        }
+
+        /**
+         * Update 14 Part 3 §6: Smooth backward stepping locomotion (reduced stride, upright torso).
+         */
+        fun setBackwardWalk(out: HumanoidPose, phase: Float, speedNorm: Float, holdingWeapon: Boolean) {
+            val swing = sin(phase) * 20f * speedNorm
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = abs(sin(phase)) * 0.025f * speedNorm
+            out.torsoPitchDeg = -4.5f * speedNorm
+            out.headYawDeg = 0f
+            out.headPitchDeg = 2f
+            out.leftLegPitchDeg = -swing
+            out.rightLegPitchDeg = swing
+            if (holdingWeapon) {
+                out.leftArmPitchDeg = -48f
+                out.leftArmRollDeg = 18f
+                out.rightArmPitchDeg = -54f
+                out.rightArmRollDeg = -10f
+            } else {
+                out.leftArmPitchDeg = swing * 0.65f
+                out.leftArmRollDeg = 7f
+                out.rightArmPitchDeg = -swing * 0.65f
+                out.rightArmRollDeg = -7f
+            }
+        }
+
+        /**
+         * Update 14 Part 3 §6: Authoritative Commander inspection & directive gesture.
+         */
+        fun setCommanderInspect(out: HumanoidPose, time: Float) {
+            val gesture = sin(time * 2.2f) * 14f
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = sin(time * 1.5f) * 0.012f
+            out.torsoPitchDeg = 2f
+            out.headYawDeg = sin(time * 0.85f) * 20f
+            out.headPitchDeg = -2f
+            out.leftLegPitchDeg = -2f
+            out.rightLegPitchDeg = 2f
+            out.leftArmPitchDeg = -16f
+            out.leftArmRollDeg = 8f
+            out.rightArmPitchDeg = -76f + gesture
+            out.rightArmRollDeg = -12f
+        }
+
+        /**
+         * Update 14 Part 2 §2 & Part 3 §7: Stationary entrance security guard observation pose.
+         */
+        fun setGuardObserve(out: HumanoidPose, time: Float, seed: Float, holdingWeapon: Boolean) {
+            val scan = sin(time * 0.42f + seed * 2.1f) * 30f
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = sin(time * 1.7f + seed) * 0.010f
+            out.torsoPitchDeg = 0f
+            out.headYawDeg = scan
+            out.headPitchDeg = sin(time * 0.30f + seed) * 5f
+            out.leftLegPitchDeg = 0f
+            out.rightLegPitchDeg = 0f
+            if (holdingWeapon) {
+                out.leftArmPitchDeg = -48f
+                out.leftArmRollDeg = 18f
+                out.rightArmPitchDeg = -54f
+                out.rightArmRollDeg = -10f
+            } else {
+                out.leftArmPitchDeg = -10f
+                out.leftArmRollDeg = 6f
+                out.rightArmPitchDeg = -10f
+                out.rightArmRollDeg = -6f
+            }
+        }
+
+        /**
+         * Update 14 Part 3 §7: Relaxed seated rest / drinking hydration posture during afternoon rest.
+         */
+        fun setRestBench(out: HumanoidPose, time: Float, seed: Float) {
+            val sip = ((sin(time * 0.75f + seed) + 1f) * 0.5f)
+            val isSipping = sip > 0.78f
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.44f
+            out.torsoPitchDeg = if (isSipping) -6f else -2f
+            out.headYawDeg = sin(time * 0.48f + seed) * 18f
+            out.headPitchDeg = if (isSipping) -14f else 2f
+            out.leftLegPitchDeg = -84f
+            out.rightLegPitchDeg = -84f
+            out.leftArmPitchDeg = -34f
+            out.leftArmRollDeg = 12f
+            out.rightArmPitchDeg = if (isSipping) -108f else -38f
+            out.rightArmRollDeg = if (isSipping) -18f else -12f
         }
     }
 }

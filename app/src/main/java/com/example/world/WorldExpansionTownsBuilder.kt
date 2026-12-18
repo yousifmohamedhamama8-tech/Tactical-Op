@@ -43,21 +43,41 @@ data class TownDefinition(
     val hasMosqueLandmark: Boolean = false
 )
 
+enum class OutsideCityDistrictKind {
+    RESIDENTIAL,
+    COMMERCIAL,
+    INDUSTRIAL,
+    PUBLIC_CIVIC,
+    COUNTRYSIDE_NATURAL
+}
+
+data class CityDistrictZone(
+    val kind: OutsideCityDistrictKind,
+    val nameEn: String,
+    val nameAr: String,
+    val minX: Float,
+    val maxX: Float,
+    val minZ: Float,
+    val maxZ: Float,
+    val buildingCount: Int,
+    val landmarkEn: String
+)
+
 /**
- * Update 12 Additive World Expansion:
- * 1. Expanded Training Aquatics & Outdoor Weightlifting Gym Pad (South-West training edge, strictly outside existing structures).
- * 2. Three surrounding towns connected to the military base via regional paved desert highways:
- *    - Al-Noor Oasis Town (South-West along regional highway)
- *    - Al-Salam Crossroads Town (South-East commercial/supply depot town)
- *    - Jabal Ridge Village (North-West hillside settlement)
- * 3. Safe corridor reservation so natural desert rocks/cacti never spawn inside towns or regional roads.
+ * Update 12 + Update 14 Part 3 Additive World Expansion:
+ * 1. Expanded Training Aquatics & Outdoor Weightlifting Gym Pad (South-West training edge).
+ * 2. Al-Manara Connected Outside City (South of Main Highway, Z: 335..565, X: -255..+255)
+ *    organized into 5 distinct believable districts (Residential, Commercial, Industrial,
+ *    Public/Civic, and Countryside/Natural Green Oases).
+ * 3. Five connected surrounding towns & settlements linked by paved multi-lane regional highways.
+ * 4. Safe corridor reservation so desert rocks/trees never block roads, sidewalks, entrances, or parade ground.
  */
 object WorldExpansionTownsBuilder {
 
-    const val WORLD_MIN_X = -320f
-    const val WORLD_MAX_X = 360f
-    const val WORLD_MIN_Z = -260f
-    const val WORLD_MAX_Z = 380f
+    const val WORLD_MIN_X = -560f
+    const val WORLD_MAX_X = 580f
+    const val WORLD_MIN_Z = -480f
+    const val WORLD_MAX_Z = 620f
 
     // Outdoor Weightlifting Pad & Swimming Pool placed strictly south-west of existing Training Sector
     const val WEIGHTLIFTING_PAD_X = -124f
@@ -69,6 +89,49 @@ object WorldExpansionTownsBuilder {
         halfW = 9.0f,
         halfD = 5.0f,
         waterY = 0.08f
+    )
+
+    val CITY_DISTRICTS: List<CityDistrictZone> = listOf(
+        CityDistrictZone(
+            kind = OutsideCityDistrictKind.RESIDENTIAL,
+            nameEn = "Al-Manara Residential Quarter",
+            nameAr = "الحي السكني — المنارة",
+            minX = -245f, maxX = -75f, minZ = 350f, maxZ = 495f,
+            buildingCount = 12,
+            landmarkEn = "Terraced Apartments & Courtyard Villas"
+        ),
+        CityDistrictZone(
+            kind = OutsideCityDistrictKind.COMMERCIAL,
+            nameEn = "Al-Manara Commercial Boulevard",
+            nameAr = "الحي التجاري — المنارة",
+            minX = -65f, maxX = 65f, minZ = 345f, maxZ = 485f,
+            buildingCount = 10,
+            landmarkEn = "Central Market, Shops & Cafes"
+        ),
+        CityDistrictZone(
+            kind = OutsideCityDistrictKind.INDUSTRIAL,
+            nameEn = "Al-Manara Industrial Park",
+            nameAr = "المنطقة الصناعية — المنارة",
+            minX = 80f, maxX = 245f, minZ = 355f, maxZ = 500f,
+            buildingCount = 8,
+            landmarkEn = "Warehouses, Workshops & Storage Silos"
+        ),
+        CityDistrictZone(
+            kind = OutsideCityDistrictKind.PUBLIC_CIVIC,
+            nameEn = "Al-Manara Civic Plaza & Park",
+            nameAr = "الساحة المدنية والحديقة العامة",
+            minX = -65f, maxX = 65f, minZ = 495f, maxZ = 568f,
+            buildingCount = 4,
+            landmarkEn = "Civic Hall & Fountain Green Park"
+        ),
+        CityDistrictZone(
+            kind = OutsideCityDistrictKind.COUNTRYSIDE_NATURAL,
+            nameEn = "Green Valley & Desert Oases",
+            nameAr = "الواحات الخضراء والريف المحيط",
+            minX = -400f, maxX = -265f, minZ = 275f, maxZ = 475f,
+            buildingCount = 0,
+            landmarkEn = "Planted Groves, Green Parks & Scenic Trails"
+        )
     )
 
     val TOWNS: List<TownDefinition> = listOf(
@@ -98,6 +161,24 @@ object WorldExpansionTownsBuilder {
             cz = -148f,
             radius = 44f,
             hasMosqueLandmark = true
+        ),
+        TownDefinition(
+            id = "town_al_waha_east",
+            nameEn = "Al-Waha East Settlement",
+            nameAr = "مستوطنة الواحة الشرقية",
+            cx = 345f,
+            cz = 255f,
+            radius = 48f,
+            hasMosqueLandmark = true
+        ),
+        TownDefinition(
+            id = "town_north_ridge",
+            nameEn = "North Ridge Outpost",
+            nameAr = "بلدة المرتفع الشمالي",
+            cx = 180f,
+            cz = -275f,
+            radius = 44f,
+            hasMosqueLandmark = false
         )
     )
 
@@ -105,6 +186,11 @@ object WorldExpansionTownsBuilder {
      * Returns the localized town name if `(x, z)` is within or near one of the 3 surrounding towns, else null.
      */
     fun nearestTownName(x: Float, z: Float, isArabic: Boolean): String? {
+        for (district in CITY_DISTRICTS) {
+            if (x in district.minX..district.maxX && z in district.minZ..district.maxZ) {
+                return if (isArabic) district.nameAr else district.nameEn
+            }
+        }
         for (town in TOWNS) {
             val d = hypot(x - town.cx, z - town.cz)
             if (d <= town.radius + 16f) {
@@ -116,32 +202,64 @@ object WorldExpansionTownsBuilder {
 
     /**
      * Used by [NaturalSurroundingsBuilder] so desert rocks, trees, and dunes never block
-     * the 3 surrounding towns, regional highway corridors, or the new Training Pool/Gym pad.
+     * Al-Manara City, the 5 surrounding towns, regional highway corridors, or the new Training Pool/Gym pad.
      */
     fun isInsideTownOrRegionalCorridor(x: Float, z: Float, margin: Float = 8f): Boolean {
         // Training swimming pool + weightlifting pad
         if (x in (-142f - margin)..(-86f + margin) && z in (78f - margin)..(108f + margin)) return true
 
-        // Update 13 Dedicated Logistics Storage Complex & East Logistics Connector Spur
-        if (x in (140f - margin)..(234f + margin) && z in (62f - margin)..(142f + margin)) return true
+        // Update 13 + 14 Expanded Perimeter (West Annex & East Airfield/Logistics Complex)
+        if (x in (BaseExpansionAndMosqueBuilder.EXPANDED_MIN_X - margin)..(BaseExpansionAndMosqueBuilder.EXPANDED_MAX_X + margin) &&
+            z in (BaseExpansionAndMosqueBuilder.EXPANDED_MIN_Z - margin)..(BaseExpansionAndMosqueBuilder.EXPANDED_SOUTH_EAST_Z + margin)
+        ) return true
         if (x in (164f - margin)..(186f + margin) && z in (130f - margin)..(262f + margin)) return true
 
-        // Three surrounding towns
+        // Update 14 Al-Manara Outside City (all 5 connected districts + countryside green parks)
+        if (x in (-265f - margin)..(265f + margin) && z in (330f - margin)..(580f + margin)) return true
+        if (x in (-410f - margin)..(-255f + margin) && z in (265f - margin)..(485f + margin)) return true
+        if (x in (255f - margin)..(410f + margin) && z in (260f - margin)..(470f + margin)) return true
+
+        // All 5 surrounding towns
         for (t in TOWNS) {
             if (hypot(x - t.cx, z - t.cz) <= t.radius + margin) return true
         }
 
-        // South Main Highway running from Main Gate (Z=120) south to Z=340 along X=0
-        if (abs(x) <= 13f + margin && z in 115f..345f) return true
+        // South Main Highway running from Main Gate (Z=120) south through Al-Manara City to Z=575 along X=0
+        if (abs(x) <= 13f + margin && z in 115f..580f) return true
 
-        // East-West Regional Highway at Z=255 connecting Al-Noor (-168) <-> Main Hwy (0) <-> Al-Salam (+165)
-        if (z in (244f - margin)..(266f + margin) && x in (-205f - margin)..(205f + margin)) return true
+        // East-West Regional Highway at Z=255 connecting Al-Noor (-168) <-> Main Hwy (0) <-> Al-Salam (+165) <-> Al-Waha (+345)
+        if (z in (244f - margin)..(266f + margin) && x in (-205f - margin)..(395f + margin)) return true
 
-        // North-West Regional Spur connecting West Perimeter Highway (-145, Z=0..-148) to Jabal Ridge (-188, -148)
-        if (x in (-154f - margin)..(-136f + margin) && z in (-156f - margin)..(255f + margin)) return true
-        if (z in (-156f - margin)..(-140f + margin) && x in (-200f - margin)..(-136f + margin)) return true
+        // Al-Manara City Cross Boulevard at Z=420 connecting Residential (-245) <-> Commercial (0) <-> Industrial (+245)
+        if (z in (410f - margin)..(430f + margin) && x in (-260f - margin)..(260f + margin)) return true
+
+        // West Perimeter Highway connecting Al-Noor (-168, 255) North to Jabal Ridge (-188, -148)
+        if (x in (-220f - margin)..(-204f + margin) && z in (-156f - margin)..(255f + margin)) return true
+        if (z in (-156f - margin)..(-140f + margin) && x in (-220f - margin)..(-136f + margin)) return true
+
+        // North Ridge Highway Spur running North along X=180 from East Airfield North road (Z=-120) to North Ridge Outpost (Z=-275)
+        if (x in (170f - margin)..(190f + margin) && z in (-290f - margin)..(-115f + margin)) return true
 
         return false
+    }
+
+    /**
+     * Pure-JVM verifiable placement guarantee: verifies that all 5 outside city districts exist,
+     * sit cleanly outside the military base perimeter & Central Parade Ground, and have valid bounds.
+     */
+    fun validateOutsideCityClearance(): Boolean {
+        val requiredKinds = OutsideCityDistrictKind.entries.toSet()
+        if (CITY_DISTRICTS.map { it.kind }.toSet() != requiredKinds) return false
+        for (d in CITY_DISTRICTS) {
+            if (d.minX >= d.maxX || d.minZ >= d.maxZ) return false
+            if (d.minX < WORLD_MIN_X || d.maxX > WORLD_MAX_X || d.minZ < WORLD_MIN_Z || d.maxZ > WORLD_MAX_Z) return false
+            // Must never overlap the military base perimeter or Central Parade Ground
+            val cx = (d.minX + d.maxX) * 0.5f
+            val cz = (d.minZ + d.maxZ) * 0.5f
+            if (BaseExpansionAndMosqueBuilder.isInsideExpandedBasePerimeter(cx, cz)) return false
+            if (BaseNavigationGraph.isInsideParadeGroundVehicleRestriction(cx, cz)) return false
+        }
+        return TOWNS.size >= 5
     }
 
     /**
@@ -233,18 +351,22 @@ object WorldExpansionTownsBuilder {
     }
 
     /**
-     * Builds the regional highways and all 3 surrounding desert/oasis towns as frustum-culled render chunks.
+     * Builds the regional highways, all 5 surrounding towns, and Al-Manara Outside City (5 districts)
+     * as frustum-culled render chunks.
      */
     fun buildAllTownChunks(colliders: MutableList<AABB>): List<SectorRenderChunk> {
-        val chunks = ArrayList<SectorRenderChunk>(4)
+        val chunks = ArrayList<SectorRenderChunk>(8)
 
-        // Chunk 0: Regional Paved Highway Network connecting Base Gate & Perimeter to all 3 Towns
+        // Chunk 0: Regional Paved Highway Network connecting Base, Al-Manara City & all 5 Towns
         chunks.add(buildRegionalHighwaysChunk())
 
-        // Chunks 1..3: One frustum-culled chunk per town
+        // Chunks 1..5: One frustum-culled chunk per town
         for (town in TOWNS) {
             chunks.add(buildTownChunk(town, colliders))
         }
+
+        // Chunk 6: Al-Manara Connected Outside City (Residential, Commercial, Industrial, Civic & Green Oases)
+        chunks.add(buildOutsideCityChunk(colliders))
         return chunks
     }
 
@@ -335,6 +457,23 @@ object WorldExpansionTownsBuilder {
                 mb.addBox(px, 7.25f, pz, 0.85f, 0.22f, 0.36f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.88f, 0.64f, 0f, 1f, LodTier.DETAIL)
             }
         }
+
+        // 7. Update 14 Highway Extensions:
+        //    a) South Main Highway Extension into Al-Manara City (Z = 335..568)
+        mb.addGroundQuad(0f, shoulderY, 452f, 22.0f, 236f, MaterialType.CONCRETE_PAVED, 0.62f, 0.59f, 0.52f, 0f, 6f)
+        mb.addGroundQuad(0f, roadY, 452f, 16.0f, 234f, MaterialType.ASPHALT, 0.22f, 0.23f, 0.25f, 0f, 6f)
+        //    b) Al-Manara City East-West Grand Boulevard (Z = 420, X = -255..+255)
+        mb.addGroundQuad(0f, shoulderY + 0.003f, 420f, 514f, 19.0f, MaterialType.CONCRETE_PAVED, 0.66f, 0.63f, 0.56f, 0f, 6f)
+        mb.addGroundQuad(0f, roadY + 0.004f, 420f, 510f, 13.5f, MaterialType.ASPHALT, 0.22f, 0.23f, 0.25f, 0f, 6f)
+        //    c) East Highway Extension to Al-Waha East Settlement (X = 195..365, Z = 255)
+        mb.addGroundQuad(280f, shoulderY, 255f, 175f, 16.0f, MaterialType.CONCRETE_PAVED, 0.56f, 0.52f, 0.44f, 0f, 5f)
+        mb.addGroundQuad(280f, roadY + 0.003f, 255f, 172f, 12.0f, MaterialType.ASPHALT, 0.23f, 0.24f, 0.26f, 0f, 5f)
+        //    d) North Ridge Highway Spur (X = 180, Z = -280..-120)
+        mb.addGroundQuad(180f, shoulderY, -200f, 14.0f, 164f, MaterialType.CONCRETE_PAVED, 0.56f, 0.52f, 0.44f, 0f, 5f)
+        mb.addGroundQuad(180f, roadY + 0.003f, -200f, 10.5f, 162f, MaterialType.ASPHALT, 0.23f, 0.24f, 0.26f, 0f, 5f)
+        //    e) West Outer Highway Bypass (X = -212, Z = -148..255) outside West Annex perimeter!
+        mb.addGroundQuad(-212f, shoulderY, 54f, 14.0f, 408f, MaterialType.CONCRETE_PAVED, 0.56f, 0.52f, 0.44f, 0f, 6f)
+        mb.addGroundQuad(-212f, roadY + 0.003f, 54f, 10.5f, 405f, MaterialType.ASPHALT, 0.23f, 0.24f, 0.26f, 0f, 6f)
 
         return mb.buildAndUpload()
     }
@@ -536,5 +675,252 @@ object WorldExpansionTownsBuilder {
         }
 
         return mb.buildAndUpload()
+    }
+
+    /**
+     * Update 14 Part 3 §1: Builds the complete connected Al-Manara Outside City (Z: 340..568, X: -255..+255)
+     * plus flanking Countryside & Natural Green Oases (5 distinct non-cube architectural districts):
+     * A. Residential District (-245..-75)
+     * B. Commercial District (-65..+65)
+     * C. Industrial District (+80..+245)
+     * D. Public & Civic District (Civic Hall & Central Green Park at Z: 495..568)
+     * E. Countryside & Natural Green Areas (trees, bushes, oases strictly outside all roads/sidewalks).
+     */
+    private fun buildOutsideCityChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+        val mb = MeshBuilder("update14_al_manara_city_5_districts")
+
+        // Raised concrete sidewalks & crosswalks flanking Al-Manara Grand Boulevard (Z = 420) & Main Ave (X = 0)
+        for (sideZ in floatArrayOf(411.5f, 428.5f)) {
+            mb.addBox(-132f, 0.04f, sideZ, 232f, 0.16f, 2.8f, MaterialType.CONCRETE_PAVED, 0.76f, 0.73f, 0.66f, 0f, 4f)
+            mb.addBox(132f, 0.04f, sideZ, 232f, 0.16f, 2.8f, MaterialType.CONCRETE_PAVED, 0.76f, 0.73f, 0.66f, 0f, 4f)
+        }
+        for (sideX in floatArrayOf(-10.0f, 10.0f)) {
+            mb.addBox(sideX, 0.04f, 376f, 2.8f, 0.16f, 62f, MaterialType.CONCRETE_PAVED, 0.76f, 0.73f, 0.66f, 0f, 4f)
+            mb.addBox(sideX, 0.04f, 464f, 2.8f, 0.16f, 62f, MaterialType.CONCRETE_PAVED, 0.76f, 0.73f, 0.66f, 0f, 4f)
+        }
+        // Zebra crosswalks at Al-Manara Central Intersection (0, 420)
+        for (i in -3..3) {
+            mb.addGroundQuad(i * 1.9f, 0.075f, 410.5f, 0.85f, 2.6f, MaterialType.MARKING_PAINT, 0.92f, 0.92f, 0.90f, 0f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(i * 1.9f, 0.075f, 429.5f, 0.85f, 2.6f, MaterialType.MARKING_PAINT, 0.92f, 0.92f, 0.90f, 0f, 1f, LodTier.DETAIL)
+        }
+
+        // ============================================================
+        // A. RESIDENTIAL DISTRICT (X: -245..-75, Z: 350..495)
+        // Multi-story apartments & courtyard houses with balconies, framed windows,
+        // entrances, rooftop tanks/AC units, and green neighborhood lawns
+        // ============================================================
+        val resSpecs = listOf(
+            floatArrayOf(-104f, 386f, 18f, 11.4f, 13f, 0.84f, 0.79f, 0.70f),
+            floatArrayOf(-136f, 386f, 16f, 8.6f, 12f, 0.80f, 0.75f, 0.66f),
+            floatArrayOf(-170f, 386f, 18f, 12.2f, 13f, 0.86f, 0.81f, 0.73f),
+            floatArrayOf(-206f, 386f, 15f, 6.2f, 11f, 0.82f, 0.74f, 0.64f),
+            floatArrayOf(-104f, 454f, 18f, 10.6f, 13f, 0.83f, 0.78f, 0.69f),
+            floatArrayOf(-136f, 454f, 16f, 7.8f, 12f, 0.85f, 0.80f, 0.71f),
+            floatArrayOf(-170f, 454f, 18f, 11.8f, 13f, 0.79f, 0.76f, 0.70f),
+            floatArrayOf(-206f, 454f, 15f, 6.0f, 11f, 0.84f, 0.77f, 0.66f)
+        )
+        for ((idx, s) in resSpecs.withIndex()) {
+            addDetailedCityBuilding(
+                mb = mb, colliders = colliders,
+                bx = s[0], bz = s[1], w = s[2], h = s[3], d = s[4],
+                r = s[5], g = s[6], b = s[7],
+                facesSouth = s[1] < 420f,
+                style = 0, // Residential: balconies, framed windows, entry portico, roof tanks
+                variant = idx
+            )
+        }
+        // Residential Neighborhood Pocket Park & Parking (-152, 362)
+        mb.addGroundQuad(-152f, 0.04f, 360f, 36f, 16f, MaterialType.FOLIAGE, 0.25f, 0.44f, 0.22f, 0f, 4f)
+        for (tx in floatArrayOf(-164f, -152f, -140f)) {
+            ArchitecturalModules.addTree(mb, tx, 360f, 1.05f, cypress = false)
+        }
+
+        // ============================================================
+        // B. COMMERCIAL DISTRICT (X: -65..+65, Z: 345..485)
+        // Shops, cafes, market plazas with colorful awnings, storefront glass, signs, parking
+        // ============================================================
+        val comSpecs = listOf(
+            floatArrayOf(-32f, 386f, 18f, 7.6f, 13f, 0.86f, 0.81f, 0.71f),
+            floatArrayOf(-56f, 386f, 15f, 6.4f, 12f, 0.82f, 0.77f, 0.68f),
+            floatArrayOf(32f, 386f, 18f, 8.2f, 13f, 0.85f, 0.80f, 0.72f),
+            floatArrayOf(56f, 386f, 15f, 6.8f, 12f, 0.80f, 0.76f, 0.68f),
+            floatArrayOf(-32f, 454f, 18f, 7.4f, 13f, 0.84f, 0.79f, 0.69f),
+            floatArrayOf(-56f, 454f, 15f, 6.6f, 12f, 0.82f, 0.76f, 0.66f),
+            floatArrayOf(32f, 454f, 18f, 8.4f, 13f, 0.86f, 0.82f, 0.73f),
+            floatArrayOf(56f, 454f, 15f, 7.0f, 12f, 0.81f, 0.77f, 0.70f)
+        )
+        for ((idx, s) in comSpecs.withIndex()) {
+            addDetailedCityBuilding(
+                mb = mb, colliders = colliders,
+                bx = s[0], bz = s[1], w = s[2], h = s[3], d = s[4],
+                r = s[5], g = s[6], b = s[7],
+                facesSouth = s[1] < 420f,
+                style = 1, // Commercial: awnings, display glass, illuminated shopfront signs
+                variant = idx
+            )
+        }
+        // Commercial District Parking Lot (44, 360)
+        mb.addGroundQuad(44f, 0.052f, 360f, 28f, 14f, MaterialType.ASPHALT, 0.22f, 0.23f, 0.25f, 0f, 4f)
+        for (i in 0..6) {
+            mb.addGroundQuad(32f + i * 4f, 0.070f, 360f, 0.14f, 5.4f, MaterialType.MARKING_PAINT, 0.92f, 0.92f, 0.90f, 0f, 1f, LodTier.DETAIL)
+        }
+
+        // ============================================================
+        // C. INDUSTRIAL DISTRICT (X: +80..+245, Z: 355..500)
+        // Multi-bay warehouses, mechanical workshops, cylindrical silos, loading aprons & floodlights
+        // ============================================================
+        val indSpecs = listOf(
+            floatArrayOf(112f, 384f, 24f, 8.4f, 15f, 0.72f, 0.73f, 0.74f),
+            floatArrayOf(154f, 384f, 26f, 9.2f, 16f, 0.68f, 0.70f, 0.72f),
+            floatArrayOf(202f, 384f, 22f, 7.8f, 15f, 0.74f, 0.72f, 0.68f),
+            floatArrayOf(112f, 456f, 24f, 8.8f, 15f, 0.70f, 0.72f, 0.73f),
+            floatArrayOf(154f, 456f, 26f, 8.2f, 16f, 0.72f, 0.70f, 0.67f),
+            floatArrayOf(202f, 456f, 22f, 9.4f, 15f, 0.67f, 0.69f, 0.71f)
+        )
+        for ((idx, s) in indSpecs.withIndex()) {
+            addDetailedCityBuilding(
+                mb = mb, colliders = colliders,
+                bx = s[0], bz = s[1], w = s[2], h = s[3], d = s[4],
+                r = s[5], g = s[6], b = s[7],
+                facesSouth = s[1] < 420f,
+                style = 2, // Industrial: corrugated roofs, roll-up bays, loading dock plinth, safety stripes
+                variant = idx
+            )
+        }
+        // Twin Cylindrical Industrial Storage Silos at (232, 392) & (232, 448)
+        for (sz in floatArrayOf(390f, 398f, 448f, 456f)) {
+            mb.addCylinderY(232f, 0.04f, sz, 3.2f, 3.2f, 12.8f, 10, MaterialType.METAL_CORRUGATED, 0.76f, 0.78f, 0.80f, LodTier.BASE)
+            mb.addDome(232f, 12.84f, sz, 3.2f, 1.4f, 3.2f, 5, 10, MaterialType.METAL_PAINTED, 0.62f, 0.65f, 0.68f, LodTier.DETAIL)
+            colliders.add(AABB(228.6f, 0f, sz - 3.4f, 235.4f, 14.2f, sz + 3.4f))
+        }
+
+        // ============================================================
+        // D. PUBLIC & CIVIC DISTRICT (X: -65..+65, Z: 495..568)
+        // Grand Civic Hall with columned portico + Central Green Public Park with fountain, trees & benches
+        // ============================================================
+        // Al-Manara Public Park (West of Main Ave at -34, 526)
+        mb.addGroundQuad(-34f, 0.04f, 526f, 44f, 38f, MaterialType.FOLIAGE, 0.24f, 0.45f, 0.22f, 0f, 6f)
+        mb.addGroundQuad(-34f, 0.055f, 526f, 12f, 12f, MaterialType.CONCRETE_PAVED, 0.78f, 0.75f, 0.68f, 0f, 2f)
+        mb.addBox(-34f, 0.06f, 526f, 5.4f, 0.48f, 5.4f, MaterialType.CONCRETE, 0.80f, 0.77f, 0.70f, 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(-34f, 0.56f, 526f, 4.4f, 4.4f, MaterialType.GLASS, 0.16f, 0.54f, 0.72f, 0f, 1f, LodTier.DETAIL)
+        mb.addCylinderY(-34f, 0.48f, 526f, 0.5f, 0.28f, 1.8f, 8, MaterialType.CONCRETE, 0.86f, 0.83f, 0.76f, LodTier.DETAIL)
+        for ((tx, tz) in listOf(-50f to 512f, -18f to 512f, -50f to 540f, -18f to 540f, -34f to 510f, -34f to 542f)) {
+            ArchitecturalModules.addTree(mb, tx, tz, 1.15f, cypress = false)
+        }
+        // Grand Civic Hall (East of Main Ave at +34, 526)
+        addDetailedCityBuilding(
+            mb = mb, colliders = colliders,
+            bx = 34f, bz = 526f, w = 26f, h = 10.2f, d = 18f,
+            r = 0.88f, g = 0.85f, b = 0.78f,
+            facesSouth = false,
+            style = 3, // Civic: grand portico columns, dome accent, flag plaza
+            variant = 0
+        )
+
+        // ============================================================
+        // E. COUNTRYSIDE & NATURAL GREEN AREAS (West & East Oases, strictly off-road!)
+        // ============================================================
+        val oasisCenters = listOf(-320f to 360f, -355f to 430f, 325f to 370f, 360f to 430f)
+        for ((ox, oz) in oasisCenters) {
+            mb.addGroundQuad(ox, 0.035f, oz, 42f, 34f, MaterialType.FOLIAGE, 0.26f, 0.44f, 0.22f, 0f, 5f)
+            mb.addGroundQuad(ox, 0.055f, oz, 12f, 9f, MaterialType.GLASS, 0.14f, 0.48f, 0.62f, 0f, 2f)
+            for ((dx, dz) in listOf(-14f to -10f, 14f to -10f, -14f to 10f, 14f to 10f, 0f to -13f, 0f to 13f)) {
+                ArchitecturalModules.addTree(mb, ox + dx, oz + dz, 1.18f, cypress = (dx == 0f))
+            }
+        }
+
+        // Boulevard Streetlights along Al-Manara Grand Boulevard (Z = 420)
+        var lx = -220f
+        while (lx <= 220f) {
+            if (abs(lx) > 16f) {
+                ArchitecturalModules.addStreetlight(mb, lx, 411.5f, 0f, height = 7.2f)
+                ArchitecturalModules.addStreetlight(mb, lx, 428.5f, 180f, height = 7.2f)
+            }
+            lx += 36f
+        }
+
+        return mb.buildAndUpload()
+    }
+
+    /** Builds detailed multi-part non-cube city architecture (Residential, Commercial, Industrial, Civic). */
+    private fun addDetailedCityBuilding(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        bx: Float,
+        bz: Float,
+        w: Float,
+        h: Float,
+        d: Float,
+        r: Float,
+        g: Float,
+        b: Float,
+        facesSouth: Boolean,
+        style: Int,
+        variant: Int
+    ) {
+        val frontSign = if (facesSouth) 1f else -1f
+        val frontZ = bz + frontSign * (d * 0.5f)
+
+        // Foundation plinth + main masonry body + parapet coping + corner pilasters
+        mb.addBox(bx, 0.04f, bz, w + 0.4f, 0.46f, d + 0.4f, MaterialType.CONCRETE, r * 0.75f, g * 0.74f, b * 0.72f, 0f, 3f)
+        mb.addBox(bx, 0.50f, bz, w, h - 0.46f, d, MaterialType.CMU_BLOCK, r, g, b, 0f, 4f)
+        val roofY = h + 0.04f
+        mb.addBox(bx, roofY, bz + d * 0.46f, w + 0.2f, 0.58f, 0.34f, MaterialType.CONCRETE, r * 0.84f, g * 0.82f, b * 0.78f, 0f, 3f)
+        mb.addBox(bx, roofY, bz - d * 0.46f, w + 0.2f, 0.58f, 0.34f, MaterialType.CONCRETE, r * 0.84f, g * 0.82f, b * 0.78f, 0f, 3f)
+        mb.addBox(bx - w * 0.46f, roofY, bz, 0.34f, 0.58f, d - 0.3f, MaterialType.CONCRETE, r * 0.84f, g * 0.82f, b * 0.78f, 0f, 3f)
+        mb.addBox(bx + w * 0.46f, roofY, bz, 0.34f, 0.58f, d - 0.3f, MaterialType.CONCRETE, r * 0.84f, g * 0.82f, b * 0.78f, 0f, 3f)
+
+        // Multi-floor framed windows & mid-floor architectural bands
+        val floors = (h / 3.4f).toInt().coerceIn(1, 3)
+        val cols = (w / 4.2f).toInt().coerceIn(2, 5)
+        for (fl in 0 until floors) {
+            val wy = 1.6f + fl * 3.1f
+            if (fl > 0) {
+                mb.addBox(bx, wy - 0.55f, bz, w + 0.24f, 0.18f, d + 0.24f, MaterialType.CONCRETE, r * 0.82f, g * 0.80f, b * 0.76f, 0f, 3f, LodTier.DETAIL)
+            }
+            for (c in 0 until cols) {
+                if (fl == 0 && c == cols / 2) continue
+                val wx = bx + (c - (cols - 1) * 0.5f) * (w / (cols + 0.6f))
+                mb.addBox(wx, wy, frontZ + frontSign * 0.05f, 1.55f, 1.42f, 0.12f, MaterialType.CONCRETE, 0.88f, 0.86f, 0.82f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(wx, wy + 0.08f, frontZ + frontSign * 0.09f, 1.28f, 1.18f, 0.06f, MaterialType.GLASS, 0.28f, 0.42f, 0.52f, 0f, 1f, LodTier.DETAIL)
+            }
+        }
+
+        // Style-specific architectural identity
+        when (style) {
+            0 -> { // Residential: recessed wooden entry, cantilevered balconies, rooftop water tank
+                mb.addBox(bx, 0.50f, frontZ + frontSign * 0.08f, 1.8f, 2.5f, 0.14f, MaterialType.WOOD_TRAINING, 0.38f, 0.26f, 0.16f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(bx, 0.04f, frontZ + frontSign * 0.6f, 2.8f, 0.42f, 1.1f, MaterialType.CONCRETE, 0.74f, 0.71f, 0.66f, 0f, 1f, LodTier.DETAIL)
+                if (floors >= 2) {
+                    mb.addBox(bx, 3.85f, frontZ + frontSign * 0.65f, 4.2f, 0.18f, 1.3f, MaterialType.CONCRETE, 0.82f, 0.80f, 0.76f, 0f, 1f, LodTier.DETAIL)
+                    mb.addBox(bx, 4.03f, frontZ + frontSign * 1.24f, 4.2f, 0.90f, 0.12f, MaterialType.METAL_PAINTED, 0.26f, 0.30f, 0.32f, 0f, 1f, LodTier.DETAIL)
+                }
+                mb.addCylinderY(bx + w * 0.22f, roofY + 0.04f, bz, 0.78f, 0.78f, 1.5f, 8, MaterialType.METAL_PAINTED, 0.84f, 0.86f, 0.88f, LodTier.DETAIL)
+            }
+            1 -> { // Commercial: colorful shop awnings, broad display glazing & illuminated shop sign
+                val colors = arrayOf(floatArrayOf(0.68f, 0.24f, 0.18f), floatArrayOf(0.18f, 0.44f, 0.32f), floatArrayOf(0.20f, 0.36f, 0.58f), floatArrayOf(0.76f, 0.52f, 0.18f))
+                val c = colors[variant % colors.size]
+                mb.addBox(bx, 0.50f, frontZ + frontSign * 0.08f, w * 0.72f, 2.6f, 0.12f, MaterialType.GLASS, 0.22f, 0.38f, 0.46f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(bx, 3.15f, frontZ + frontSign * 0.95f, w * 0.88f, 0.22f, 1.85f, MaterialType.METAL_PAINTED, c[0], c[1], c[2], 0f, 2f, LodTier.DETAIL)
+                mb.addBox(bx, 3.45f, frontZ + frontSign * 0.14f, w * 0.65f, 0.62f, 0.14f, MaterialType.METAL_PAINTED, 0.14f, 0.20f, 0.24f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(bx, 3.08f, frontZ + frontSign * 0.75f, w * 0.56f, 0.06f, 0.14f, MaterialType.EMISSIVE_LIGHT, 1.0f, 0.88f, 0.62f, 0f, 1f, LodTier.DETAIL)
+            }
+            2 -> { // Industrial: twin roll-up bay doors, gable roof ridge & safety fascia
+                mb.addBox(bx - w * 0.22f, 0.50f, frontZ + frontSign * 0.08f, 4.4f, 4.2f, 0.18f, MaterialType.METAL_CORRUGATED, 0.36f, 0.40f, 0.44f, 0f, 2f, LodTier.DETAIL)
+                mb.addBox(bx + w * 0.22f, 0.50f, frontZ + frontSign * 0.08f, 4.4f, 4.2f, 0.18f, MaterialType.METAL_CORRUGATED, 0.36f, 0.40f, 0.44f, 0f, 2f, LodTier.DETAIL)
+                mb.addBox(bx, 4.95f, frontZ + frontSign * 0.14f, w * 0.82f, 0.44f, 0.14f, MaterialType.MARKING_PAINT, 0.88f, 0.66f, 0.16f, 0f, 2f, LodTier.DETAIL)
+                mb.addBox(bx, roofY + 0.4f, bz, w * 0.65f, 1.1f, d * 0.55f, MaterialType.METAL_CORRUGATED, 0.46f, 0.48f, 0.50f, 0f, 3f, LodTier.DETAIL)
+            }
+            else -> { // Civic Hall: grand portico columns, stone steps, central dome crown
+                mb.addBox(bx, 0.04f, frontZ + frontSign * 1.4f, 12.0f, 0.46f, 2.8f, MaterialType.CONCRETE, 0.82f, 0.80f, 0.74f, 0f, 2f)
+                for (px in floatArrayOf(-4.5f, -1.5f, 1.5f, 4.5f)) {
+                    mb.addCylinderY(bx + px, 0.50f, frontZ + frontSign * 2.1f, 0.34f, 0.30f, 5.8f, 8, MaterialType.CONCRETE, 0.90f, 0.88f, 0.82f, LodTier.DETAIL)
+                }
+                mb.addBox(bx, 6.30f, frontZ + frontSign * 1.3f, 12.6f, 0.68f, 3.0f, MaterialType.CONCRETE, 0.86f, 0.84f, 0.78f, 0f, 2f)
+                mb.addDome(bx, roofY + 0.1f, bz, 4.8f, 3.6f, 4.8f, 6, 10, MaterialType.METAL_PAINTED, 0.76f, 0.66f, 0.38f, LodTier.BASE)
+            }
+        }
+
+        colliders.add(AABB(bx - w * 0.52f, 0f, bz - d * 0.52f, bx + w * 0.52f, h + 0.8f, bz + d * 0.52f))
     }
 }

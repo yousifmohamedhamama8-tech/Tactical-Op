@@ -106,13 +106,16 @@ class LogisticsVehicle(
     internal var lateralBypassOffsetM: Float = 0f
     internal var lateralBypassTimerSec: Float = 0f
 
-    // Update 12 + Update 13: Realistic drive-past + smooth reverse-gear docking into warehouse loading bays
+    // Update 12 + Update 13 + Update 14: Realistic drive-past + continuous curved Ackermann reverse-gear docking
     @Volatile var isReversing: Boolean = false
     @Volatile var reverseLightsOn: Boolean = false
     @Volatile var reverseManeuversCompleted: Int = 0
+    @Volatile var reverseSteerAngleDeg: Float = 0f
+    @Volatile var maxObservedReverseYawRateDegSec: Float = 0f
     internal var reverseTargetX: Float = x
     internal var reverseTargetZ: Float = z
     internal var reverseTargetYawDeg: Float = yawDeg
+    internal var reversePhase: Int = 0 // 0 = brief stop/shift into reverse, 1 = curved steering reverse, 2 = final straight settle
 
     internal val activeRoute = ArrayList<WaypointXZ>()
     internal var routeIndex: Int = 0
@@ -194,6 +197,20 @@ class LogisticsTrafficManager {
         return true
     }
 
+    /**
+     * Update 14 Part 2 §3: Verifies ZERO vehicles and ZERO loading/waiting slots ever occupy
+     * the restricted Central Parade Ground (X: -38..+38, Z: 3.5..43.5).
+     */
+    fun validateNoVehiclesInParadeGround(): Boolean {
+        if (allSlots.any { BaseNavigationGraph.isInsideParadeGroundVehicleRestriction(it.x, it.z) }) {
+            return false
+        }
+        if (allRenderableVehicles().any { BaseNavigationGraph.isInsideParadeGroundVehicleRestriction(it.x, it.z) }) {
+            return false
+        }
+        return true
+    }
+
     /** Returns all 17 persistent logistics vehicles (15 main base fleets + 2 missile facility transfer shuttles) for rendering. */
     fun allRenderableVehicles(): List<LogisticsVehicle> {
         val out = ArrayList<LogisticsVehicle>(vehicles.size + missileTransferShuttles.size)
@@ -216,12 +233,13 @@ class LogisticsTrafficManager {
         allSlots.add(ParkingSlotDef("sup_wait_2", LogisticsFleetType.SUPPLY_FOOD, false, 160.0f, 104.5f, 0f, LogisticsWarehouseId.GENERAL_SUPPLIES))
         allSlots.add(ParkingSlotDef("sup_wait_3", LogisticsFleetType.SUPPLY_FOOD, false, 168.0f, 104.5f, 0f, LogisticsWarehouseId.GENERAL_SUPPLIES))
 
-        // B. Soldier Transport Depot (West of Parade / East of Barracks along South Cross Ave)
-        allSlots.add(ParkingSlotDef("trp_load_1", LogisticsFleetType.SOLDIER_TRANSPORT, true, -20.0f, 34.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
-        allSlots.add(ParkingSlotDef("trp_load_2", LogisticsFleetType.SOLDIER_TRANSPORT, true, -28.0f, 34.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
-        allSlots.add(ParkingSlotDef("trp_wait_1", LogisticsFleetType.SOLDIER_TRANSPORT, false, -58.0f, 36.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
-        allSlots.add(ParkingSlotDef("trp_wait_2", LogisticsFleetType.SOLDIER_TRANSPORT, false, -72.0f, 36.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
-        allSlots.add(ParkingSlotDef("trp_wait_3", LogisticsFleetType.SOLDIER_TRANSPORT, false, -86.0f, 36.0f, 90f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        // B. Update 14 Part 2 §3: Soldier Transport Depot cleanly relocated OUTSIDE the Central Parade Ground
+        //    (South Cross Avenue West Depot Layby, Z = 58.0f facing North 180° toward South Cross Ave Z = 48.0f).
+        allSlots.add(ParkingSlotDef("trp_load_1", LogisticsFleetType.SOLDIER_TRANSPORT, true, -58.0f, 58.0f, 180f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        allSlots.add(ParkingSlotDef("trp_load_2", LogisticsFleetType.SOLDIER_TRANSPORT, true, -68.0f, 58.0f, 180f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        allSlots.add(ParkingSlotDef("trp_wait_1", LogisticsFleetType.SOLDIER_TRANSPORT, false, -82.0f, 58.0f, 180f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        allSlots.add(ParkingSlotDef("trp_wait_2", LogisticsFleetType.SOLDIER_TRANSPORT, false, -92.0f, 58.0f, 180f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
+        allSlots.add(ParkingSlotDef("trp_wait_3", LogisticsFleetType.SOLDIER_TRANSPORT, false, -102.0f, 58.0f, 180f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
 
         // C. Dedicated Logistics Complex — Warehouse B: Military Stores Warehouse (204, 112)
         allSlots.add(ParkingSlotDef("eqp_load_1", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 199.0f, 99.5f, 180f, LogisticsWarehouseId.MILITARY_STORES))
@@ -405,18 +423,19 @@ class LogisticsTrafficManager {
                         veh.speedMps = 0f
                         val slot = allSlots.firstOrNull { it.slotId == veh.assignedSlotId }
                         if (slot != null && slot.isLoadingBay) {
-                            // Update 13: Vehicle has driven past/ahead to the staging point in front of the bay;
-                            // now smoothly align heading and back into the dock in reverse gear (ZERO teleport/snap!).
+                            // Update 14 Part 2 §5: Vehicle has driven past to the offset staging point ahead of the bay;
+                            // engage reverse gear with continuous curved Ackermann steering (zero instant 180° turns or sideways sliding!).
                             veh.reverseTargetX = slot.x
                             veh.reverseTargetZ = slot.z
                             veh.reverseTargetYawDeg = slot.parkYawDeg
                             veh.isReversing = true
                             veh.reverseLightsOn = true
+                            veh.reversePhase = 0
+                            veh.reverseSteerAngleDeg = 0f
                             veh.state = LogisticsVehicleState.REVERSING_INTO_BAY
                             veh.stopReason = TrafficStopReason.NONE
-                            veh.stateTimerSec = 4.2f
+                            veh.stateTimerSec = 9.5f
                         } else if (slot != null) {
-                            veh.yawDeg = slot.parkYawDeg
                             veh.state = LogisticsVehicleState.PARKED
                             veh.stopReason = TrafficStopReason.WAITING_BAY
                             veh.stateTimerSec = 1.0f
@@ -436,27 +455,87 @@ class LogisticsTrafficManager {
                     val dx = veh.reverseTargetX - veh.x
                     val dz = veh.reverseTargetZ - veh.z
                     val dist = hypot(dx, dz)
-                    val revSpeed = 1.85f
-                    if (dist < 0.25f || veh.stateTimerSec <= 0f) {
-                        veh.x = veh.reverseTargetX
-                        veh.z = veh.reverseTargetZ
-                        veh.yawDeg = veh.reverseTargetYawDeg
+
+                    // Check if player or another vehicle is directly behind while reversing -> pause safely!
+                    val yawRad = veh.yawDeg * (PI / 180.0)
+                    val backX = -sin(yawRad).toFloat()
+                    val backZ = -cos(yawRad).toFloat()
+                    val plDx = playerX - veh.x
+                    val plDz = playerZ - veh.z
+                    val plDist = hypot(plDx, plDz)
+                    val playerBehind = plDist < 4.5f && plDist > 0.01f && ((plDx * backX + plDz * backZ) / plDist) > 0.45f
+
+                    if (playerBehind) {
                         veh.speedMps = 0f
-                        veh.isReversing = false
-                        veh.reverseLightsOn = false
-                        veh.reverseManeuversCompleted++
-                        veh.state = LogisticsVehicleState.PARKED
-                        veh.stopReason = TrafficStopReason.LOADING_OPS
-                        veh.stateTimerSec = 0.8f
+                        veh.stopReason = TrafficStopReason.PLAYER_YIELD
+                    } else if (dist < 0.35f || veh.stateTimerSec <= 0f) {
+                        // Gentle final stop & alignment settle (never teleports or snaps yaw!)
+                        val yawErr = shortestAngleDiff(veh.yawDeg, veh.reverseTargetYawDeg)
+                        if (abs(yawErr) > 3.0f && veh.stateTimerSec > -0.35f) {
+                            val maxStep = 34f * clampedDt
+                            val deltaYaw = yawErr.coerceIn(-maxStep, maxStep)
+                            veh.yawDeg = (veh.yawDeg + deltaYaw + 360f) % 360f
+                            val rate = abs(deltaYaw) / clampedDt.coerceAtLeast(0.001f)
+                            if (rate > veh.maxObservedReverseYawRateDegSec) veh.maxObservedReverseYawRateDegSec = rate
+                            veh.speedMps = 0.25f
+                            veh.stateTimerSec -= clampedDt
+                        } else {
+                            veh.speedMps = 0f
+                            veh.isReversing = false
+                            veh.reverseLightsOn = false
+                            veh.reverseSteerAngleDeg = 0f
+                            veh.reverseManeuversCompleted++
+                            veh.state = LogisticsVehicleState.PARKED
+                            veh.stopReason = TrafficStopReason.LOADING_OPS
+                            veh.stateTimerSec = 0.8f
+                        }
                     } else {
-                        val step = (revSpeed * clampedDt).coerceAtMost(dist)
-                        veh.x += (dx / dist) * step
-                        veh.z += (dz / dist) * step
-                        veh.speedMps = revSpeed
-                        veh.yawDeg = lerpAngle(veh.yawDeg, veh.reverseTargetYawDeg, 1f - exp(-6f * clampedDt))
-                        val circ = (2.0 * PI * veh.renderCategory.wheelRadius).toFloat().coerceAtLeast(1f)
-                        veh.wheelSpinDeg = (veh.wheelSpinDeg - (revSpeed * clampedDt / circ) * 360f) % 360f
-                        veh.stateTimerSec -= clampedDt
+                        // Continuous Ackermann bicycle-model reverse steering along vehicle's real longitudinal axis!
+                        // Stage 0 (first 0.45s): brief gear-shift hold with reverse lights ON before rolling back.
+                        if (veh.reversePhase == 0 && veh.stateTimerSec > 9.05f) {
+                            veh.speedMps = 0f
+                            veh.stateTimerSec -= clampedDt
+                        } else {
+                            veh.reversePhase = if (dist > 2.2f) 1 else 2
+                            // Gradual speed ramp & smooth braking as vehicle closes on the loading dock
+                            val targetRevSpeed = when {
+                                dist < 1.8f -> (0.65f + (dist / 1.8f) * 1.05f)
+                                else -> 2.15f
+                            }
+                            veh.speedMps += (targetRevSpeed - veh.speedMps) * (1f - exp(-5.5f * clampedDt))
+
+                            // Desired rear-heading angle toward the dock slot, blended with final bay orientation as dist -> 0
+                            val desiredBackYaw = (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat()
+                            val currentBackYaw = (veh.yawDeg + 180f) % 360f
+                            val trackErr = shortestAngleDiff(currentBackYaw, desiredBackYaw)
+                            val alignErr = shortestAngleDiff(veh.yawDeg, veh.reverseTargetYawDeg)
+                            val blendToFinal = (1f - (dist / 4.2f)).coerceIn(0f, 0.72f)
+                            val combinedSteerCmd = trackErr * (1f - blendToFinal) * 0.95f + alignErr * blendToFinal * 0.85f
+                            val targetSteerDeg = combinedSteerCmd.coerceIn(-32f, 32f)
+                            veh.reverseSteerAngleDeg += (targetSteerDeg - veh.reverseSteerAngleDeg) * (1f - exp(-7.0f * clampedDt))
+
+                            // Bicycle kinematics: reverse motion strictly along (-sin(yaw), -cos(yaw)), turning via front wheels!
+                            val wheelbase = 4.6f
+                            val steerRad = veh.reverseSteerAngleDeg * (PI / 180.0)
+                            val yawRateRadSec = (veh.speedMps / wheelbase) * kotlin.math.tan(steerRad).toFloat()
+                            val yawRateDegSec = (yawRateRadSec * (180.0 / PI).toFloat()).coerceIn(-42f, 42f)
+                            if (abs(yawRateDegSec) > veh.maxObservedReverseYawRateDegSec) {
+                                veh.maxObservedReverseYawRateDegSec = abs(yawRateDegSec)
+                            }
+                            veh.yawDeg = (veh.yawDeg + yawRateDegSec * clampedDt + 360f) % 360f
+
+                            // Move strictly along updated backward heading (ZERO lateral sliding!)
+                            val newRad = veh.yawDeg * (PI / 180.0)
+                            val step = (veh.speedMps * clampedDt).coerceAtMost(dist)
+                            veh.x += (-sin(newRad).toFloat()) * step
+                            veh.z += (-cos(newRad).toFloat()) * step
+                            enforceParadeGroundVehicleExclusion(veh)
+
+                            // Backward wheel rotation proportional to actual reverse speed
+                            val circ = (2.0 * PI * veh.renderCategory.wheelRadius).toFloat().coerceAtLeast(1f)
+                            veh.wheelSpinDeg = (veh.wheelSpinDeg - (veh.speedMps * clampedDt / circ) * 360f) % 360f
+                            veh.stateTimerSec -= clampedDt
+                        }
                     }
                 }
 
@@ -718,11 +797,15 @@ class LogisticsTrafficManager {
             speedCap = speedCap.coerceAtMost(6.8f)
         }
 
-        // Intersection awareness & deterministic right-of-way priority:
-        // Vehicles departing/clearing or with lexicographically lower ID hold priority over newly entering vehicles.
+        // Intersection & pedestrian crossing awareness + deterministic right-of-way priority:
         val nearSouthIntersection = abs(veh.x) < 12.5f && abs(veh.z - 48.0f) < 10.5f
         val nearNorthIntersection = abs(veh.x - 44.0f) < 10.5f && abs(veh.z + 44.0f) < 10.5f
+        val nearWestCrosswalk = abs(veh.x + 44.0f) < 8.5f && abs(veh.z - 48.0f) < 8.0f
+        val nearEastCrosswalk = abs(veh.x - 44.0f) < 8.5f && abs(veh.z - 48.0f) < 8.0f
         val inIntersectionZone = nearSouthIntersection || nearNorthIntersection
+        if (nearSouthIntersection || nearWestCrosswalk || nearEastCrosswalk) {
+            speedCap = speedCap.coerceAtMost(6.4f) // Smooth pedestrian crosswalk caution slowdown
+        }
 
         val peers = if (veh.isMissileFacilityShuttle) missileTransferShuttles else vehicles
         for (other in peers) {
@@ -827,10 +910,30 @@ class LogisticsTrafficManager {
 
         veh.x += nx * veh.speedMps * dt
         veh.z += nz * veh.speedMps * dt
+        enforceParadeGroundVehicleExclusion(veh)
         veh.yawDeg = lerpAngle(veh.yawDeg, desiredYaw, 1f - exp(-7.2f * dt))
         val circ = (2.0 * PI * veh.renderCategory.wheelRadius).toFloat().coerceAtLeast(1f)
         veh.wheelSpinDeg = (veh.wheelSpinDeg + (veh.speedMps * dt / circ) * 360f) % 360f
         return false
+    }
+
+    /**
+     * Hard curb boundary keeping every moving/reversing/bypassing vehicle outside the
+     * Central Parade Ground restriction zone (X: -38..+38, Z: 3.5..43.5).
+     */
+    private fun enforceParadeGroundVehicleExclusion(veh: LogisticsVehicle) {
+        if (!BaseNavigationGraph.isInsideParadeGroundVehicleRestriction(veh.x, veh.z)) return
+        val distSouth = kotlin.math.abs(44.2f - veh.z)
+        val distNorth = kotlin.math.abs(veh.z - 2.8f)
+        val distWest = kotlin.math.abs(veh.x - (-38.8f))
+        val distEast = kotlin.math.abs(38.8f - veh.x)
+        val minDist = minOf(distSouth, distNorth, distWest, distEast)
+        when (minDist) {
+            distSouth -> veh.z = 44.2f
+            distEast -> veh.x = 38.8f
+            distWest -> veh.x = -38.8f
+            else -> veh.z = 2.8f
+        }
     }
 
     private fun claimBestSlotForExternal(veh: LogisticsVehicle): ParkingSlotDef? {
@@ -892,10 +995,11 @@ class LogisticsTrafficManager {
                 }
             }
             LogisticsFleetType.SOLDIER_TRANSPORT -> {
+                // South Cross Ave West Depot (Z = 58.0f, strictly OUTSIDE Central Parade Ground!)
                 if (slot.isLoadingBay) {
                     val stage = bayStagingPoint(slot)
-                    list.add(WaypointXZ(stage.x, 49.8f))
-                    list.add(stage)
+                    list.add(WaypointXZ(stage.x - 3.0f, 49.8f)) // Drive slightly past bay along South Cross Ave
+                    list.add(stage)                             // Pull straight ahead of bay facing North (180°) ready for curved reverse
                 } else {
                     list.add(WaypointXZ(slot.x, 49.8f))
                     list.add(WaypointXZ(slot.x, slot.z))
@@ -938,13 +1042,13 @@ class LogisticsTrafficManager {
                 }
             }
             LogisticsFleetType.SOLDIER_TRANSPORT -> {
-                list.add(WaypointXZ(fromX, 46.2f))
+                list.add(WaypointXZ(fromX, 49.8f))
                 if (dest.isLoadingBay) {
                     val stage = bayStagingPoint(dest)
-                    list.add(WaypointXZ(stage.x, 46.2f))
+                    list.add(WaypointXZ(stage.x - 3.0f, 49.8f))
                     list.add(stage)
                 } else {
-                    list.add(WaypointXZ(dest.x, 46.2f))
+                    list.add(WaypointXZ(dest.x, 49.8f))
                     list.add(WaypointXZ(dest.x, dest.z))
                 }
             }
@@ -1090,10 +1194,10 @@ class LogisticsTrafficManager {
             LogisticsFleetType.SOLDIER_TRANSPORT -> {
                 if (dest.isLoadingBay) {
                     val stage = bayStagingPoint(dest)
-                    list.add(WaypointXZ(stage.x, 46.2f))
+                    list.add(WaypointXZ(stage.x - 3.0f, 49.8f))
                     list.add(stage)
                 } else {
-                    list.add(WaypointXZ(dest.x, 46.2f))
+                    list.add(WaypointXZ(dest.x, 49.8f))
                     list.add(WaypointXZ(dest.x, dest.z))
                 }
             }
@@ -1101,9 +1205,13 @@ class LogisticsTrafficManager {
         return list
     }
 
-    private fun lerpAngle(from: Float, to: Float, alpha: Float): Float {
+    private fun shortestAngleDiff(from: Float, to: Float): Float {
         var diff = ((to - from + 540f) % 360f) - 180f
         if (diff < -180f) diff += 360f
-        return from + diff * alpha
+        return diff
+    }
+
+    private fun lerpAngle(from: Float, to: Float, alpha: Float): Float {
+        return from + shortestAngleDiff(from, to) * alpha
     }
 }

@@ -124,12 +124,14 @@ class Phase07SimulationTest {
         val enScreens = ControlRoomDynamicFeed.buildAllScreens(liveState, AppLanguage.ENGLISH)
         val arScreens = ControlRoomDynamicFeed.buildAllScreens(liveState, AppLanguage.ARABIC)
 
-        assertEquals(6, enScreens.size)
-        assertEquals(6, arScreens.size)
+        val expectedCount = ControlRoomScreenKind.entries.size
+        assertTrue(expectedCount >= 6)
+        assertEquals(expectedCount, enScreens.size)
+        assertEquals(expectedCount, arScreens.size)
 
-        // Distinct headers across all 6 screens in both languages
-        assertEquals(6, enScreens.values.map { it.headerTitle }.toSet().size)
-        assertEquals(6, arScreens.values.map { it.headerTitle }.toSet().size)
+        // Distinct headers across all screens in both languages
+        assertEquals(expectedCount, enScreens.values.map { it.headerTitle }.toSet().size)
+        assertEquals(expectedCount, arScreens.values.map { it.headerTitle }.toSet().size)
 
         for (kind in ControlRoomScreenKind.entries) {
             val enDoc = enScreens[kind]!!

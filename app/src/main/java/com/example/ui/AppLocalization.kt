@@ -878,6 +878,8 @@ data class LocalizedStrings(
             PlayerAnimState.MAINTENANCE_INSPECT -> "فحص وصيانة"
             PlayerAnimState.CLIMBING_STAIRS -> "صعود الدرج"
             PlayerAnimState.SALUTING -> "تحية عسكرية"
+            PlayerAnimState.WALK_BACKWARD -> "مشي للخلف"
+            PlayerAnimState.COMMANDER_INSPECT -> "تفتيش القيادة"
         }
     }
 

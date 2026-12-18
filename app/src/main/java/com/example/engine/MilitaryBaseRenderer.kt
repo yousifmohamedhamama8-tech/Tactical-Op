@@ -11,6 +11,7 @@ import com.example.world.AirfieldActivityManager
 import com.example.world.AirfieldMeshes
 import com.example.world.AirfieldZoneBuilder
 import com.example.world.BaseCoreZonesBuilder
+import com.example.world.BaseExpansionAndMosqueBuilder
 import com.example.world.BaseSectorsMetadata
 import com.example.world.BaseSpecializedZonesBuilder
 import com.example.world.BuildingInteriorsBuilder
@@ -245,6 +246,7 @@ class MilitaryBaseRenderer(
         staticChunks.add(AirfieldZoneBuilder.buildAirfieldChunk(worldColliders))
         staticChunks.add(LogisticsAndVegetationBuilder.buildSupplyStorageAndVegetationChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(LogisticsAndVegetationBuilder.buildDedicatedLogisticsComplexChunk(worldColliders, interactiveDoors, enterableFloorZones))
+        staticChunks.add(BaseExpansionAndMosqueBuilder.buildExpandedPerimeterAndMosqueChunk(worldColliders, interactiveDoors, enterableFloorZones))
 
         // 1B. Update 11 Part 3 Additive Expansion: Enterable Weapons Factory, Missile Production & Storage,
         //     Tall Radio Tower + HQ Roof Antennas, and Expanded Airfield (Control Tower, Runway 09/27, Hangar, Aircraft)
@@ -457,7 +459,7 @@ class MilitaryBaseRenderer(
             playerVehicles = vehicleManager.vehicles
         )
         nightSecurity.update(dt, lighting.nightFactor, worldTimeController.worldTimeHours)
-        dailyLife.update(dt, worldTimeController.worldTimeHours, npcManager.soldiers, worldColliders)
+        dailyLife.update(dt, worldTimeController.worldTimeHours, npcManager.soldiers, worldColliders, interactiveDoors)
         commandHqOps.update(dt, npcManager.soldiers, clockLabel)
         maintenanceEvents.update(dt, clockLabel)
         gateTraffic.update(
@@ -1880,14 +1882,19 @@ class MilitaryBaseRenderer(
                 drawDynamicChunk(p3.sparkEffect, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
             }
 
-            // 1c. Update 13: Physical 3D Rotating Searchlight Turret Heads mounted on Watchtowers, HQ Roof & Main Gate
-            // Rendered opaque (dark lens by day, blazing emissive lens at night) with real rotating yaw & pitch!
+            // 1c. Update 14 Part 2 §1: Physical Bolted Searchlight Mount Pedestals (FIXED, never rotate)
+            //     + Rotating Searchlight Turret Heads on Watchtowers, HQ Roof & Main Gate!
             GLES30.glUniform1f(shaders.uPbrAlpha, 1.0f)
             val turretMesh = if (nightSecurity.isNightSecurityActive) p3.searchlightTurretHeadOn else p3.searchlightTurretHeadOff
             for (spot in nightSecurity.spotlights) {
                 val dx = spot.mountX - controller.camPosX
                 val dz = spot.mountZ - controller.camPosZ
-                if (dx * dx + dz * dz > 280f * 280f) continue
+                if (dx * dx + dz * dz > 340f * 340f) continue
+                // Fixed steel mounting pedestal bolted to roof structure (no rotation!)
+                Matrix.setIdentityM(modelMatrix, 0)
+                Matrix.translateM(modelMatrix, 0, spot.mountX, spot.structureTopY, spot.mountZ)
+                drawDynamicChunk(p3.searchlightMountPedestal, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+                // Rotating searchlight head & lens assembly (rotates horizontally + slight downward pitch)
                 Matrix.setIdentityM(modelMatrix, 0)
                 Matrix.translateM(modelMatrix, 0, spot.mountX, spot.mountY, spot.mountZ)
                 Matrix.rotateM(modelMatrix, 0, spot.currentYawDeg, 0f, 1f, 0f)

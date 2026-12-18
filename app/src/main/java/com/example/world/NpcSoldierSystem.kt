@@ -88,7 +88,9 @@ enum class NpcState {
     MEDICAL_ROUNDS,
     MEDICAL_RECEPTION,
     PATIENT_BED_REST,
-    PATIENT_WAITING
+    PATIENT_WAITING,
+    // Update 14: Respectful Base Mosque Prayer State
+    PRAYING
 }
 
 class NpcSoldier(
@@ -111,7 +113,8 @@ class NpcSoldier(
     val greetingLine: String = "Standing ready, Sir.",
     val carriesFlashlightAtNight: Boolean = false,
     var unitId: BaseUnitId = inferUnitFor(id, role),
-    var isUnitLeader: Boolean = inferLeaderFor(id, role)
+    var isUnitLeader: Boolean = inferLeaderFor(id, role),
+    val isFixedEntranceGuard: Boolean = false
 ) {
     var state: NpcState = defaultStateFor(role)
     private var previousState: NpcState = state
@@ -284,7 +287,8 @@ class NpcSoldier(
             state == NpcState.SERVING_COUNTER ||
             state == NpcState.MEDICAL_RECEPTION ||
             state == NpcState.PATIENT_BED_REST ||
-            state == NpcState.PATIENT_WAITING
+            state == NpcState.PATIENT_WAITING ||
+            state == NpcState.PRAYING
     }
 
     fun triggerManualGreeting() {
@@ -309,6 +313,7 @@ class NpcSoldier(
         vehicles: List<DrivableVehicle>,
         doors: List<InteractiveDoor> = emptyList(),
         allowSalute: Boolean = true,
+        isNightTime: Boolean = false,
         onSaluteTriggered: (NpcSoldier) -> Unit
     ) {
         stateTimer += dt
@@ -354,8 +359,16 @@ class NpcSoldier(
 
             NpcState.IDLE -> {
                 isCurrentlyMoving = false
-                yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-4f * dt))
-                HumanoidPose.setIdle(targetPose, worldTime, phaseOffset, carriesWeaponProp)
+                // Fixed entrance guards remain anchored at their assigned side of the doorway with alert observation
+                if (isFixedEntranceGuard) {
+                    x = homeX
+                    z = homeZ
+                    yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-6f * dt))
+                    HumanoidPose.setGuardObserve(targetPose, worldTime, phaseOffset, carriesWeaponProp)
+                } else {
+                    yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-4f * dt))
+                    HumanoidPose.setIdle(targetPose, worldTime, phaseOffset, carriesWeaponProp)
+                }
             }
 
             NpcState.SITTING -> {
@@ -374,11 +387,24 @@ class NpcSoldier(
             }
 
             NpcState.PATROLLING, NpcState.WALKING -> {
-                if (waypoints.size >= 2) {
+                // Update 14 Part 2 §2: Designated night-shift security patrols ONLY patrol their routes at night;
+                // during daylight they stand alert at their assigned staging post instead of running night loops.
+                if (role == NpcRole.NIGHT_SECURITY_PATROL && !isNightTime) {
+                    val distHome = hypot(homeX - x, homeZ - z)
+                    if (distHome > 0.6f) {
+                        stepTowards(homeX, homeZ, speed = 1.65f, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
+                        HumanoidPose.setLocomotion(targetPose, walkPhase, 0.50f, isSprinting = false, isCrouching = false, holdingWeapon = carriesWeaponProp)
+                    } else {
+                        isCurrentlyMoving = false
+                        yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
+                        HumanoidPose.setGuardObserve(targetPose, worldTime, phaseOffset, carriesWeaponProp)
+                    }
+                } else if (waypoints.size >= 2) {
                     val target = waypoints[waypointIndex]
                     val moveSpeed = when (role) {
                         NpcRole.WATCHTOWER_GUARD -> 1.05f
                         NpcRole.OFFICER_SCHEDULE -> 1.95f
+                        NpcRole.NIGHT_SECURITY_PATROL -> 1.65f
                         else -> 1.75f
                     }
                     val reached = stepTowards(target.first, target.second, speed = moveSpeed, dt = dt, colliders = colliders, vehicles = vehicles, doors = doors)
@@ -610,6 +636,12 @@ class NpcSoldier(
                 yawDeg = lerpAngle(yawDeg, homeYawDeg, 1f - exp(-5f * dt))
                 HumanoidPose.setSit(targetPose, worldTime, phaseOffset, holdingWeapon = false)
             }
+
+            NpcState.PRAYING -> {
+                isCurrentlyMoving = false
+                yawDeg = lerpAngle(yawDeg, routineTargetYaw, 1f - exp(-6f * dt))
+                HumanoidPose.setPrayer(targetPose, worldTime + phaseOffset * 0.25f)
+            }
         }
 
         // 3. Smooth exponential animation transition (eliminates snapping)
@@ -720,29 +752,31 @@ class NpcSoldierManager {
         soldiers.add(
             NpcSoldier(
                 id = "gate_guard_1",
-                displayName = "Pvt. Mercer (Gate Sentinel)",
+                displayName = "Pvt. Mercer (Gate Sentinel W)",
                 role = NpcRole.GATE_GUARD,
                 appearance = SoldierAppearance.GUARD_HEAVY,
-                x = -5.6f, y = 0f, z = 123.0f, yawDeg = 0f,
-                homeX = -5.6f, homeZ = 123.0f, homeYawDeg = 0f,
+                x = -6.8f, y = 0f, z = 123.5f, yawDeg = 0f,
+                homeX = -6.8f, homeZ = 123.5f, homeYawDeg = 0f,
                 carriesWeaponProp = true,
                 saluteEligible = true,
                 phaseOffset = 0.45f,
-                greetingLine = "Gate Sentinel: Clear to proceed, Sir."
+                greetingLine = "Gate Sentinel: Clear to proceed, Sir.",
+                isFixedEntranceGuard = true
             )
         )
         soldiers.add(
             NpcSoldier(
                 id = "gate_guard_2",
-                displayName = "Cpl. Dalton (Gate Sentinel)",
+                displayName = "Cpl. Dalton (Gate Sentinel E)",
                 role = NpcRole.GATE_GUARD,
                 appearance = SoldierAppearance.GUARD_HEAVY,
-                x = 5.6f, y = 0f, z = 123.0f, yawDeg = 0f,
-                homeX = 5.6f, homeZ = 123.0f, homeYawDeg = 0f,
+                x = 6.8f, y = 0f, z = 123.5f, yawDeg = 0f,
+                homeX = 6.8f, homeZ = 123.5f, homeYawDeg = 0f,
                 carriesWeaponProp = true,
                 saluteEligible = true,
                 phaseOffset = 0.78f,
-                greetingLine = "Cpl. Dalton: Main gate all clear, Sir."
+                greetingLine = "Cpl. Dalton: Main gate all clear, Sir.",
+                isFixedEntranceGuard = true
             )
         )
         soldiers.add(
@@ -1942,6 +1976,75 @@ class NpcSoldierManager {
         )
         soldiers.addAll(update11Staff)
 
+        // ============================================================
+        // UPDATE 14 PART 2 §2: PERMANENT FIXED SECURITY ENTRANCE GUARDS
+        // Exactly 2 stationary guards placed symmetrically on opposite sides of every
+        // designated major entrance (never wandering away or blocking doorways).
+        // Main Gate (gate_guard_1/2) + 6 Major Entrances = 7 Entrances x 2 Guards = 14 Fixed Guards.
+        // ============================================================
+        val update14FixedEntranceGuards = listOf(
+            // Command HQ Entrance (X=0, Z=-18.5 -> guards flank left/right at ±4.8, Z=-14.8 facing South 0°)
+            NpcSoldier("guard_hq_left", "Cpl. Mansour (HQ Guard W)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                -4.8f, 0.05f, -14.8f, 0f, -4.8f, -14.8f, 0f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 0.25f, greetingLine = "HQ Security West: Command Headquarters secure, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+            NpcSoldier("guard_hq_right", "Pfc. Jamil (HQ Guard E)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                4.8f, 0.05f, -14.8f, 0f, 4.8f, -14.8f, 0f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 1.15f, greetingLine = "HQ Security East: All clear at Command HQ, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+
+            // Military Hospital Entrance (X=64, Z=61 -> guards flank left/right at 61.2 & 66.8, Z=58.2 facing North 180°)
+            NpcSoldier("guard_hosp_left", "Pvt. Hani (Medical Guard W)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                61.2f, 0.05f, 58.2f, 180f, 61.2f, 58.2f, 180f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 0.55f, greetingLine = "Medical Security: Hospital entrance clear and orderly, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+            NpcSoldier("guard_hosp_right", "Spc. Riad (Medical Guard E)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                66.8f, 0.05f, 58.2f, 180f, 66.8f, 58.2f, 180f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 1.45f, greetingLine = "Medical Security: Medical wing perimeter secure, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+
+            // Barracks Courtyard Entrance (X=-56, Z=3 -> guards flank north/south at -53.5, Z=-1.5 & +7.5 facing East 90°)
+            NpcSoldier("guard_barracks_north", "Cpl. Wael (Barracks Guard N)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                -53.5f, 0.05f, -1.5f, 90f, -53.5f, -1.5f, 90f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 0.72f, greetingLine = "Barracks Security: Residential quarters secure, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+            NpcSoldier("guard_barracks_south", "Pfc. Murad (Barracks Guard S)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                -53.5f, 0.05f, 7.5f, 90f, -53.5f, 7.5f, 90f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 1.68f, greetingLine = "Barracks Security: All clear at barracks gate, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+
+            // Dedicated Logistics Complex Gate (X=168, Z=74 -> guards flank left/right at 164.0 & 172.0, Z=70.8 facing North 180°)
+            NpcSoldier("guard_logistics_left", "Spc. Adel (Logistics Guard W)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                164.0f, 0.05f, 70.8f, 180f, 164.0f, 70.8f, 180f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 0.42f, greetingLine = "Logistics Security: Supply and stores yards secure, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+            NpcSoldier("guard_logistics_right", "Pvt. Fouad (Logistics Guard E)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                172.0f, 0.05f, 70.8f, 180f, 172.0f, 70.8f, 180f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 1.32f, greetingLine = "Logistics Security: Manifest checkpoint clear, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+
+            // Base Mosque Entrance (X=-159, Z=18 -> guards flank north/south outside portico at -155.8, Z=14.8 & 21.2 facing East 90°)
+            NpcSoldier("guard_mosque_north", "Pfc. Ammar (Mosque Guard N)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                -155.8f, 0.05f, 14.8f, 90f, -155.8f, 14.8f, 90f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 0.88f, greetingLine = "Mosque Security: Courtyard peaceful and secure, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+            NpcSoldier("guard_mosque_south", "Pvt. Bilal (Mosque Guard S)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                -155.8f, 0.05f, 21.2f, 90f, -155.8f, 21.2f, 90f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 1.75f, greetingLine = "Mosque Security: West annex entrance secure, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+
+            // West Annex Controlled Perimeter Gate (X=-204, Z=48 -> guards flank north/south at -201.2, Z=43.0 & 53.0 facing West -90°)
+            NpcSoldier("guard_west_gate_north", "Cpl. Zaki (West Gate Guard N)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                -201.2f, 0.05f, 43.0f, -90f, -201.2f, 43.0f, -90f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 0.61f, greetingLine = "West Annex Gate: Perimeter secure, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
+            NpcSoldier("guard_west_gate_south", "Pvt. Nader (West Gate Guard S)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
+                -201.2f, 0.05f, 53.0f, -90f, -201.2f, 53.0f, -90f, carriesWeaponProp = true, saluteEligible = true,
+                phaseOffset = 1.54f, greetingLine = "West Annex Gate: Perimeter checkpoint clear, Sir.",
+                unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true)
+        )
+        soldiers.addAll(update14FixedEntranceGuards)
+
         // Update 11: Apply distinct recognizable uniform identities to EVERY unit across the base
         // while preserving Chef/Medical clinical uniforms and officer leadership crests!
         for (s in soldiers) {
@@ -2079,6 +2182,10 @@ class NpcSoldierManager {
             if (lunchActive && lunchRoutine.isLunchParticipant(npc) && npc.lunchState != NpcLunchState.NORMAL_DUTY) {
                 continue
             }
+            // Update 14: Respectful Base Mosque prayer is driven directly by DailySoldierLifeCoordinator (zero AI conflict)
+            if (npc.state == NpcState.PRAYING) {
+                continue
+            }
 
             // Performance optimization during live Main Menu: skip distant indoor-only specialists unseen from exterior camera
             if (isMainMenuMode && isIndoorOnlyRole(npc.role)) {
@@ -2121,7 +2228,8 @@ class NpcSoldierManager {
                 colliders = colliders,
                 vehicles = vehicles,
                 doors = doors,
-                allowSalute = !isMainMenuMode
+                allowSalute = !isMainMenuMode,
+                isNightTime = isNightTime
             ) { salutingNpc ->
                 lastSaluteEventText = salutingNpc.greetingLine
                 lastSaluteTimestamp = worldTime
@@ -2129,6 +2237,12 @@ class NpcSoldierManager {
             }
         }
     }
+
+    /** Returns all 14 permanent fixed entrance security guards (2 per designated major entrance). */
+    fun fixedEntranceGuards(): List<NpcSoldier> = soldiers.filter { it.isFixedEntranceGuard }
+
+    /** Returns all designated night-shift security patrol soldiers. */
+    fun nightPatrolSoldiers(): List<NpcSoldier> = soldiers.filter { it.role == NpcRole.NIGHT_SECURITY_PATROL }
 
     private fun isIndoorOnlyRole(role: NpcRole): Boolean = when (role) {
         NpcRole.RADAR_OPERATOR,

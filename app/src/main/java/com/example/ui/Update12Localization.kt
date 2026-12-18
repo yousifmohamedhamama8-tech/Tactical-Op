@@ -110,6 +110,7 @@ data class Update12Strings(
         DailyRoutinePhase.MORNING_PARADE -> if (isAr) "الطابور الصباحي" else "Morning Parade"
         DailyRoutinePhase.MIDDAY_TRAINING -> if (isAr) "التدريب الميداني (٥ مجموعات)" else "Midday Training (5 Groups)"
         DailyRoutinePhase.AFTERNOON_MEALS_AND_REST -> if (isAr) "الغداء والراحة" else "Meals & Rest"
+        DailyRoutinePhase.EVENING_PRAYER -> if (isAr) "صلاة العصر والمسجد" else "Mosque Prayer"
         DailyRoutinePhase.EVENING_DUTIES -> if (isAr) "المهام المسائية والرياضة" else "Evening Duties"
         DailyRoutinePhase.NIGHT_BARRACKS -> if (isAr) "روتين الثكنات الليلي" else "Night Barracks Routine"
     }

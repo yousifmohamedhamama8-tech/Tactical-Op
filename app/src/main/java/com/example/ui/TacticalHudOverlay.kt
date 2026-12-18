@@ -991,26 +991,42 @@ private fun TacticalMinimap(
     ) {
         Box(modifier = Modifier.fillMaxSize().padding(6.dp)) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val pad = 6.dp.toPx()
+                val pad = 5.dp.toPx()
                 val mapW = size.width - pad * 2
                 val mapH = size.height - pad * 2
-                val worldW = BaseSectorsMetadata.BASE_HALF_W * 2f // 280
-                val worldH = BaseSectorsMetadata.BASE_HALF_D * 2f // 240
+                // Update 14: Dynamically frame either Expanded Base (when inside/near base) or Full Regional World (when exploring outside city/towns)
+                val inOutsideWorld = snapshot.playerZ > 155f || snapshot.playerZ < -140f || snapshot.playerX < -220f || snapshot.playerX > 295f
+                val minX = if (inOutsideWorld) -420f else -212f
+                val maxX = if (inOutsideWorld) 420f else 288f
+                val minZ = if (inOutsideWorld) -310f else -128f
+                val maxZ = if (inOutsideWorld) 585f else 156f
 
-                fun wxToMx(wx: Float) = pad + ((wx + BaseSectorsMetadata.BASE_HALF_W) / worldW) * mapW
-                fun wzToMz(wz: Float) = pad + ((wz + BaseSectorsMetadata.BASE_HALF_D) / worldH) * mapH
+                fun wxToMx(wx: Float) = pad + ((wx - minX) / (maxX - minX)).coerceIn(0f, 1f) * mapW
+                fun wzToMz(wz: Float) = pad + ((wz - minZ) / (maxZ - minZ)).coerceIn(0f, 1f) * mapH
 
-                // Perimeter wall outline
+                // Map backdrop
                 drawRect(
-                    color = Color(0xFF1E2823),
+                    color = Color(0xFF141D19),
                     topLeft = Offset(pad, pad),
                     size = Size(mapW, mapH)
                 )
+
+                // Expanded Update 14 Base Perimeter (West Annex -204..-140, Core -140..140, East Airfield & Logistics 140..280)
                 drawRect(
-                    color = TacticalBorder,
-                    topLeft = Offset(pad, pad),
-                    size = Size(mapW, mapH),
-                    style = Stroke(width = 1.5.dp.toPx())
+                    color = Color(0xFF1F2B25),
+                    topLeft = Offset(wxToMx(-204f), wzToMz(-120f)),
+                    size = Size((wxToMx(280f) - wxToMx(-204f)).coerceAtLeast(4f), (wzToMz(120f) - wzToMz(-120f)).coerceAtLeast(4f))
+                )
+                drawRect(
+                    color = Color(0xFF23322A),
+                    topLeft = Offset(wxToMx(140f), wzToMz(68f)),
+                    size = Size((wxToMx(280f) - wxToMx(140f)).coerceAtLeast(3f), (wzToMz(146f) - wzToMz(68f)).coerceAtLeast(3f))
+                )
+                drawRect(
+                    color = DesertGold.copy(alpha = 0.65f),
+                    topLeft = Offset(wxToMx(-204f), wzToMz(-120f)),
+                    size = Size((wxToMx(280f) - wxToMx(-204f)).coerceAtLeast(4f), (wzToMz(120f) - wzToMz(-120f)).coerceAtLeast(4f)),
+                    style = Stroke(width = 1.2.dp.toPx())
                 )
 
                 // Sector zone colored blocks
@@ -1022,31 +1038,54 @@ private fun TacticalMinimap(
                     val b = wzToMz(s.maxZ)
                     val isCurrent = (s.id == snapshot.currentSector.id)
                     drawRect(
-                        color = Color(s.colorArgb).copy(alpha = if (isCurrent) 0.55f else 0.24f),
+                        color = Color(s.colorArgb).copy(alpha = if (isCurrent) 0.58f else 0.26f),
                         topLeft = Offset(l, t),
                         size = Size((r - l).coerceAtLeast(2f), (b - t).coerceAtLeast(2f))
                     )
                 }
 
-                // Main road arteries
+                // Base Mosque landmark in West Annex (-168, 18)
+                drawCircle(color = Color(0xFFE6C86E), radius = 2.6.dp.toPx(), center = Offset(wxToMx(-168f), wzToMz(18f)))
+
+                // Main road arteries + regional highways when outside
                 val roadCol = Color(0xFF6B7772)
-                drawLine(roadCol, Offset(wxToMx(0f), wzToMz(120f)), Offset(wxToMx(0f), wzToMz(-38f)), strokeWidth = 2.5f)
-                drawLine(roadCol, Offset(wxToMx(-130f), wzToMz(48f)), Offset(wxToMx(130f), wzToMz(48f)), strokeWidth = 2.2f)
-                drawLine(roadCol, Offset(wxToMx(-130f), wzToMz(-44f)), Offset(wxToMx(130f), wzToMz(-44f)), strokeWidth = 2.2f)
-                drawLine(roadCol, Offset(wxToMx(-44f), wzToMz(-44f)), Offset(wxToMx(-44f), wzToMz(48f)), strokeWidth = 1.8f)
-                drawLine(roadCol, Offset(wxToMx(44f), wzToMz(-44f)), Offset(wxToMx(44f), wzToMz(48f)), strokeWidth = 1.8f)
+                drawLine(roadCol, Offset(wxToMx(0f), wzToMz(if (inOutsideWorld) 560f else 150f)), Offset(wxToMx(0f), wzToMz(-38f)), strokeWidth = 2.0f)
+                drawLine(roadCol, Offset(wxToMx(-196f), wzToMz(48f)), Offset(wxToMx(270f), wzToMz(48f)), strokeWidth = 1.8f)
+                drawLine(roadCol, Offset(wxToMx(-130f), wzToMz(-44f)), Offset(wxToMx(130f), wzToMz(-44f)), strokeWidth = 1.6f)
+                if (inOutsideWorld) {
+                    // Regional E-W highway, Al-Manara City districts & 5 towns
+                    drawLine(roadCol, Offset(wxToMx(-190f), wzToMz(255f)), Offset(wxToMx(360f), wzToMz(255f)), strokeWidth = 1.6f)
+                    drawLine(roadCol, Offset(wxToMx(-245f), wzToMz(420f)), Offset(wxToMx(245f), wzToMz(420f)), strokeWidth = 1.6f)
+                    for (d in com.example.world.WorldExpansionTownsBuilder.CITY_DISTRICTS) {
+                        val dc = when (d.kind) {
+                            com.example.world.OutsideCityDistrictKind.RESIDENTIAL -> Color(0x6678B486)
+                            com.example.world.OutsideCityDistrictKind.COMMERCIAL -> Color(0x66E0B45A)
+                            com.example.world.OutsideCityDistrictKind.INDUSTRIAL -> Color(0x66B08E6B)
+                            com.example.world.OutsideCityDistrictKind.PUBLIC_CIVIC -> Color(0x664BC4A8)
+                            com.example.world.OutsideCityDistrictKind.COUNTRYSIDE_NATURAL -> Color(0x553B8B46)
+                        }
+                        drawRect(
+                            color = dc,
+                            topLeft = Offset(wxToMx(d.minX), wzToMz(d.minZ)),
+                            size = Size((wxToMx(d.maxX) - wxToMx(d.minX)).coerceAtLeast(3f), (wzToMz(d.maxZ) - wzToMz(d.minZ)).coerceAtLeast(3f))
+                        )
+                    }
+                    for (town in com.example.world.WorldExpansionTownsBuilder.TOWNS) {
+                        drawCircle(color = TacticalCyan.copy(alpha = 0.8f), radius = 2.5.dp.toPx(), center = Offset(wxToMx(town.cx), wzToMz(town.cz)))
+                    }
+                }
 
                 // Player marker & camera FOV cone
-                val px = wxToMx(snapshot.playerX.coerceIn(-140f, 140f))
-                val pz = wzToMz(snapshot.playerZ.coerceIn(-120f, 120f))
+                val px = wxToMx(snapshot.playerX)
+                val pz = wzToMz(snapshot.playerZ)
                 val camRad = snapshot.cameraYawDeg * (PI / 180.0)
                 val fx = sin(camRad).toFloat()
                 val fz = cos(camRad).toFloat()
                 val rx = -fz
                 val rz = fx
 
-                val coneLen = 16.dp.toPx()
-                val coneHalfW = 9.dp.toPx()
+                val coneLen = 15.dp.toPx()
+                val coneHalfW = 8.dp.toPx()
                 val conePath = Path().apply {
                     moveTo(px, pz)
                     lineTo(px + fx * coneLen + rx * coneHalfW, pz + fz * coneLen + rz * coneHalfW)
@@ -1054,8 +1093,8 @@ private fun TacticalMinimap(
                     close()
                 }
                 drawPath(conePath, color = DesertGold.copy(alpha = 0.34f))
-                drawCircle(color = DesertGold, radius = 3.6.dp.toPx(), center = Offset(px, pz))
-                drawCircle(color = Color.White, radius = 1.5.dp.toPx(), center = Offset(px, pz))
+                drawCircle(color = DesertGold, radius = 3.4.dp.toPx(), center = Offset(px, pz))
+                drawCircle(color = Color.White, radius = 1.4.dp.toPx(), center = Offset(px, pz))
             }
 
             val strings = LocalAppStrings.current
@@ -1134,24 +1173,30 @@ private fun CompactFloatingMinimapPanel(
                     val pad = 4.dp.toPx()
                     val mapW = size.width - pad * 2
                     val mapH = size.height - pad * 2
-                    val minX = -220f
-                    val maxX = 250f
-                    val minZ = -170f
-                    val maxZ = 290f
+                    // Update 14 Expanded World Map bounds covering Expanded Base + Al-Manara City + all 5 Towns
+                    val minX = -420f
+                    val maxX = 420f
+                    val minZ = -310f
+                    val maxZ = 585f
                     fun wx(x: Float) = pad + ((x - minX) / (maxX - minX)).coerceIn(0f, 1f) * mapW
                     fun wz(z: Float) = pad + ((z - minZ) / (maxZ - minZ)).coerceIn(0f, 1f) * mapH
 
-                    // Base Perimeter Box
+                    // Expanded Military Base Perimeter (West Annex -204..+280 East Airfield/Logistics)
                     drawRect(
                         color = Color(0xFF21302A),
-                        topLeft = Offset(wx(-140f), wz(-120f)),
-                        size = Size(wx(140f) - wx(-140f), wz(120f) - wz(-120f))
+                        topLeft = Offset(wx(-204f), wz(-120f)),
+                        size = Size(wx(280f) - wx(-204f), wz(120f) - wz(-120f))
                     )
                     drawRect(
-                        color = DesertGold.copy(alpha = 0.65f),
-                        topLeft = Offset(wx(-140f), wz(-120f)),
-                        size = Size(wx(140f) - wx(-140f), wz(120f) - wz(-120f)),
-                        style = Stroke(width = 1.4.dp.toPx())
+                        color = Color(0x88E59A38),
+                        topLeft = Offset(wx(144f), wz(70f)),
+                        size = Size((wx(276f) - wx(144f)).coerceAtLeast(4f), (wz(144f) - wz(70f)).coerceAtLeast(4f))
+                    )
+                    drawRect(
+                        color = DesertGold.copy(alpha = 0.72f),
+                        topLeft = Offset(wx(-204f), wz(-120f)),
+                        size = Size(wx(280f) - wx(-204f), wz(120f) - wz(-120f)),
+                        style = Stroke(width = 1.3.dp.toPx())
                     )
 
                     // Base sectors
@@ -1167,24 +1212,36 @@ private fun CompactFloatingMinimapPanel(
                             size = Size((r - l).coerceAtLeast(2f), (b - t).coerceAtLeast(2f))
                         )
                     }
+                    // Base Mosque landmark in West Annex (-168, 18)
+                    drawCircle(color = Color(0xFFE6C86E), radius = 3.0.dp.toPx(), center = Offset(wx(-168f), wz(18f)))
 
-                    // Dedicated Logistics Storage Complex (East-South Industrial Logistics Apron)
-                    drawRect(
-                        color = Color(0x88E59A38),
-                        topLeft = Offset(wx(152f), wz(74f)),
-                        size = Size((wx(218f) - wx(152f)).coerceAtLeast(4f), (wz(128f) - wz(74f)).coerceAtLeast(4f))
-                    )
+                    // Update 14 Al-Manara Outside City (5 color-coded districts)
+                    for (d in com.example.world.WorldExpansionTownsBuilder.CITY_DISTRICTS) {
+                        val dc = when (d.kind) {
+                            com.example.world.OutsideCityDistrictKind.RESIDENTIAL -> Color(0x7778B486)
+                            com.example.world.OutsideCityDistrictKind.COMMERCIAL -> Color(0x77E0B45A)
+                            com.example.world.OutsideCityDistrictKind.INDUSTRIAL -> Color(0x77B08E6B)
+                            com.example.world.OutsideCityDistrictKind.PUBLIC_CIVIC -> Color(0x774BC4A8)
+                            com.example.world.OutsideCityDistrictKind.COUNTRYSIDE_NATURAL -> Color(0x553B8B46)
+                        }
+                        drawRect(
+                            color = dc,
+                            topLeft = Offset(wx(d.minX), wz(d.minZ)),
+                            size = Size((wx(d.maxX) - wx(d.minX)).coerceAtLeast(4f), (wz(d.maxZ) - wz(d.minZ)).coerceAtLeast(4f))
+                        )
+                    }
 
-                    // Regional Highways & 3 Surrounding Towns
+                    // Regional Highways connecting Base, Al-Manara City & all 5 Towns
                     val hwyCol = Color(0xFF7D8C85)
-                    drawLine(hwyCol, Offset(wx(0f), wz(120f)), Offset(wx(0f), wz(265f)), strokeWidth = 2.4f)
-                    drawLine(hwyCol, Offset(wx(-170f), wz(255f)), Offset(wx(170f), wz(255f)), strokeWidth = 2.2f)
-                    drawLine(hwyCol, Offset(wx(-145f), wz(255f)), Offset(wx(-145f), wz(-148f)), strokeWidth = 2.0f)
-                    drawLine(hwyCol, Offset(wx(-145f), wz(-148f)), Offset(wx(-188f), wz(-148f)), strokeWidth = 2.0f)
+                    drawLine(hwyCol, Offset(wx(0f), wz(120f)), Offset(wx(0f), wz(565f)), strokeWidth = 2.2f)
+                    drawLine(hwyCol, Offset(wx(-190f), wz(255f)), Offset(wx(365f), wz(255f)), strokeWidth = 1.9f)
+                    drawLine(hwyCol, Offset(wx(-245f), wz(420f)), Offset(wx(245f), wz(420f)), strokeWidth = 1.9f)
+                    drawLine(hwyCol, Offset(wx(-212f), wz(255f)), Offset(wx(-212f), wz(-148f)), strokeWidth = 1.6f)
+                    drawLine(hwyCol, Offset(wx(180f), wz(-120f)), Offset(wx(180f), wz(-275f)), strokeWidth = 1.6f)
 
-                    // Town beacons
-                    for ((tx, tz) in listOf(-168f to 250f, 165f to 265f, -188f to -148f)) {
-                        drawCircle(color = TacticalCyan.copy(alpha = 0.85f), radius = 4.2.dp.toPx(), center = Offset(wx(tx), wz(tz)))
+                    // All 5 Connected Town Beacons
+                    for (town in com.example.world.WorldExpansionTownsBuilder.TOWNS) {
+                        drawCircle(color = TacticalCyan.copy(alpha = 0.88f), radius = 3.4.dp.toPx(), center = Offset(wx(town.cx), wz(town.cz)))
                     }
 
                     // Player marker & heading cone
@@ -1195,8 +1252,8 @@ private fun CompactFloatingMinimapPanel(
                     val fz = cos(camRad).toFloat()
                     val rx = -fz
                     val rz = fx
-                    val coneLen = 18.dp.toPx()
-                    val coneHalfW = 10.dp.toPx()
+                    val coneLen = 16.dp.toPx()
+                    val coneHalfW = 9.dp.toPx()
                     val conePath = Path().apply {
                         moveTo(px, pz)
                         lineTo(px + fx * coneLen + rx * coneHalfW, pz + fz * coneLen + rz * coneHalfW)
@@ -1204,8 +1261,8 @@ private fun CompactFloatingMinimapPanel(
                         close()
                     }
                     drawPath(conePath, color = DesertGold.copy(alpha = 0.38f))
-                    drawCircle(color = DesertGold, radius = 4.2.dp.toPx(), center = Offset(px, pz))
-                    drawCircle(color = Color.White, radius = 1.8.dp.toPx(), center = Offset(px, pz))
+                    drawCircle(color = DesertGold, radius = 3.8.dp.toPx(), center = Offset(px, pz))
+                    drawCircle(color = Color.White, radius = 1.6.dp.toPx(), center = Offset(px, pz))
                 }
                 Text(
                     text = strings.minimapNorth,

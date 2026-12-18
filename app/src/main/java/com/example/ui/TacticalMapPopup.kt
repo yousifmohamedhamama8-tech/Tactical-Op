@@ -149,7 +149,11 @@ fun TacticalMapPopup(
             MapBuildingFootprint(208f, -34f, 112f, 20f, Color(0xFF3E4C59), "RWY 09/27"),
             MapBuildingFootprint(156f, -14f, 10f, 10f, Color(0xFF56A8E8), "ATC"),
             MapBuildingFootprint(246f, 8f, 24f, 22f, Color(0xFF5694D6), "HANGAR"),
-            MapBuildingFootprint(184f, 16f, 22f, 22f, Color(0xFF4F82B8), "HELIPAD")
+            MapBuildingFootprint(184f, 16f, 22f, 22f, Color(0xFF4F82B8), "HELIPAD"),
+            // Update 14: Base Mosque (West Annex) & Dedicated Logistics Complex (East Expansion)
+            MapBuildingFootprint(-168f, 18f, 18f, 16f, Color(0xFFE6C86E), "MOSQUE"),
+            MapBuildingFootprint(168f, 88f, 26f, 18f, Color(0xFFE59A38), "SUP WH"),
+            MapBuildingFootprint(204f, 112f, 26f, 18f, Color(0xFFD97236), "MIL WH")
         )
     }
 
@@ -298,13 +302,13 @@ fun TacticalMapPopup(
                         ) {
                             Box(modifier = Modifier.fillMaxSize()) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
-                                    // World bounds: X in [-125 .. +275] (span 400), Z in [-120 .. +135] (span 255)
-                                    val worldMinX = -125f
-                                    val worldSpanX = 400f
-                                    val worldMinZ = -120f
-                                    val worldSpanZ = 255f
+                                    // Update 14 Expanded World bounds: X in [-440..+440] (880m), Z in [-320..+590] (910m)
+                                    val worldMinX = -440f
+                                    val worldSpanX = 880f
+                                    val worldMinZ = -320f
+                                    val worldSpanZ = 910f
 
-                                    val baseScale = minOf(size.width / worldSpanX, size.height / worldSpanZ) * 0.92f
+                                    val baseScale = minOf(size.width / worldSpanX, size.height / worldSpanZ) * 0.94f
                                     val scale = baseScale * zoom
                                     val originX = size.width * 0.5f + panX - (worldMinX + worldSpanX * 0.5f) * scale
                                     val originY = size.height * 0.5f + panY - (worldMinZ + worldSpanZ * 0.5f) * scale
@@ -314,55 +318,85 @@ fun TacticalMapPopup(
 
                                     // Tactical grid lines
                                     val gridColor = Color(0x2246C8C8)
-                                    var gx = -120f
-                                    while (gx <= 280f) {
-                                        val p1 = toScreen(gx, -120f)
-                                        val p2 = toScreen(gx, 130f)
-                                        drawLine(gridColor, p1, p2, strokeWidth = 1f)
-                                        gx += 40f
+                                    var gx = -400f
+                                    while (gx <= 440f) {
+                                        drawLine(gridColor, toScreen(gx, -320f), toScreen(gx, 590f), strokeWidth = 1f)
+                                        gx += 80f
                                     }
-                                    var gz = -120f
-                                    while (gz <= 130f) {
-                                        val p1 = toScreen(-125f, gz)
-                                        val p2 = toScreen(275f, gz)
-                                        drawLine(gridColor, p1, p2, strokeWidth = 1f)
-                                        gz += 40f
+                                    var gz = -320f
+                                    while (gz <= 590f) {
+                                        drawLine(gridColor, toScreen(-440f, gz), toScreen(440f, gz), strokeWidth = 1f)
+                                        gz += 80f
                                     }
 
-                                    // Base perimeter boundary
-                                    val pTL = toScreen(-116f, -112f)
-                                    val pBR = toScreen(268f, 118f)
+                                    // Expanded Update 14 Military Base Perimeter (West Annex -204 to East Airfield/Logistics +280)
+                                    val pTL = toScreen(-204f, -120f)
+                                    val pBR = toScreen(280f, 146f)
                                     drawRect(
-                                        color = DesertGold.copy(alpha = 0.35f),
+                                        color = Color(0xFF1A2821),
+                                        topLeft = pTL,
+                                        size = Size(pBR.x - pTL.x, pBR.y - pTL.y)
+                                    )
+                                    drawRect(
+                                        color = DesertGold.copy(alpha = 0.55f),
                                         topLeft = pTL,
                                         size = Size(pBR.x - pTL.x, pBR.y - pTL.y),
                                         style = Stroke(width = 1.6f)
                                     )
 
-                                    // Main N-S and E-W roads
-                                    val roadColor = Color(0xFF28332E)
-                                    drawLine(roadColor, toScreen(0f, -108f), toScreen(0f, 118f), strokeWidth = 9f * zoom)
-                                    drawLine(roadColor, toScreen(-108f, 4f), toScreen(240f, 4f), strokeWidth = 8f * zoom)
-                                    drawLine(roadColor, toScreen(-104f, -52f), toScreen(148f, -52f), strokeWidth = 6f * zoom)
-                                    drawLine(roadColor, toScreen(140f, -50f), toScreen(140f, 60f), strokeWidth = 6f * zoom)
+                                    // Al-Manara Outside City (5 Connected Districts)
+                                    for (d in com.example.world.WorldExpansionTownsBuilder.CITY_DISTRICTS) {
+                                        val dc = when (d.kind) {
+                                            com.example.world.OutsideCityDistrictKind.RESIDENTIAL -> Color(0x5578B486)
+                                            com.example.world.OutsideCityDistrictKind.COMMERCIAL -> Color(0x55E0B45A)
+                                            com.example.world.OutsideCityDistrictKind.INDUSTRIAL -> Color(0x55B08E6B)
+                                            com.example.world.OutsideCityDistrictKind.PUBLIC_CIVIC -> Color(0x554BC4A8)
+                                            com.example.world.OutsideCityDistrictKind.COUNTRYSIDE_NATURAL -> Color(0x443B8B46)
+                                        }
+                                        val tl = toScreen(d.minX, d.minZ)
+                                        val br = toScreen(d.maxX, d.maxZ)
+                                        drawRoundRect(
+                                            color = dc,
+                                            topLeft = tl,
+                                            size = Size((br.x - tl.x).coerceAtLeast(4f), (br.y - tl.y).coerceAtLeast(4f)),
+                                            cornerRadius = CornerRadius(4f, 4f)
+                                        )
+                                    }
+
+                                    // Base & Regional Highway Network
+                                    val roadColor = Color(0xFF394942)
+                                    drawLine(roadColor, toScreen(0f, -108f), toScreen(0f, 565f), strokeWidth = 5f * zoom)
+                                    drawLine(roadColor, toScreen(-200f, 48f), toScreen(270f, 48f), strokeWidth = 4f * zoom)
+                                    drawLine(roadColor, toScreen(-130f, -44f), toScreen(148f, -44f), strokeWidth = 3.5f * zoom)
+                                    drawLine(roadColor, toScreen(-195f, 255f), toScreen(370f, 255f), strokeWidth = 4.5f * zoom)
+                                    drawLine(roadColor, toScreen(-250f, 420f), toScreen(250f, 420f), strokeWidth = 4.5f * zoom)
+                                    drawLine(roadColor, toScreen(-212f, -148f), toScreen(-212f, 255f), strokeWidth = 3.5f * zoom)
+                                    drawLine(roadColor, toScreen(180f, -120f), toScreen(180f, -275f), strokeWidth = 3.5f * zoom)
+
+                                    // All 5 Connected Towns
+                                    for (town in com.example.world.WorldExpansionTownsBuilder.TOWNS) {
+                                        val tc = toScreen(town.cx, town.cz)
+                                        drawCircle(color = TacticalCyan.copy(alpha = 0.25f), radius = town.radius * scale * 0.72f, center = tc)
+                                        drawCircle(color = TacticalCyan, radius = 4.5f * zoom.coerceAtLeast(1f), center = tc)
+                                    }
 
                                     // Buildings & Facilities
                                     buildings.forEach { b ->
                                         val tl = toScreen(b.x - b.w * 0.5f, b.z - b.d * 0.5f)
-                                        val rw = b.w * scale
-                                        val rd = b.d * scale
+                                        val rw = (b.w * scale).coerceAtLeast(3f)
+                                        val rd = (b.d * scale).coerceAtLeast(3f)
                                         drawRoundRect(
-                                            color = b.color.copy(alpha = 0.72f),
+                                            color = b.color.copy(alpha = 0.78f),
                                             topLeft = tl,
                                             size = Size(rw, rd),
-                                            cornerRadius = CornerRadius(3f, 3f)
+                                            cornerRadius = CornerRadius(2f, 2f)
                                         )
                                         drawRoundRect(
                                             color = b.color,
                                             topLeft = tl,
                                             size = Size(rw, rd),
-                                            cornerRadius = CornerRadius(3f, 3f),
-                                            style = Stroke(width = 1.1f)
+                                            cornerRadius = CornerRadius(2f, 2f),
+                                            style = Stroke(width = 1.0f)
                                         )
                                     }
 

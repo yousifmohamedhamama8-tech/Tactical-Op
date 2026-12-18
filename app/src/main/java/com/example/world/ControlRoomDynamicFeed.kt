@@ -18,7 +18,8 @@ enum class ControlRoomScreenKind {
     EQUIPMENT,
     MAINTENANCE,
     BASE_ACTIVITY,
-    COMMUNICATIONS
+    COMMUNICATIONS,
+    RADAR_TRACKING
 }
 
 enum class ScreenStatusTone {
@@ -126,6 +127,7 @@ object ControlRoomDynamicFeed {
             ControlRoomScreenKind.MAINTENANCE -> buildMaintenanceScreen(state, isAr)
             ControlRoomScreenKind.BASE_ACTIVITY -> buildBaseActivityScreen(state, isAr)
             ControlRoomScreenKind.COMMUNICATIONS -> buildCommunicationsScreen(state, isAr)
+            ControlRoomScreenKind.RADAR_TRACKING -> buildRadarTrackingScreen(state, isAr)
         }
     }
 
@@ -137,6 +139,66 @@ object ControlRoomDynamicFeed {
         WorldTimePeriod.SUNSET -> if (isAr) "الغروب" else "SUNSET"
         WorldTimePeriod.EVENING -> if (isAr) "المساء" else "EVENING"
         WorldTimePeriod.NIGHT -> if (isAr) "الليل" else "NIGHT"
+    }
+
+    /**
+     * Update 14 Part 2 §6: Fictional Radar-Style Command HQ Wall Display (animated circular sweep,
+     * fictional perimeter/airfield/convoy monitoring — strictly non-operational simulation visuals).
+     */
+    private fun buildRadarTrackingScreen(s: ControlRoomLiveState, isAr: Boolean): ScreenDocument {
+        val sweepDeg = ((s.rotationTick * 37) % 360)
+        val isNight = s.nightRoutinePhase != NightRoutinePhase.DAYTIME
+        val kpis = if (isAr) {
+            listOf(
+                "نطاق المسح" to "360°",
+                "زاوية الرادار" to "${sweepDeg}°",
+                "حالة المطار" to if (s.airfieldAirborne) "مروحية محلقة" else "مهبط جاهز",
+                "الحماية" to if (isNight) "مناوبة ليلية" else "نهار مستقر"
+            )
+        } else {
+            listOf(
+                "SCAN ARC" to "360°",
+                "BEAM AZIMUTH" to "${sweepDeg}°",
+                "AIRFIELD" to if (s.airfieldAirborne) "HELI AIRBORNE" else "PAD READY",
+                "PERIMETER" to if (isNight) "NIGHT WATCH" else "DAY CLEAR"
+            )
+        }
+        val rows = if (isAr) {
+            listOf(
+                ScreenRow(listOf("قطاع الشمال", "برج القيادة + المقر", "آمن"), ScreenStatusTone.OK),
+                ScreenRow(listOf("الملحق الغربي", "المسجد + البوابة الغربية", "مستقر"), ScreenStatusTone.ACTIVE),
+                ScreenRow(listOf("القطاع الشرقي", "المطار + المستودعات", if (s.airfieldAirborne) "نشط" else "جاهز"), ScreenStatusTone.INFO),
+                ScreenRow(listOf("قوافل الإمداد", "مركبات لوجستية متحركة", "قيد الرصد"), ScreenStatusTone.OK),
+                ScreenRow(listOf("مدينة المنارة", "الطرق الإقليمية الخمسة", "حركة طبيعية"), ScreenStatusTone.OK)
+            )
+        } else {
+            listOf(
+                ScreenRow(listOf("NORTH SECTOR", "Command HQ & Towers", "CLEAR"), ScreenStatusTone.OK),
+                ScreenRow(listOf("WEST ANNEX", "Base Mosque & West Gate", "SECURED"), ScreenStatusTone.ACTIVE),
+                ScreenRow(listOf("EAST SECTOR", "Airfield & Logistics Hub", if (s.airfieldAirborne) "AIRBORNE" else "NOMINAL"), ScreenStatusTone.INFO),
+                ScreenRow(listOf("CONVOY NET", "Active Supply & Stores", "TRACKING"), ScreenStatusTone.OK),
+                ScreenRow(listOf("AL-MANARA", "5 Regional Town Corridors", "NORMAL"), ScreenStatusTone.OK)
+            )
+        }
+        val footer = if (isAr) {
+            "${s.worldClockFormatted} — رادار المراقبة الافتراضي نشط · المسح الدوري ${sweepDeg}° · جميع القطاعات مؤمنة"
+        } else {
+            "${s.worldClockFormatted} — FICTIONAL BASE RADAR DISPLAY ACTIVE · SWEEP ${sweepDeg}° · ALL SECTORS NOMINAL"
+        }
+        val rev = "RAD|$isAr|${s.worldClockFormatted}|$sweepDeg|$isNight|${s.airfieldAirborne}|${s.gateApprovedCount}"
+        return ScreenDocument(
+            kind = ControlRoomScreenKind.RADAR_TRACKING,
+            isRtl = isAr,
+            headerTitle = if (isAr) "رادار المراقبة — مقر القيادة" else "COMMAND HQ RADAR DISPLAY",
+            headerBadge = if (isAr) "مسح حي" else "SCANNING",
+            timestamp = "${s.worldClockFormatted} · ${periodLabel(s.worldTimePeriod, isAr)}",
+            accentRgb = 0x3CE896,
+            kpiPairs = kpis,
+            columnHeaders = if (isAr) listOf("القطاع", "التغطية", "الحالة") else listOf("SECTOR", "COVERAGE", "STATUS"),
+            rows = rows,
+            footerTicker = footer,
+            revisionKey = rev
+        )
     }
 
     private fun buildOverviewScreen(s: ControlRoomLiveState, isAr: Boolean): ScreenDocument {

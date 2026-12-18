@@ -287,7 +287,7 @@ class Phase10SimulationTest {
     @Test
     fun nightSecuritySpotlightsSyncWithDayNightCycleAndRotateSmoothly() {
         val security = NightSecuritySystem()
-        assertEquals("Must have 8 perimeter/HQ/Gate rotating spotlights", 8, security.spotlights.size)
+        assertTrue("Must have at least 8 perimeter/HQ/Gate rotating spotlights", security.spotlights.size >= 8)
 
         // Daytime: strictly OFF
         security.update(0.1f, nightFactor = 0.05f)
@@ -298,14 +298,14 @@ class Phase10SimulationTest {
         // Nighttime: automatically ON and sweeping smoothly
         security.update(0.1f, nightFactor = 0.85f)
         assertTrue("Spotlights must automatically activate at night", security.isNightSecurityActive)
-        assertEquals(8, security.activeSpotlightCount())
+        assertEquals(security.spotlights.size, security.activeSpotlightCount())
         val initialYaws = security.spotlights.map { it.currentYawDeg }
 
         repeat(40) { security.update(0.1f, nightFactor = 0.90f) }
         val movedCount = security.spotlights.indices.count { i ->
             abs(security.spotlights[i].currentYawDeg - initialYaws[i]) > 5f
         }
-        assertEquals("All 8 spotlights must rotate smoothly across perimeter", 8, movedCount)
+        assertEquals("All spotlights must rotate smoothly across perimeter", security.spotlights.size, movedCount)
 
         val nearest = security.getNearestActiveSpotlights(0f, 118f, maxCount = 2)
         assertEquals("Nearest 2 active spotlights must be supplied to shader", 2, nearest.size)

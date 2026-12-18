@@ -318,9 +318,13 @@ class ControlRoomScreenRenderer {
             drawAlignedText(canvas, value, kpiValPaint, x0 + 8f, kpiTop + 23f, kpiW - 16f, align)
         }
 
-        // 4. Structured Data Table Header & Rows
-        val tableLeft = 14f
-        val tableRight = w - 14f
+        // 4. Structured Data Table Header & Rows (with live circular fictional Radar Scope for RADAR_TRACKING!)
+        val isRadarScreen = (doc.kind == ControlRoomScreenKind.RADAR_TRACKING)
+        if (isRadarScreen) {
+            drawRadarScopeWidget(canvas, doc, accentColor, isRtl)
+        }
+        val tableLeft = if (isRadarScreen && !isRtl) 218f else 14f
+        val tableRight = if (isRadarScreen && isRtl) (w - 218f) else (w - 14f)
         val tableW = tableRight - tableLeft
         val colCount = doc.columnHeaders.size.coerceAtLeast(1)
         val colWeights = computeColumnWeights(doc.kind, colCount)
@@ -408,6 +412,75 @@ class ControlRoomScreenRenderer {
         drawAlignedText(canvas, doc.footerTicker, footerPaint, 16f, 349f, w - 32f, footerAlign)
     }
 
+    /**
+     * Renders a crisp fictional circular radar scope with range rings, crosshairs,
+     * sweeping beam wedge, and simulated base perimeter/airfield/convoy blips.
+     */
+    private fun drawRadarScopeWidget(canvas: Canvas, doc: ScreenDocument, accentColor: Int, isRtl: Boolean) {
+        val cx = if (isRtl) (texWidth - 112f) else 112f
+        val cy = 234f
+        val radius = 88f
+
+        val scopeBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(7, 22, 16) }
+        val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.6f
+            color = accentColor
+            alpha = 135
+        }
+        val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeWidth = 1.2f
+            color = accentColor
+            alpha = 85
+        }
+        canvas.drawCircle(cx, cy, radius, scopeBg)
+        canvas.drawCircle(cx, cy, radius, ringPaint)
+        canvas.drawCircle(cx, cy, radius * 0.66f, ringPaint)
+        canvas.drawCircle(cx, cy, radius * 0.33f, ringPaint)
+        canvas.drawLine(cx - radius, cy, cx + radius, cy, gridPaint)
+        canvas.drawLine(cx, cy - radius, cx, cy + radius, gridPaint)
+
+        // Extract deterministic sweep azimuth from KPI or revision key
+        val sweepDeg = doc.kpiPairs.getOrNull(1)?.second?.filter { it.isDigit() }?.toFloatOrNull() ?: 45f
+        val sweepRect = RectF(cx - radius, cy - radius, cx + radius, cy + radius)
+        val wedgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = accentColor
+            alpha = 68
+        }
+        canvas.drawArc(sweepRect, sweepDeg - 90f - 34f, 34f, true, wedgePaint)
+
+        val beamRad = Math.toRadians((sweepDeg - 90f).toDouble())
+        val beamPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            strokeWidth = 2.6f
+            color = Color.rgb(168, 255, 206)
+        }
+        canvas.drawLine(
+            cx,
+            cy,
+            cx + cos(beamRad).toFloat() * radius,
+            cy + sin(beamRad).toFloat() * radius,
+            beamPaint
+        )
+
+        // Fictional base perimeter, mosque, airfield & logistics convoy tracking blips
+        val blipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(110, 255, 168) }
+        val blips = arrayOf(
+            -0.42f to 0.08f,   // West Annex & Mosque
+            0.52f to -0.14f,   // East Airfield
+            0.44f to 0.36f,    // Dedicated Logistics Complex
+            0.00f to 0.42f,    // Main Gate
+            -0.22f to 0.68f,   // South Convoy
+            0.28f to -0.58f    // North Ridge Outpost
+        )
+        for ((bx, bz) in blips) {
+            canvas.drawCircle(cx + bx * radius, cy + bz * radius, 4.2f, blipPaint)
+        }
+        // Central HQ reference marker
+        val centerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(255, 226, 98) }
+        canvas.drawCircle(cx, cy, 4.8f, centerPaint)
+    }
+
     private fun computeColumnWeights(kind: ControlRoomScreenKind, colCount: Int): FloatArray {
         return when (kind) {
             ControlRoomScreenKind.OVERVIEW -> floatArrayOf(0.28f, 0.50f, 0.22f)
@@ -416,6 +489,7 @@ class ControlRoomScreenRenderer {
             ControlRoomScreenKind.MAINTENANCE -> floatArrayOf(0.36f, 0.20f, 0.22f, 0.22f)
             ControlRoomScreenKind.BASE_ACTIVITY -> floatArrayOf(0.36f, 0.28f, 0.36f)
             ControlRoomScreenKind.COMMUNICATIONS -> floatArrayOf(0.14f, 0.23f, 0.63f)
+            ControlRoomScreenKind.RADAR_TRACKING -> floatArrayOf(0.30f, 0.46f, 0.24f)
         }.let { weights ->
             if (weights.size == colCount) weights else FloatArray(colCount) { 1f / colCount }
         }

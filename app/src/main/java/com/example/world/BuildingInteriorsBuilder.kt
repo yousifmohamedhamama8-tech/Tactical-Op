@@ -333,10 +333,10 @@ object BuildingInteriorsBuilder {
         // -------------------------------------------------------------------------
         val radarWallZ = -innerD * 0.46f
         mb.addBox(wx(0.5f, radarWallZ - 0.04f), floorY + 1.05f, wz(0.5f, radarWallZ - 0.04f), 5.6f, 2.35f, 0.16f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
-        // Register live animated HQ Radar Display screen (rendered by ControlRoomDynamicFeed with sweeping fictional radar!)
+        // Register live animated HQ Radar-Style Display screen (sweeping fictional circular radar + EN/AR telemetry!)
         controlRoomMonitors.add(
             ControlRoomMonitorMount(
-                screenKind = ControlRoomScreenKind.COMMUNICATIONS,
+                screenKind = ControlRoomScreenKind.RADAR_TRACKING,
                 cx = wx(0.5f, radarWallZ + 0.06f),
                 bottomY = floorY + 1.15f,
                 cz = wz(0.5f, radarWallZ + 0.06f),
@@ -348,6 +348,8 @@ object BuildingInteriorsBuilder {
         )
         // Radar Duty Watch Desk right in front of the Radar Display Area (clear entry aisle south of Z = -2.2)
         addDeskAndChair(mb, colliders, wx(0.5f, -3.5f), wz(0.5f, -3.5f), floorY, 3.8f, 1.05f, yawDeg, hasMonitor = true)
+        // Briefing log binder & communications handset on radar desk
+        mb.addBox(wx(1.45f, -3.5f), floorY + 0.79f, wz(1.45f, -3.5f), 0.42f, 0.04f, 0.30f, MaterialType.CONCRETE, 0.90f, 0.88f, 0.80f, yawDeg, 1f, LodTier.DETAIL)
         // Recessed floor cable tray connecting Radar Console to Operations Server Racks
         mb.addBox(wx(3.8f, -3.6f), floorY, wz(3.8f, -3.6f), 4.2f, 0.04f, 0.45f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
 

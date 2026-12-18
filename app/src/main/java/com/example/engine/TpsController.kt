@@ -277,6 +277,8 @@ class TpsController {
     private var doorReachTimer = 0f
     private var vehicleTransTimer = 0f
     private var saluteTimer = 0f
+    private var commanderInspectTimer = 0f
+    private var isWalkingBackward = false
     private var prevGroundY = 0f
     private var stairClimbHoldTimer = 0f
     private var lastClimbAscending = true
@@ -366,6 +368,7 @@ class TpsController {
     private val pendingDismissUnits = ArrayList<BaseUnitId>()
     private var pendingDismissAll = false
     @Volatile private var pendingPlayerSalute = false
+    @Volatile private var pendingCommanderInspect = false
 
     val isMissileVisibleInCanister: Boolean
         get() = launchPhase == LaunchSimPhase.COVER_OPENING ||
@@ -459,6 +462,10 @@ class TpsController {
 
     fun triggerPlayerSalute() {
         pendingPlayerSalute = true
+    }
+
+    fun triggerCommanderInspect() {
+        pendingCommanderInspect = true
     }
 
     fun consumeUnitCommands(
@@ -668,7 +675,10 @@ class TpsController {
     fun requestDismountTroops() { pendingDismountTroops = true }
     fun requestApproveGateInspection() { pendingApproveGate = true }
     fun requestDenyGateInspection() { pendingDenyGate = true }
-    fun requestInspectMorningFormation() { pendingInspectFormation = true }
+    fun requestInspectMorningFormation() {
+        pendingInspectFormation = true
+        pendingCommanderInspect = true
+    }
     fun requestTriggerMorningFormation() { pendingTriggerFormation = true }
 
     // --- Phase 03 Control Room & Maintenance Actions ---
@@ -1414,6 +1424,7 @@ class TpsController {
         if (doorReachTimer > 0f) doorReachTimer = (doorReachTimer - dt).coerceAtLeast(0f)
         if (vehicleTransTimer > 0f) vehicleTransTimer = (vehicleTransTimer - dt).coerceAtLeast(0f)
         if (saluteTimer > 0f) saluteTimer = (saluteTimer - dt).coerceAtLeast(0f)
+        if (commanderInspectTimer > 0f) commanderInspectTimer = (commanderInspectTimer - dt).coerceAtLeast(0f)
         if (stairClimbHoldTimer > 0f) stairClimbHoldTimer = (stairClimbHoldTimer - dt).coerceAtLeast(0f)
         if (muzzleFlashTimer > 0f) muzzleFlashTimer = (muzzleFlashTimer - dt).coerceAtLeast(0f)
         if (fireCooldown > 0f) fireCooldown = (fireCooldown - dt).coerceAtLeast(0f)
@@ -1428,6 +1439,16 @@ class TpsController {
             }
             audioEngine?.playSaluteSnap()
             pendingPlayerSalute = false
+        }
+        if (pendingCommanderInspect) {
+            commanderInspectTimer = 1.85f
+            if (hypot(joyX, joyY) < 0.25f) {
+                currentSpeedNorm = 0f
+                posture = PlayerPosture.STANDING
+                isAiming = false
+                isSprinting = false
+            }
+            pendingCommanderInspect = false
         }
 
         // 1. Discrete posture & weapon toggles
@@ -1546,6 +1567,10 @@ class TpsController {
         previousYawDeg = playerYawDeg
         val inputMag = hypot(joyX, joyY).coerceAtMost(1f)
         if (inputMag > 0.05f) {
+            if (inputMag > 0.20f) {
+                commanderInspectTimer = 0f
+                saluteTimer = 0f
+            }
             if (posture == PlayerPosture.SITTING) {
                 posture = PlayerPosture.STANDING
                 standUpTimer = 0.25f
@@ -1603,30 +1628,52 @@ class TpsController {
                     }
                 }
             }
+            val prevX = playerX
+            val prevZ = playerZ
             playerX = nextX
             playerZ = nextZ
 
-            // Face camera direction while aiming, otherwise face movement heading
-            val targetYaw = if (isAiming) cameraYawDeg else (atan2(nx.toDouble(), nz.toDouble()) * 180.0 / PI).toFloat()
+            // Update 14 Part 3 §6: Detect smooth backward stepping (slow back-step or aiming reverse)
+            // and tie walkCyclePhase directly to actual ground displacement so feet NEVER slide on walls or stops!
+            val actualStepDist = hypot(playerX - prevX, playerZ - prevZ)
+            val actualSpeedMps = if (dt > 0.0005f) actualStepDist / dt else 0f
+            val moveRatio = (actualSpeedMps / speed.coerceAtLeast(0.5f)).coerceIn(0f, 1.15f)
+            val backwardRequested = posture == PlayerPosture.STANDING &&
+                !isSprinting &&
+                joyY < -0.22f &&
+                abs(joyY) > abs(joyX) * 1.15f &&
+                (isAiming || inputMag < 0.58f)
+            isWalkingBackward = backwardRequested && actualSpeedMps > 0.25f
+
+            // Face camera direction while aiming or stepping backward; otherwise face movement heading smoothly
+            val targetYaw = if (isAiming || isWalkingBackward) {
+                cameraYawDeg
+            } else {
+                (atan2(nx.toDouble(), nz.toDouble()) * 180.0 / PI).toFloat()
+            }
             playerYawDeg = lerpAngleDeg(playerYawDeg, targetYaw, 1f - exp(-12f * dt))
 
             val targetNorm = when {
-                posture == PlayerPosture.CROUCHING -> inputMag * 0.52f
-                isSprinting -> inputMag
-                else -> inputMag * 0.70f
+                actualSpeedMps < 0.12f -> 0f
+                posture == PlayerPosture.CROUCHING -> (inputMag * moveRatio * 0.52f).coerceIn(0f, 0.55f)
+                isSprinting -> (inputMag * moveRatio).coerceIn(0f, 1f)
+                isWalkingBackward -> (inputMag * moveRatio * 0.58f).coerceIn(0f, 0.62f)
+                else -> (inputMag * moveRatio * 0.72f).coerceIn(0f, 0.85f)
             }
-            currentSpeedNorm += (targetNorm - currentSpeedNorm) * (1f - exp(-10f * dt))
+            currentSpeedNorm += (targetNorm - currentSpeedNorm) * (1f - exp(-12f * dt))
 
-            val cycleRate = when {
-                posture == PlayerPosture.CROUCHING -> 5.6f
-                isSprinting -> 11.4f
-                inputMag > 0.78f -> 9.0f
-                else -> 7.2f
+            // Stride-locked phase advancement: exact radians per meter walked (prevents foot skating)
+            val strideRadiansPerMeter = when {
+                posture == PlayerPosture.CROUCHING -> 2.05f
+                isSprinting -> 1.15f
+                isWalkingBackward -> 1.95f
+                inputMag > 0.78f -> 1.42f
+                else -> 1.68f
             }
-            walkCyclePhase += dt * cycleRate * inputMag
+            walkCyclePhase += actualStepDist * strideRadiansPerMeter
 
             val halfCycle = (walkCyclePhase / PI.toFloat()).toInt()
-            if (isGrounded && cameraMode == CameraMode.TPS_FOLLOW && halfCycle != lastFootstepHalfCycle) {
+            if (isGrounded && cameraMode == CameraMode.TPS_FOLLOW && actualSpeedMps > 0.4f && halfCycle != lastFootstepHalfCycle) {
                 lastFootstepHalfCycle = halfCycle
                 audioEngine?.playFootstep(
                     isSprint = isSprinting && posture == PlayerPosture.STANDING,
@@ -1635,8 +1682,10 @@ class TpsController {
                 )
             }
         } else {
-            currentSpeedNorm += (0f - currentSpeedNorm) * (1f - exp(-10f * dt))
-            // Smooth stationary turn-in-place when aiming or turning camera > 45 deg
+            isWalkingBackward = false
+            currentSpeedNorm += (0f - currentSpeedNorm) * (1f - exp(-12.5f * dt))
+            if (currentSpeedNorm < 0.015f) currentSpeedNorm = 0f
+            // Smooth stationary turn-in-place when aiming
             if (isAiming) {
                 playerYawDeg = lerpAngleDeg(playerYawDeg, cameraYawDeg, 1f - exp(-11f * dt))
             }
@@ -1816,6 +1865,10 @@ class TpsController {
                 animState = PlayerAnimState.SALUTING
                 HumanoidPose.setSalute(targetPlayerPose)
             }
+            commanderInspectTimer > 0f && currentSpeedNorm < 0.22f && posture == PlayerPosture.STANDING -> {
+                animState = PlayerAnimState.COMMANDER_INSPECT
+                HumanoidPose.setCommanderInspect(targetPlayerPose, worldTime)
+            }
             isReloading -> {
                 animState = PlayerAnimState.RELOADING
                 HumanoidPose.setWeaponReload(targetPlayerPose, 1f - (reloadTimer / 1.65f), posture == PlayerPosture.CROUCHING)
@@ -1840,6 +1893,15 @@ class TpsController {
                     phase = walkCyclePhase,
                     speedNorm = currentSpeedNorm,
                     ascending = lastClimbAscending,
+                    holdingWeapon = isWeaponEquipped
+                )
+            }
+            currentSpeedNorm > 0.06f && isWalkingBackward && posture == PlayerPosture.STANDING -> {
+                animState = PlayerAnimState.WALK_BACKWARD
+                HumanoidPose.setBackwardWalk(
+                    out = targetPlayerPose,
+                    phase = walkCyclePhase,
+                    speedNorm = currentSpeedNorm,
                     holdingWeapon = isWeaponEquipped
                 )
             }

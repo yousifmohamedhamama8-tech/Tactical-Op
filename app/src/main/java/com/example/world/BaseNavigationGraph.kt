@@ -61,7 +61,14 @@ object BaseNavigationGraph {
         NavNode("weapons_factory_door", -22f, -68f),   // 30
         NavNode("missile_prod_door", 12f, -57f),       // 31
         NavNode("missile_storage_lane", 12f, -86f),    // 32
-        NavNode("airfield_tower_road", 156f, 2f)       // 33
+        NavNode("airfield_tower_road", 156f, 2f),      // 33
+        // 34..39: Update 14 West Annex, Base Mosque Courtyard & Dedicated Logistics Complex
+        NavNode("west_annex_portal", -140f, 48f),      // 34
+        NavNode("mosque_walkway_south", -154f, 48f),   // 35
+        NavNode("mosque_courtyard", -154f, 18f),       // 36
+        NavNode("west_annex_park", -168f, 76f),        // 37
+        NavNode("logistics_entry", 132f, 68f),         // 38
+        NavNode("logistics_complex_mid", 176f, 68f)    // 39
     )
 
     private val adjacency: Array<IntArray> = Array(nodes.size) { IntArray(0) }.apply {
@@ -96,6 +103,9 @@ object BaseNavigationGraph {
         // Update 11 Industrial & Airfield Tower road links
         link(8, 30); link(16, 30); link(16, 31); link(19, 31); link(31, 32)
         link(23, 33); link(25, 33)
+        // Update 14 West Annex, Mosque Courtyard & Dedicated Logistics Complex links
+        link(12, 34); link(6, 36); link(34, 35); link(35, 36); link(35, 37)
+        link(25, 38); link(38, 39)
         for (i in nodes.indices) {
             this[i] = adjLists[i].toIntArray()
         }
@@ -221,18 +231,24 @@ object BaseNavigationGraph {
     }
 
     /**
-     * Returns true when `(x, z)` lies inside a strictly pedestrian-only zone (Parade Ground plaza,
-     * Barracks internal courtyard, Command HQ steps, or Training Swimming Pool / Weightlifting pad).
+     * Returns true when `(x, z)` lies inside a strictly pedestrian-only zone (FULL Central Parade Ground,
+     * Barracks internal courtyard, Base Mosque courtyard, or Training Swimming Pool / Weightlifting pad).
      */
     fun isPedestrianOnlyZone(x: Float, z: Float): Boolean {
-        // Central Parade Ground & Reviewing Stand plaza
-        if (x in -24f..24f && z in -10f..38f) return true
+        // Update 14 Part 2 §3: ENTIRE Central Parade Ground & Reviewing Stand strictly vehicle-restricted!
+        if (x in -38f..38f && z in 2f..44f) return true
         // Barracks internal pedestrian courtyard
         if (x in -116f..-56f && z in -18f..20f) return true
+        // Base Mosque compound & Ablution Courtyard (strictly pedestrian-only!)
+        if (x in -182f..-150f && z in -4f..32f) return true
         // Swimming Pool & Weightlifting outdoor pad
         if (x in -138f..-92f && z in 78f..106f) return true
         return false
     }
+
+    /** Explicit Parade Ground vehicle-exclusion predicate shared by all traffic controllers. */
+    fun isInsideParadeGroundVehicleRestriction(x: Float, z: Float): Boolean =
+        x in -38f..38f && z in 3.5f..43.5f
 
     private fun nearestNodeIndex(x: Float, z: Float): Int {
         var bestIdx = 0

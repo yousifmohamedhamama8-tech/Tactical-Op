@@ -45,13 +45,14 @@ object NaturalSurroundingsBuilder {
             // Keep southern approach road vista open toward the distant valley
             val cosA = cos(rad).toFloat()
             val sinA = sin(rad).toFloat()
-            val dist = 335f + ((i * 37) % 95).toFloat()
+            // Push distant mountain ring cleanly outside the expanded Update 14 city & settlements (585m..710m)
+            val dist = 585f + ((i * 37) % 125).toFloat()
             val mx = cosA * dist
             val mz = sinA * dist
             if (mz > 120f && abs(mx) < 62f) continue
 
-            val radius = 56f + ((i * 29) % 42).toFloat()
-            val height = 42f + ((i * 43) % 52).toFloat()
+            val radius = 72f + ((i * 29) % 48).toFloat()
+            val height = 56f + ((i * 43) % 62).toFloat()
             val mb = chunkFor(mx, mz)
             val tintShift = ((i % 5) - 2) * 0.025f
             addSculptedMountainPeak(
@@ -182,12 +183,12 @@ object NaturalSurroundingsBuilder {
      * and preserves the Southern entrance highway corridor (X: -26..+26, Z: 120..225).
      */
     private fun isSafeExteriorCoord(x: Float, z: Float, margin: Float): Boolean {
-        val insideBaseBox = abs(x) < (145f + margin) && abs(z) < (126f + margin)
-        if (insideBaseBox) return false
-        val inSouthHighwayCorridor = (z > 116f && z < 385f && abs(x) < (30f + margin))
+        // Protect ENTIRE expanded Update 14 military base perimeter (West Annex -204..+280, Z: -120..+150)
+        val insideExpandedBase = x in (BaseExpansionAndMosqueBuilder.EXPANDED_MIN_X - margin)..(BaseExpansionAndMosqueBuilder.EXPANDED_MAX_X + margin) &&
+            z in (BaseExpansionAndMosqueBuilder.EXPANDED_MIN_Z - margin)..(BaseExpansionAndMosqueBuilder.EXPANDED_SOUTH_EAST_Z + margin)
+        if (insideExpandedBase) return false
+        val inSouthHighwayCorridor = (z > 116f && z < 560f && abs(x) < (34f + margin))
         if (inSouthHighwayCorridor) return false
-        val inEastAirfieldZone = (x > (140f - margin) && x < (234f + margin) && z > (-18f - margin) && z < (72f + margin))
-        if (inEastAirfieldZone) return false
         if (WorldExpansionTownsBuilder.isInsideTownOrRegionalCorridor(x, z, margin)) return false
         return true
     }

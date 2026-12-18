@@ -20,25 +20,25 @@ object BaseCoreZonesBuilder {
     fun buildTerrainAndRoadsChunk(): SectorRenderChunk {
         val mb = MeshBuilder("terrain_and_roads")
 
-        // 1. Vast arid/steppe base terrain (900m x 900m)
-        mb.addGroundQuad(0f, 0.0f, 0f, 920f, 920f, MaterialType.TERRAIN_GROUND, Palette.EARTH_BASE[0], Palette.EARTH_BASE[1], Palette.EARTH_BASE[2], 0f, 18f)
+        // 1. Vast arid/steppe base & regional terrain (1680m x 1680m covering expanded base + Al-Manara City + 5 towns)
+        mb.addGroundQuad(0f, 0.0f, 60f, 1680f, 1680f, MaterialType.TERRAIN_GROUND, Palette.EARTH_BASE[0], Palette.EARTH_BASE[1], Palette.EARTH_BASE[2], 0f, 28f)
         // Compacted gravel interior compound base ground
         mb.addGroundQuad(0f, 0.015f, 0f, 276f, 236f, MaterialType.TERRAIN_GROUND, Palette.GRAVEL_PAD[0], Palette.GRAVEL_PAD[1], Palette.GRAVEL_PAD[2], 0f, 12f)
 
-        // Distant Low-Poly Horizon Mountain Ridges (adds convincing atmospheric depth outside perimeter)
-        val ridgeCount = 24
+        // Distant Low-Poly Horizon Mountain Ridges pushed safely outside Update 14 expanded map bounds (590..720m)
+        val ridgeCount = 28
         for (i in 0 until ridgeCount) {
             val a0 = (i.toFloat() / ridgeCount) * PI * 2.0
             val a1 = ((i + 1).toFloat() / ridgeCount) * PI * 2.0
-            val rInner = 290f + ((i * 37) % 45)
-            val rPeak = 370f + ((i * 53) % 50)
-            val peakH = 26f + ((i * 29) % 34)
+            val rInner = 605f + ((i * 37) % 55)
+            val rPeak = 710f + ((i * 53) % 65)
+            val peakH = 38f + ((i * 29) % 42)
             val midA = (a0 + a1) * 0.5
 
-            val p0 = Vec3(cos(a0).toFloat() * rInner, 0f, sin(a0).toFloat() * rInner)
-            val p1 = Vec3(cos(a1).toFloat() * rInner, 0f, sin(a1).toFloat() * rInner)
-            val p2 = Vec3(cos(midA).toFloat() * rPeak, peakH, sin(midA).toFloat() * rPeak)
-            val p3 = Vec3(cos(a0).toFloat() * rPeak, peakH * 0.72f, sin(a0).toFloat() * rPeak)
+            val p0 = Vec3(cos(a0).toFloat() * rInner, 0f, sin(a0).toFloat() * rInner + 60f)
+            val p1 = Vec3(cos(a1).toFloat() * rInner, 0f, sin(a1).toFloat() * rInner + 60f)
+            val p2 = Vec3(cos(midA).toFloat() * rPeak, peakH, sin(midA).toFloat() * rPeak + 60f)
+            val p3 = Vec3(cos(a0).toFloat() * rPeak, peakH * 0.72f, sin(a0).toFloat() * rPeak + 60f)
             mb.addQuadPoints(p0, p1, p2, p3, MaterialType.TERRAIN_GROUND, Palette.EARTH_DARK[0], Palette.EARTH_DARK[1], Palette.EARTH_DARK[2], 6f, 3f, LodTier.BASE, 0.8f, 0.8f, 1f, 0.95f)
         }
 
@@ -87,19 +87,43 @@ object BaseCoreZonesBuilder {
         addRoadStrip(mb, -131f, 0f, 7.5f, 232f, horizontal = false, dashedCenter = false, aged = true)
         addRoadStrip(mb, 131f, 0f, 7.5f, 232f, horizontal = false, dashedCenter = false, aged = true)
 
-        // 3. Concrete Sidewalks, Curbs & Drainage Grates along Central Boulevard & Cross Avenues
+        // 3. Update 14 Part 2 §6: Continuous Raised Concrete Sidewalks, Curbs & Drainage Grates
+        //    along Central Boulevard, South Cross Avenue, North Cross Avenue & West/East Spine Roads
         mb.addBox(-8.2f, 0f, 84f, 2.2f, 0.16f, 64f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
         mb.addBox(8.2f, 0f, 84f, 2.2f, 0.16f, 64f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        // Raised sidewalks flanking South Cross Avenue (Z = 48, split cleanly at intersections X = -44, 0, +44)
+        for ((sx, sw) in listOf(-88f to 74f, -22f to 28f, 22f to 28f, 88f to 74f)) {
+            mb.addBox(sx, 0f, 41.3f, sw, 0.16f, 2.0f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+            mb.addBox(sx, 0f, 54.7f, sw, 0.16f, 2.0f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        }
+        // Raised sidewalks flanking North Cross Avenue (Z = -44)
+        for ((sx, sw) in listOf(-88f to 72f, 0f to 74f, 88f to 72f)) {
+            mb.addBox(sx, 0f, -51.1f, sw, 0.16f, 2.0f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+            mb.addBox(sx, 0f, -36.9f, sw, 0.16f, 2.0f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        }
+        // Raised sidewalks flanking West & East Spine Roads (X = ±44, Z: -34..+39)
+        for (spineX in floatArrayOf(-44f, 44f)) {
+            mb.addBox(spineX - 6.1f, 0f, 2.5f, 1.9f, 0.16f, 73f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+            mb.addBox(spineX + 6.1f, 0f, 2.5f, 1.9f, 0.16f, 73f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        }
+        // Soldier Transport Depot Concrete Loading Layby (West of Parade, South of South Cross Ave, X: -108..-52, Z: 55.5..62.5)
+        mb.addGroundQuad(-80f, 0.048f, 59.0f, 56f, 7.6f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 6f)
+        for (bayX in floatArrayOf(-58f, -68f, -82f, -92f, -102f)) {
+            mb.addGroundQuad(bayX - 2.6f, 0.068f, 58.2f, 0.18f, 6.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(bayX + 2.6f, 0.068f, 58.2f, 0.18f, 6.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+        }
         // Storm drainage grates along boulevard curb
         for (z in listOf(60f, 76f, 92f, 106f)) {
             mb.addGroundQuad(-6.6f, 0.065f, z, 0.65f, 1.1f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 0.8f, LodTier.DETAIL)
             mb.addGroundQuad(6.6f, 0.065f, z, 0.65f, 1.1f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 0.8f, LodTier.DETAIL)
         }
 
-        // Crosswalk stripes at main intersection (Z = 48)
+        // Painted Zebra Pedestrian Crosswalks at all major base intersections (Z = 48 & X = -44, 0, +44)
         for (i in -3..3) {
             mb.addGroundQuad(i * 1.5f, 0.08f, 54.5f, 0.7f, 2.8f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
             mb.addGroundQuad(i * 1.5f, 0.08f, 41.5f, 0.7f, 2.8f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(-44f + i * 1.25f, 0.08f, 41.5f, 0.62f, 2.5f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+            mb.addGroundQuad(44f + i * 1.25f, 0.08f, 41.5f, 0.62f, 2.5f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
         }
 
         // 4. Streetlights & Directional Road Signs along Major Arteries
@@ -288,8 +312,10 @@ object BaseCoreZonesBuilder {
         // South Wall (+Z), split cleanly around Main Entrance Gate (-12.8..+12.8)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, hd, -12.8f, hd)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, 12.8f, hd, hw, hd)
-        // West Wall (-X)
-        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, -hd, -hw, hd)
+        // West Wall (-X), split cleanly around West Annex Access Portal (Z: 42.5..53.5) and Mosque Walkway (Z: 15.5..20.5)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, -hd, -hw, 15.5f)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, 20.5f, -hw, 42.5f)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, 53.5f, -hw, hd)
         // East Wall (+X), split cleanly around East Airfield Access Portal (Z: 42.5..53.5)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, -hd, hw, 42.5f)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, 53.5f, hw, hd)
@@ -301,6 +327,12 @@ object BaseCoreZonesBuilder {
         mb.addBox(hw, 5.8f, 48.0f, 1.5f, 0.75f, 12.8f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
         mb.addBox(hw + 0.78f, 6.0f, 48.0f, 0.10f, 0.36f, 8.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
         mb.addBox(hw - 0.78f, 6.0f, 48.0f, 0.10f, 0.36f, 8.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        // Matching West Annex Internal Portal Archway at (-hw, 48) connecting seamlessly into West Annex & Mosque
+        for (pz in floatArrayOf(42.2f, 53.8f)) {
+            mb.addBox(-hw, 0f, pz, 1.4f, 6.4f, 1.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f)
+            colliders.add(AABB(-hw - 0.8f, 0f, pz - 0.7f, -hw + 0.8f, 6.4f, pz + 0.7f))
+        }
+        mb.addBox(-hw, 5.8f, 48.0f, 1.5f, 0.75f, 12.8f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
 
         // 8 Elevated Perimeter Watchtowers (4 corners + 4 mid-flanks)
         val towerCoords = listOf(
@@ -328,16 +360,14 @@ object BaseCoreZonesBuilder {
         }
         var pz = -96f
         while (pz <= 96f) {
-            ArchitecturalModules.addStreetlight(mb, -hw + 3.0f, pz, 90f, height = 8.4f)
+            if (pz < 14f || (pz > 22f && pz < 40f) || pz > 56f) {
+                ArchitecturalModules.addStreetlight(mb, -hw + 3.0f, pz, 90f, height = 8.4f)
+            }
             if (pz < 40f || pz > 56f) {
                 ArchitecturalModules.addStreetlight(mb, hw - 3.0f, pz, -90f, height = 8.4f)
             }
             pz += 32f
         }
-
-        // Heavy Armored Secondary Service Gate on West Wall (East Wall is now the open Airfield Access Portal)
-        mb.addBox(-hw + 0.5f, 0f, 48f, 0.9f, 4.6f, 9.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
-        mb.addBox(-hw + 0.5f, 4.4f, 48f, 1.1f, 0.35f, 10.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
 
         return mb.buildAndUpload()
     }

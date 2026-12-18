@@ -59,6 +59,7 @@ data class Phase3DynamicMeshes(
     val tankTrackPad: SectorRenderChunk,
     val cargoCrateProp: SectorRenderChunk,
     val spotlightCone: SectorRenderChunk,
+    val searchlightMountPedestal: SectorRenderChunk,
     val searchlightTurretHeadOff: SectorRenderChunk,
     val searchlightTurretHeadOn: SectorRenderChunk,
     // Update 11 Part 3: Hydraulic lift arms for dual 4-bay missile vehicles + animated factory props
@@ -85,6 +86,7 @@ data class Phase3DynamicMeshes(
         tankTrackPad.release()
         cargoCrateProp.release()
         spotlightCone.release()
+        searchlightMountPedestal.release()
         searchlightTurretHeadOff.release()
         searchlightTurretHeadOn.release()
         simHydraulicLiftArms.release()
@@ -202,6 +204,7 @@ object VehicleMeshesBuilder {
             tankTrackPad = buildTankTrackPadMesh(),
             cargoCrateProp = buildCargoCrateProp(),
             spotlightCone = buildSpotlightConeMesh(),
+            searchlightMountPedestal = buildSearchlightMountPedestalMesh(),
             searchlightTurretHeadOff = buildSearchlightTurretMesh(lit = false),
             searchlightTurretHeadOn = buildSearchlightTurretMesh(lit = true),
             simHydraulicLiftArms = buildSimHydraulicLiftArmsProp(),
@@ -1037,6 +1040,29 @@ object VehicleMeshesBuilder {
      * Update 13: Physical 3D Rotating Security Searchlight Turret Head (origin at pitch/yaw pivot, lens pointing +Z).
      * Includes yoke bracket, armored cylindrical lamp barrel, cooling fins, reflector hood, and day/night front lens.
      */
+    /**
+     * Update 14 Part 2 §1: Fixed bolted steel mounting pedestal sitting directly on watchtower,
+     * Main Gate, or Command HQ roofs (Y=0 at roof deck up to Y=0.55m swivel collar). Never rotates!
+     */
+    private fun buildSearchlightMountPedestalMesh(): SectorRenderChunk {
+        val mb = MeshBuilder("prop_searchlight_fixed_pedestal")
+        // Heavy bolted concrete/steel anchor base plate on the roof
+        mb.addBox(0f, 0.0f, 0f, 0.92f, 0.12f, 0.92f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 1f, skipBottom = false)
+        // Corner anchor bolts
+        for (bx in floatArrayOf(-0.36f, 0.36f)) {
+            for (bz in floatArrayOf(-0.36f, 0.36f)) {
+                mb.addBox(bx, 0.12f, bz, 0.09f, 0.06f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+            }
+        }
+        // Tapered fixed steel support column & braced gussets
+        mb.addBox(0f, 0.12f, 0f, 0.42f, 0.34f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.12f, 0f, 0.68f, 0.18f, 0.14f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, 0.12f, 0f, 0.14f, 0.18f, 0.68f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, skipBottom = false)
+        // Bearing swivel ring collar at Y = 0.46..0.55m
+        mb.addBox(0f, 0.46f, 0f, 0.56f, 0.10f, 0.56f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, skipBottom = false)
+        return mb.buildAndUpload()
+    }
+
     private fun buildSearchlightTurretMesh(lit: Boolean): SectorRenderChunk {
         val mb = MeshBuilder(if (lit) "prop_searchlight_head_on" else "prop_searchlight_head_off")
         // Pedestal yoke arms under the drum
