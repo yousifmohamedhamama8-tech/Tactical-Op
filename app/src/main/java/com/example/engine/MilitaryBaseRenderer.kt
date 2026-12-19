@@ -271,9 +271,12 @@ class MilitaryBaseRenderer(
         signageSystem.init(appContext, appLanguage)
         signageSystem.getHardwareChunk()?.let { staticChunks.add(it) }
 
-        // 1D. Update 12 Part 2: In-Base Swimming Pool & Weightlifting Pad + 3 Connected Surrounding Fictional Towns & Regional Highways
-        staticChunks.add(WorldExpansionTownsBuilder.buildTrainingAquaticsAndGymChunk(worldColliders))
+        // 1D. Update 12 + Update 15: Separated Training Aquatics & Gym + Connected Surrounding Fictional Towns & Regional Highways
+        staticChunks.add(WorldExpansionTownsBuilder.buildTrainingAquaticsAndGymChunk(worldColliders, enterableFloorZones))
         staticChunks.addAll(WorldExpansionTownsBuilder.buildAllTownChunks(worldColliders))
+
+        // Register all EnterableFloorZones (buildings, ramps, Parade Platform stairs, pool deck) for real NPC ground sampling!
+        com.example.world.BaseNavigationGraph.registerFloorZones(enterableFloorZones)
 
         // 2. Natural Desert Mountain, Mesa, Rock & Arid Vegetation Surroundings outside perimeter
         staticChunks.addAll(NaturalSurroundingsBuilder.buildAllQuadrants())
@@ -456,7 +459,9 @@ class MilitaryBaseRenderer(
             dt = dt,
             playerX = controller.playerX,
             playerZ = controller.playerZ,
-            playerVehicles = vehicleManager.vehicles
+            playerVehicles = vehicleManager.vehicles,
+            worldTimeHours = worldTimeController.worldTimeHours,
+            staticColliders = worldColliders
         )
         nightSecurity.update(dt, lighting.nightFactor, worldTimeController.worldTimeHours)
         dailyLife.update(dt, worldTimeController.worldTimeHours, npcManager.soldiers, worldColliders, interactiveDoors)
@@ -469,7 +474,8 @@ class MilitaryBaseRenderer(
             playerZ = controller.playerZ,
             drivableVehicles = vehicleManager.vehicles,
             logisticsEntryBusy = logisticsManager.hasVehicleNearEntryGate(),
-            logisticsExitBusy = logisticsManager.hasVehicleNearExitGate()
+            logisticsExitBusy = logisticsManager.hasVehicleNearExitGate(),
+            worldTimeHours = worldTimeController.worldTimeHours
         )
 
         // Process pending Phase 09 Commander / Vehicle Troop Transport / Gate Inspection / Formation orders on GL thread
@@ -1182,8 +1188,31 @@ class MilitaryBaseRenderer(
             ).let { draws += it.first; tris += it.second }
         }
 
+        // B1A. Update 15 Part 1: Subordinate Commander NPC on Central Parade Platform (180s speech & stair descent)
+        if (npcManager.morningFormation.isSubordinateCommanderVisible()) {
+            val subCmd = npcManager.morningFormation.subordinateCommanderNpc
+            val subRig = props.soldierRigs[subCmd.appearance] ?: props.soldierRigs[SoldierAppearance.LEADER_OFFICER] ?: props.playerRig
+            drawHumanoid(
+                rig = subRig,
+                rifleProp = props.fictionalRifleProp,
+                toolboxProp = null,
+                muzzleFlashProp = null,
+                x = subCmd.x,
+                y = subCmd.y,
+                z = subCmd.z,
+                yawDeg = subCmd.yawDeg,
+                pose = subCmd.pose,
+                holdingWeapon = false,
+                stowedOnBack = false,
+                carryingToolbox = false,
+                shadowPass = shadowPass,
+                useLod = false
+            ).let { draws += it.first; tris += it.second }
+        }
+
         // B1B. Update 12 Dynamic 3D Humanoids: Official Visitor + Escort + 3 Media Photographers + Active Maintenance Techs
         val officerRig = props.soldierRigs[SoldierAppearance.ADMIN_OFFICER] ?: props.playerRig
+        val escortRig = props.soldierRigs[SoldierAppearance.LEADER_OFFICER] ?: officerRig
         val techRig = props.soldierRigs[SoldierAppearance.MAINTENANCE_TECH] ?: props.playerRig
         val mediaRig = props.soldierRigs[SoldierAppearance.AIR_DEFENSE_UNIT] ?: props.playerRig
         val tempPose = HumanoidPose()
@@ -1191,7 +1220,7 @@ class MilitaryBaseRenderer(
             HumanoidPose.setIdle(tempPose, elapsedSeconds, 1.3f, holdingWeapon = false)
             drawHumanoid(officerRig, props.fictionalRifleProp, null, null, commandHqOps.visitorX, 0f, commandHqOps.visitorZ, commandHqOps.visitorYawDeg, tempPose, false, false, false, shadowPass, useLod = false)
                 .let { draws += it.first; tris += it.second }
-            drawHumanoid(props.playerRig, props.fictionalRifleProp, null, null, commandHqOps.escortX, 0f, commandHqOps.escortZ, commandHqOps.escortYawDeg, tempPose, false, false, false, shadowPass, useLod = false)
+            drawHumanoid(escortRig, props.fictionalRifleProp, null, null, commandHqOps.escortX, 0f, commandHqOps.escortZ, commandHqOps.escortYawDeg, tempPose, false, false, false, shadowPass, useLod = false)
                 .let { draws += it.first; tris += it.second }
             for (photo in commandHqOps.photographers) {
                 tempPose.leftArmPitchDeg = -64f

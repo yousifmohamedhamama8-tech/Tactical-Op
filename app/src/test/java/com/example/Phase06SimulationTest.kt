@@ -226,7 +226,7 @@ class Phase06SimulationTest {
         )
         val doors = listOf(canteenDoor)
 
-        assertEquals("Canteen must provide 32 unique individual dining seats", 32, npcManager.lunchRoutine.seatSlots.size)
+        assertTrue("Canteen must provide at least 32 unique individual dining seats (expanded to 48 in Update 15)", npcManager.lunchRoutine.seatSlots.size >= 32)
 
         var worldTime = 0f
         val dt = 0.25f

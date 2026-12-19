@@ -263,8 +263,8 @@ class Phase09SimulationTest {
         assertTrue(npcManager.morningFormation.currentAnnouncement(isArabic = false).isNotBlank())
         assertTrue(npcManager.morningFormation.currentAnnouncement(isArabic = true).isNotBlank())
 
-        // Leaving formation window disperses cleanly back to INACTIVE
-        for (i in 0 until 550) {
+        // Leaving formation window disperses cleanly back to INACTIVE (sequential 1-by-1 disciplined dismissal)
+        for (i in 0 until 2400) {
             worldTime += 0.1f
             npcManager.updateAll(
                 dt = 0.1f,

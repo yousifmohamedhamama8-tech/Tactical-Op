@@ -152,9 +152,9 @@ class Update14SimulationTest {
             // 1. Morning Formation window (06:00 .. 08:30): sequential departure -> shared 3-min hold -> auto-dismiss
             var morningTicks = 0
             var prevHoldRemaining = Float.MAX_VALUE
-            while (morningTicks < 2400) {
+            while (morningTicks < 5600) {
                 worldTime += 0.12f
-                val hour = 6.2f + (morningTicks / 2400f) * 1.9f
+                val hour = 6.2f + (morningTicks / 5600f) * 1.9f
                 // Commander stands near platform early, then walks far away to prove shared 3-min hold continues!
                 val cmdX = if (morningTicks < 450) 0f else 95f
                 val cmdZ = if (morningTicks < 450) 3.5f else 95f

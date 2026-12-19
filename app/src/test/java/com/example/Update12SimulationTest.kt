@@ -468,7 +468,7 @@ class Update12SimulationTest {
         // Frame 0 (t = 0.0s) MUST NOT be blank!
         val frame0 = IntroTimelineEvaluator.evaluate(0.0f)
         assertEquals(1, frame0.sceneNumber)
-        assertTrue("Opening backdrop must be visible at t=0", frame0.openingBackdropAlpha > 0.5f)
+        assertTrue("Opening framing backdrop must be present at t=0 without hiding live 3D world", frame0.openingBackdropAlpha in 0.10f..0.40f)
         assertEquals("Animated tactical graphics must be active immediately at t=0", 1.0f, frame0.openingGraphicsAlpha, 0.01f)
 
         // Verify smooth progression across all 5 scenes

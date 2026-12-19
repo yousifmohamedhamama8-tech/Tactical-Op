@@ -498,14 +498,23 @@ object BaseSpecializedZonesBuilder {
         val mb = MeshBuilder("area_i_training_area")
 
         // Compacted Training Sand/Gravel Field
-        mb.addGroundQuad(-84f, 0.03f, 81f, 78f, 52f, MaterialType.TERRAIN_GROUND, 0.62f, 0.56f, 0.44f, 0f, 8f)
+        mb.addGroundQuad(-86f, 0.03f, 82f, 86f, 54f, MaterialType.TERRAIN_GROUND, 0.62f, 0.56f, 0.44f, 0f, 8f)
 
-        // 1. Oval Rubberized Running Track (Center: X = -86, Z = 88; Straight length 30m, inner R = 9m, outer R = 14.5m)
-        addOvalRunningTrack(mb, cx = -86f, cz = 88f, straightHalf = 15f, innerR = 9.0f, outerR = 14.5f)
+        // Update 15 Part 1: Compacted Dirt Connecting Pedestrian Paths linking all 5 separated training facilities
+        // East-West Central Dirt Avenue between Obstacle Course (Z<=73.5) and Track/Fitness/Range (Z>=78.5)
+        mb.addGroundQuad(-88f, 0.044f, 75.8f, 80f, 3.6f, MaterialType.TERRAIN_GROUND, 0.56f, 0.47f, 0.34f, 0f, 7f)
+        // North-South Dirt Path between Running Track (X=-107.5) and Target Range (X=-112.0)
+        mb.addGroundQuad(-109.8f, 0.044f, 88.0f, 3.4f, 26f, MaterialType.TERRAIN_GROUND, 0.56f, 0.47f, 0.34f, 0f, 5f)
+        // North-South Dirt Path between Running Track (X=-60.5) and Fitness Area (X=-59.5)
+        mb.addGroundQuad(-60.0f, 0.044f, 88.0f, 2.2f, 22f, MaterialType.TERRAIN_GROUND, 0.56f, 0.47f, 0.34f, 0f, 5f)
 
-        // 2. Military Obstacle Course (North half of Training Sector: X = -120..-56, Z = 58..71)
-        // Compacted sand pit under obstacle lanes
-        mb.addGroundQuad(-90f, 0.05f, 64f, 56f, 13f, MaterialType.TERRAIN_GROUND, 0.69f, 0.61f, 0.45f, 0f, 5f)
+        // 1. FACILITY B — Oval Rubberized Running & Endurance Track
+        //    (Center: X = -84, Z = 90; straightHalf = 12m, innerR = 7.0m, outerR = 11.5m -> X: -107.5..-60.5, Z: 78.5..101.5)
+        //    100% separated from Swimming Pool, Fitness Pad, and Target Range!
+        addOvalRunningTrack(mb, cx = -84f, cz = 90f, straightHalf = 12f, innerR = 7.0f, outerR = 11.5f)
+
+        // 2. FACILITY C — General Military Training / Obstacle Course (North band: X = -118..-65, Z = 58..73)
+        mb.addGroundQuad(-91f, 0.05f, 64.5f, 52f, 13f, MaterialType.TERRAIN_GROUND, 0.69f, 0.61f, 0.45f, 0f, 5f)
 
         // Scaling Walls (3 wooden plank military climbing walls with steel braces)
         for (i in 0..2) {
@@ -539,36 +548,47 @@ object BaseSpecializedZonesBuilder {
             mb.addCylinderY(tx + 1.4f, 0f, tz + sz, 0.16f, 0.14f, 5.8f, 8, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], LodTier.DETAIL)
         }
         mb.addBox(tx, 5.6f, tz, 3.4f, 0.26f, 4.8f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 2f, LodTier.DETAIL)
-        // Horizontal climbing rungs
         for (ry in 1..4) {
             mb.addBox(tx - 1.4f, ry * 1.1f, tz, 0.12f, 0.12f, 4.4f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, LodTier.DETAIL)
             mb.addBox(tx + 1.4f, ry * 1.1f, tz, 0.12f, 0.12f, 4.4f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 1f, LodTier.DETAIL)
         }
         colliders.add(AABB(tx - 1.8f, 0f, tz - 2.5f, tx + 1.8f, 5.8f, tz + 2.5f))
 
-        // Pull-Up Bar Rig & Calisthenics Concrete Pad
-        mb.addGroundQuad(-60f, 0.055f, 88f, 14f, 16f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 4f)
-        for (px in floatArrayOf(-64f, -60f, -56f)) {
-            mb.addCylinderY(px, 0f, 83f, 0.07f, 0.07f, 2.65f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+        // 3. FACILITY A — Physical Fitness / Push-ups & Pull-Up Bar Pad (X: -59.0..-48.0, Z: 80.5..89.0)
+        //    Strictly East of Running Track (-60.5) and North of Weightlifting Pad (-53.5, 94.0)!
+        mb.addGroundQuad(-53.5f, 0.055f, 84.8f, 11.0f, 8.2f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 4f)
+        // Individual dark rubberized push-up & calisthenics mats
+        for (mx in floatArrayOf(-56.5f, -53.5f, -50.5f)) {
+            for (mz in floatArrayOf(85.0f, 87.4f)) {
+                mb.addGroundQuad(mx, 0.072f, mz, 2.1f, 1.25f, MaterialType.ASPHALT, 0.18f, 0.24f, 0.22f, 0f, 1f, LodTier.DETAIL)
+            }
         }
-        mb.addBox(-60f, 2.55f, 83f, 8.2f, 0.09f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 2f, LodTier.DETAIL)
+        // Pull-up bar rig along North edge of Fitness Pad (Z = 81.8)
+        for (px in floatArrayOf(-57.0f, -53.5f, -50.0f)) {
+            mb.addCylinderY(px, 0f, 81.8f, 0.07f, 0.07f, 2.65f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+        }
+        mb.addBox(-53.5f, 2.55f, 81.8f, 7.2f, 0.09f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 2f, LodTier.DETAIL)
 
-        // 2B. Visual Range Training Lanes & Target Boards (SW corner of existing Training Area, Group C)
-        // Earth safety backstop berm along west edge of range (X = -123.5)
-        mb.addBox(-123.2f, 0f, 83f, 1.8f, 2.6f, 20f, MaterialType.TERRAIN_GROUND, Palette.EARTH_DARK[0], Palette.EARTH_DARK[1], Palette.EARTH_DARK[2], 0f, 4f)
-        // Painted range station line + low wood lane stalls at X = -109.5, facing West toward visual targets
-        mb.addGroundQuad(-109.5f, 0.075f, 83f, 2.6f, 18f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
-        mb.addGroundQuad(-110.7f, 0.085f, 83f, 0.22f, 17.5f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
-        for (laneZ in floatArrayOf(76.5f, 80.5f, 84.5f, 88.5f)) {
-            // Visual silhouette target stand at X = -121.2
-            mb.addBox(-121.2f, 0f, laneZ, 0.14f, 1.75f, 0.85f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
-            mb.addBox(-121.1f, 0.85f, laneZ, 0.08f, 0.78f, 0.68f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
-            mb.addBox(-121.05f, 1.05f, laneZ, 0.06f, 0.36f, 0.36f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+        // 4. FACILITY D — Fictional Target-Practice Range (X: -129.0..-112.0, Z: 76.0..103.5)
+        //    Cleanly West of Running Track (-107.5) with earth backstop, safety perimeter fence & visual targets!
+        mb.addBox(-127.6f, 0f, 90.0f, 2.0f, 2.8f, 24f, MaterialType.TERRAIN_GROUND, Palette.EARTH_DARK[0], Palette.EARTH_DARK[1], Palette.EARTH_DARK[2], 0f, 4f)
+        colliders.add(AABB(-128.8f, 0f, 78.0f, -126.4f, 2.9f, 102.0f))
+        // Safety perimeter side fences framing North & South sides of Target Range
+        ArchitecturalModules.addSecurityFence(mb, colliders, -128.5f, 77.5f, -112.5f, 77.5f, height = 2.0f)
+        ArchitecturalModules.addSecurityFence(mb, colliders, -128.5f, 102.5f, -112.5f, 102.5f, height = 2.0f)
+        // Painted range stance line + wooden lane stall benches at X = -114.6, facing West toward visual targets
+        mb.addGroundQuad(-114.4f, 0.075f, 90.0f, 2.8f, 21f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        mb.addGroundQuad(-115.7f, 0.085f, 90.0f, 0.22f, 20.5f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        for (laneZ in floatArrayOf(82.5f, 87.5f, 92.5f, 97.5f)) {
+            // Strictly non-operational visual target stand at X = -125.0
+            mb.addBox(-125.0f, 0f, laneZ, 0.14f, 1.75f, 0.85f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+            mb.addBox(-124.9f, 0.85f, laneZ, 0.08f, 0.78f, 0.68f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(-124.85f, 1.05f, laneZ, 0.06f, 0.36f, 0.36f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
             // Lane bench divider post
-            mb.addBox(-110.2f, 0f, laneZ - 1.9f, 1.2f, 1.15f, 0.12f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+            mb.addBox(-115.0f, 0f, laneZ - 2.3f, 1.2f, 1.15f, 0.12f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
         }
 
-        // 3. Training Drill Hall / Classroom Building (Enterable Training Classroom Interior!)
+        // 5. Training Drill Hall / Classroom Building (Enterable Training Classroom Interior!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
@@ -588,9 +608,9 @@ object BaseSpecializedZonesBuilder {
             floorZones = floorZones
         )
 
-        // Perimeter Track Lighting
-        ArchitecturalModules.addStreetlight(mb, -118f, 88f, 90f, 8.6f)
-        ArchitecturalModules.addStreetlight(mb, -54f, 96f, -90f, 8.6f)
+        // Perimeter Track Lighting (strictly outside track & paths)
+        ArchitecturalModules.addStreetlight(mb, -111f, 76f, 90f, 8.6f)
+        ArchitecturalModules.addStreetlight(mb, -48f, 102f, -90f, 8.6f)
 
         return mb.buildAndUpload()
     }
@@ -655,8 +675,9 @@ object BaseSpecializedZonesBuilder {
     }
 
     /**
-     * AREA J: Additional Support Facilities (Medical Building, Canteen, Water Tower & Tanks,
-     * Electrical Substation, Non-Interactive Fuel Storage Tanks, Maintenance Sheds).
+     * AREA J: Expanded Support Facilities (Expanded Hospital, Dedicated Off-Road Ambulance Parking Bays +
+     * 3D Medical Ambulance, Hospital Rescue Helicopter Landing Zone + 3D Rescue Helicopter, Expanded
+     * Restaurant & Kitchen, and Shifted Utility Compound).
      */
     fun buildSupportFacilitiesChunk(
         colliders: MutableList<AABB>,
@@ -666,16 +687,17 @@ object BaseSpecializedZonesBuilder {
         val mb = MeshBuilder("area_j_support_facilities")
 
         // Paved Support Sector Apron
-        mb.addGroundQuad(84f, 0.035f, 80f, 78f, 52f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 6f)
+        mb.addGroundQuad(84f, 0.035f, 80f, 82f, 54f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 6f)
 
-        // 1. Base Medical Clinic / Hospital (Enterable Clinical Ward Interior!)
+        // 1. EXPANDED BASE HOSPITAL (cx = 64, cz = 67, width = 24, depth = 15 -> X: 52..76, Z: 59.5..74.5)
+        //    Clean unobstructed North entrance (old road-blocking bay removed!)
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
             cx = 64f, cz = 67f,
-            width = 24f, depth = 13f,
-            floors = 2, floorHeight = 3.4f,
-            yawDeg = 180f, // Faces North toward Cross Ave
+            width = 24f, depth = 15f,
+            floors = 2, floorHeight = 3.5f,
+            yawDeg = 180f,
             wallMat = MaterialType.CONCRETE,
             wallColor = Palette.WHITE_MEDICAL,
             trimColor = Palette.CONCRETE_MID,
@@ -684,21 +706,37 @@ object BaseSpecializedZonesBuilder {
             isMedical = true,
             interiorType = BuildingInteriorType.MEDICAL_CLINIC,
             buildingId = "medical_clinic",
-            buildingLabel = "MEDICAL CLINIC",
+            buildingLabel = "MILITARY HOSPITAL",
             doors = doors,
             floorZones = floorZones
         )
-        // Ambulance Bay Painted Markings
-        mb.addGroundQuad(64f, 0.08f, 57.5f, 10f, 4.5f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 2f, LodTier.DETAIL)
-        mb.addGroundQuad(64f, 0.083f, 57.5f, 9.2f, 3.8f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 3f, LodTier.DETAIL)
+        // Wide unobstructed pedestrian walkway leading cleanly to Hospital North Entrance
+        mb.addGroundQuad(64f, 0.056f, 57.2f, 6.2f, 4.6f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
 
-        // 2. Base Canteen / Mess Hall (Enterable Dining Hall Interior!)
+        // 2. DEDICATED OFF-ROAD AMBULANCE PARKING BAYS (East flank of Hospital: X: 76.8..85.4, Z: 62.5..71.5)
+        //    Completely OFF South Cross Avenue and completely clear of Hospital entrance!
+        mb.addGroundQuad(81.1f, 0.056f, 65.0f, 9.0f, 16.0f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 4f)
+        for (bayX in floatArrayOf(78.9f, 83.3f)) {
+            // Crisp white/red rectangular bay outline (4 edges)
+            mb.addGroundQuad(bayX, 0.076f, 63.2f, 3.8f, 0.18f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(bayX, 0.076f, 71.2f, 3.8f, 0.18f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(bayX - 1.85f, 0.076f, 67.2f, 0.18f, 8.1f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(bayX + 1.85f, 0.076f, 67.2f, 0.18f, 8.1f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+            // Concrete wheel stop bumper at rear of bay
+            mb.addBox(bayX, 0.06f, 70.6f, 2.2f, 0.18f, 0.24f, MaterialType.CONCRETE, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+        }
+        // Detailed 3D Military Medical Ambulance parked cleanly in Dedicated Ambulance Bay 1 (78.9, 67.2)
+        // (Bay 2 at 83.3, 67.2 holds the relocated drivable SV-9 Support/Medical Van!)
+        addMedicalAmbulanceVehicle(mb, colliders, cx = 78.9f, cz = 67.2f, yawDeg = 180f)
+
+        // 3. EXPANDED BASE RESTAURANT & KITCHEN (cx = 102, cz = 67, width = 32, depth = 16 -> X: 86..118, Z: 59..75)
+        //    Houses 48 unique individual dining seats + expanded commercial military kitchen!
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
             cx = 102f, cz = 67f,
-            width = 28f, depth = 14f,
-            floors = 1, floorHeight = 4.2f,
+            width = 32f, depth = 16f,
+            floors = 1, floorHeight = 4.4f,
             yawDeg = 180f,
             wallMat = MaterialType.CMU_BLOCK,
             wallColor = Palette.CONCRETE_SAND,
@@ -707,35 +745,39 @@ object BaseSpecializedZonesBuilder {
             hasEntrancePortico = true,
             interiorType = BuildingInteriorType.CANTEEN,
             buildingId = "base_canteen",
-            buildingLabel = "BASE CANTEEN",
+            buildingLabel = "BASE RESTAURANT & KITCHEN",
             doors = doors,
             floorZones = floorZones
         )
-        // Outdoor Covered Mess Terrace & Picnic Tables
-        for (px in floatArrayOf(94f, 102f, 110f)) {
-            mb.addBox(px, 0.72f, 57.2f, 2.2f, 0.12f, 1.0f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
-            mb.addBox(px, 0.42f, 56.4f, 2.2f, 0.10f, 0.32f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
-            mb.addBox(px, 0.42f, 58.0f, 2.2f, 0.10f, 0.32f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+        // Outdoor Covered Mess Terrace Tables flanking Canteen entrance (clear of central entry aisle X=102)
+        for (px in floatArrayOf(92f, 112f)) {
+            mb.addBox(px, 0.72f, 56.6f, 2.4f, 0.12f, 1.0f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+            mb.addBox(px, 0.42f, 55.8f, 2.4f, 0.10f, 0.34f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+            mb.addBox(px, 0.42f, 57.4f, 2.4f, 0.10f, 0.34f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
         }
 
-        // 3. Fenced Utility, Water, Power & Fuel Compound (Z: 82..105)
-        ArchitecturalModules.addSecurityFence(mb, colliders, 50f, 82f, 120f, 82f, height = 2.6f)
-        ArchitecturalModules.addSecurityFence(mb, colliders, 50f, 105f, 120f, 105f, height = 2.6f)
-        ArchitecturalModules.addSecurityFence(mb, colliders, 50f, 82f, 50f, 105f, height = 2.6f)
-        ArchitecturalModules.addSecurityFence(mb, colliders, 120f, 82f, 120f, 105f, height = 2.6f)
+        // 4. DEDICATED HOSPITAL RESCUE HELICOPTER LANDING ZONE (cx = 56.5, cz = 91.5, 18m x 18m clear pad!)
+        //    Directly beside the Hospital with paved stretcher walkway, H-marking, strobe lights, windsock & 3D Rescue Helicopter!
+        buildHospitalRescueHelipad(mb, colliders, cx = 56.5f, cz = 91.5f)
+
+        // 5. Fenced Utility, Water, Power & Fuel Compound (shifted East to X: 69..121, Z: 82..105 for Helipad clearance!)
+        ArchitecturalModules.addSecurityFence(mb, colliders, 69f, 82f, 121f, 82f, height = 2.6f)
+        ArchitecturalModules.addSecurityFence(mb, colliders, 69f, 105f, 121f, 105f, height = 2.6f)
+        ArchitecturalModules.addSecurityFence(mb, colliders, 69f, 82f, 69f, 105f, height = 2.6f)
+        ArchitecturalModules.addSecurityFence(mb, colliders, 121f, 82f, 121f, 105f, height = 2.6f)
 
         // Elevated Water Tower + 2 Ground Cylindrical Water Storage Tanks
-        VehicleAndPropModules.addWaterTower(mb, colliders, 60f, 94f)
-        mb.addCylinderY(71f, 0f, 90f, 3.1f, 3.1f, 4.4f, 14, MaterialType.METAL_PAINTED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], LodTier.BASE)
-        mb.addCylinderY(71f, 0f, 98f, 3.1f, 3.1f, 4.4f, 14, MaterialType.METAL_PAINTED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], LodTier.BASE)
-        colliders.add(AABB(67.8f, 0f, 86.8f, 74.2f, 4.5f, 101.2f))
+        VehicleAndPropModules.addWaterTower(mb, colliders, 74.5f, 94f)
+        mb.addCylinderY(81.5f, 0f, 89.5f, 2.8f, 2.8f, 4.4f, 14, MaterialType.METAL_PAINTED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], LodTier.BASE)
+        mb.addCylinderY(81.5f, 0f, 98.0f, 2.8f, 2.8f, 4.4f, 14, MaterialType.METAL_PAINTED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], LodTier.BASE)
+        colliders.add(AABB(78.5f, 0f, 86.5f, 84.5f, 4.5f, 101.0f))
 
         // Electrical Utility & Substation Building + Exterior Transformers
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
-            cx = 84f, cz = 94f,
-            width = 11f, depth = 9f,
+            cx = 91f, cz = 94f,
+            width = 10f, depth = 9f,
             floors = 1, floorHeight = 4.0f,
             yawDeg = 180f,
             wallMat = MaterialType.CMU_BLOCK,
@@ -744,34 +786,157 @@ object BaseSpecializedZonesBuilder {
             accentColor = Palette.MARKING_YELLOW,
             hasEntrancePortico = false
         )
-        // High-voltage transformer units with ceramic insulators
         for (tz in floatArrayOf(91f, 96.5f)) {
-            mb.addBox(92.5f, 0f, tz, 2.4f, 2.3f, 2.2f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], 0f, 1.5f, LodTier.DETAIL)
-            for (ix in floatArrayOf(91.9f, 92.5f, 93.1f)) {
+            mb.addBox(98.0f, 0f, tz, 2.2f, 2.3f, 2.2f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], 0f, 1.5f, LodTier.DETAIL)
+            for (ix in floatArrayOf(97.5f, 98.0f, 98.5f)) {
                 mb.addCylinderY(ix, 2.3f, tz, 0.14f, 0.10f, 1.0f, 6, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], LodTier.DETAIL)
             }
         }
 
         // Non-Interactive Fuel Storage Structures (3 Horizontal Tanks inside Concrete Containment Berm)
-        // Concrete spill containment berm walls
-        mb.addBox(108f, 0f, 87.5f, 17f, 1.05f, 0.45f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
-        mb.addBox(108f, 0f, 101.5f, 17f, 1.05f, 0.45f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
-        mb.addBox(99.5f, 0f, 94.5f, 0.45f, 1.05f, 14f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
-        mb.addBox(116.5f, 0f, 94.5f, 0.45f, 1.05f, 14f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+        mb.addBox(110f, 0f, 87.5f, 16f, 1.05f, 0.45f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+        mb.addBox(110f, 0f, 101.5f, 16f, 1.05f, 0.45f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+        mb.addBox(102.0f, 0f, 94.5f, 0.45f, 1.05f, 14f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+        mb.addBox(118.0f, 0f, 94.5f, 0.45f, 1.05f, 14f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
 
-        VehicleAndPropModules.addFuelTank(mb, colliders, 103f, 94.5f, 0f)
-        VehicleAndPropModules.addFuelTank(mb, colliders, 108f, 94.5f, 0f)
-        VehicleAndPropModules.addFuelTank(mb, colliders, 113f, 94.5f, 0f)
+        VehicleAndPropModules.addFuelTank(mb, colliders, 105.5f, 94.5f, 0f)
+        VehicleAndPropModules.addFuelTank(mb, colliders, 110.0f, 94.5f, 0f)
+        VehicleAndPropModules.addFuelTank(mb, colliders, 114.5f, 94.5f, 0f)
 
-        // Small Maintenance Sheds along South-East utility perimeter
-        mb.addBox(56f, 0f, 78f, 7.5f, 3.1f, 4.8f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
-        colliders.add(AABB(52f, 0f, 75.5f, 60f, 3.2f, 80.5f))
+        // Small Maintenance Shed cleanly on East margin of Support Sector (clear of Helipad & Ambulance Bays)
+        mb.addBox(122f, 0f, 77f, 6.2f, 3.1f, 4.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
+        colliders.add(AABB(118.8f, 0f, 74.6f, 125.2f, 3.2f, 79.4f))
 
-        // Landscaping around Medical & Canteen
-        ArchitecturalModules.addTree(mb, 81f, 63f, 1.0f, cypress = false)
-        ArchitecturalModules.addTree(mb, 81f, 72f, 0.95f, cypress = true)
-        ArchitecturalModules.addTree(mb, 118f, 65f, 1.05f, cypress = true)
+        // Landscaping around Hospital & Canteen (strictly clear of Ambulance Bays & Helipad!)
+        ArchitecturalModules.addTree(mb, 75.5f, 78.2f, 0.95f, cypress = true)
+        ArchitecturalModules.addTree(mb, 86.5f, 78.2f, 0.95f, cypress = false)
+        ArchitecturalModules.addTree(mb, 121.0f, 64.0f, 1.05f, cypress = true)
 
         return mb.buildAndUpload()
+    }
+
+    /**
+     * Detailed 3D Military Medical Ambulance parked cleanly inside Dedicated Off-Road Ambulance Bay 1.
+     */
+    private fun addMedicalAmbulanceVehicle(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        cx: Float,
+        cz: Float,
+        yawDeg: Float
+    ) {
+        // White medical chassis & high-roof patient compartment box
+        mb.addBox(cx, 0.46f, cz + 0.55f, 2.28f, 1.98f, 3.65f, MaterialType.METAL_PAINTED, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], yawDeg, 2f, LodTier.DETAIL)
+        // Forward cab hood & windshield (faces North when yawDeg=180)
+        mb.addBox(cx, 0.46f, cz - 1.75f, 2.12f, 1.48f, 1.55f, MaterialType.METAL_PAINTED, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(cx, 1.24f, cz - 1.88f, 1.96f, 0.64f, 0.90f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], yawDeg, 1f, LodTier.DETAIL)
+        // Red medical stripe & side medical cross emblems
+        mb.addBox(cx, 1.15f, cz + 0.55f, 2.34f, 0.22f, 3.60f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(cx - 1.16f, 1.62f, cz + 0.55f, 0.06f, 0.58f, 0.18f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(cx - 1.16f, 1.82f, cz + 0.55f, 0.06f, 0.18f, 0.58f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(cx + 1.16f, 1.62f, cz + 0.55f, 0.06f, 0.58f, 0.18f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(cx + 1.16f, 1.82f, cz + 0.55f, 0.06f, 0.18f, 0.58f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], yawDeg, 1f, LodTier.DETAIL)
+        // Roof red/white emergency beacon lightbar
+        mb.addBox(cx - 0.52f, 2.44f, cz - 1.05f, 0.52f, 0.18f, 0.26f, MaterialType.EMISSIVE_LIGHT, 0.96f, 0.18f, 0.16f, yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(cx + 0.52f, 2.44f, cz - 1.05f, 0.52f, 0.18f, 0.26f, MaterialType.EMISSIVE_LIGHT, 0.96f, 0.18f, 0.16f, yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(cx, 2.44f, cz - 1.05f, 0.44f, 0.18f, 0.26f, MaterialType.EMISSIVE_LIGHT, 0.96f, 0.98f, 1.00f, yawDeg, 1f, LodTier.DETAIL)
+        // Four dark rubber wheels
+        for (wx in floatArrayOf(-1.08f, 1.08f)) {
+            for (wz in floatArrayOf(-1.62f, 1.48f)) {
+                mb.addCylinderHorizontal(cx + wx, 0.42f, cz + wz, 0.42f, 0.28f, 10, 90f, MaterialType.ASPHALT, 0.11f, 0.12f, 0.13f)
+            }
+        }
+        colliders.add(AABB(cx - 1.25f, 0f, cz - 2.65f, cx + 1.25f, 2.65f, cz + 2.50f, blocksCamera = false))
+    }
+
+    /**
+     * Update 15 Part 2 §4: Dedicated Hospital Rescue Helicopter Landing Zone (18m x 18m paved pad,
+     * marked H circle, perimeter beacons, windsock, stretcher access walkway, and detailed 3D Rescue Helicopter).
+     */
+    private fun buildHospitalRescueHelipad(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        cx: Float,
+        cz: Float
+    ) {
+        // 1. Paved 18m x 18m reinforced concrete Helipad + paved stretcher path connecting directly to Hospital South door
+        mb.addGroundQuad(cx, 0.056f, cz, 18.0f, 18.0f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 4f)
+        mb.addGroundQuad(60.5f, 0.054f, 78.5f, 4.4f, 9.0f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+
+        // Crisp Yellow/White Outer Safety Border Square + Inner Medical Red Touchdown Ring + Giant White "H"
+        mb.addGroundQuad(cx, 0.072f, cz - 8.6f, 17.6f, 0.34f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx, 0.072f, cz + 8.6f, 17.6f, 0.34f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx - 8.6f, 0.072f, cz, 0.34f, 17.6f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx + 8.6f, 0.072f, cz, 0.34f, 17.6f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+
+        // Circular painted touchdown ring (16 segments)
+        val ringSegs = 16
+        val rIn = 5.4f
+        val rOut = 6.1f
+        for (i in 0 until ringSegs) {
+            val a0 = (2.0 * PI * i) / ringSegs
+            val a1 = (2.0 * PI * (i + 1)) / ringSegs
+            mb.addQuadPoints(
+                Vec3(cx + cos(a0).toFloat() * rIn, 0.078f, cz + sin(a0).toFloat() * rIn),
+                Vec3(cx + cos(a1).toFloat() * rIn, 0.078f, cz + sin(a1).toFloat() * rIn),
+                Vec3(cx + cos(a1).toFloat() * rOut, 0.078f, cz + sin(a1).toFloat() * rOut),
+                Vec3(cx + cos(a0).toFloat() * rOut, 0.078f, cz + sin(a0).toFloat() * rOut),
+                MaterialType.MARKING_PAINT,
+                Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2],
+                1f, 1f, LodTier.DETAIL
+            )
+        }
+        // Large crisp White "H" marking centered on helipad
+        mb.addGroundQuad(cx - 2.1f, 0.082f, cz, 0.95f, 6.4f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx + 2.1f, 0.082f, cz, 0.95f, 6.4f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx, 0.082f, cz, 4.4f, 0.95f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+
+        // 4 Corner Green Perimeter Landing Beacons + Safety Bollards + Orange Windsock Mast
+        for (dx in floatArrayOf(-8.5f, 8.5f)) {
+            for (dz in floatArrayOf(-8.5f, 8.5f)) {
+                mb.addCylinderY(cx + dx, 0.06f, cz + dz, 0.16f, 0.14f, 0.42f, 8, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+                mb.addCylinderY(cx + dx, 0.48f, cz + dz, 0.13f, 0.13f, 0.18f, 8, MaterialType.EMISSIVE_LIGHT, 0.18f, 0.96f, 0.42f, LodTier.DETAIL)
+            }
+        }
+        // Windsock mast at SW corner (clear of rotor disc)
+        mb.addCylinderY(cx - 9.2f, 0f, cz + 8.5f, 0.08f, 0.06f, 5.2f, 6, MaterialType.METAL_PAINTED, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], LodTier.DETAIL)
+        mb.addBox(cx - 8.45f, 4.85f, cz + 8.5f, 1.45f, 0.36f, 0.36f, MaterialType.MARKING_PAINT, 0.96f, 0.42f, 0.12f, 0f, 1f, LodTier.DETAIL)
+
+        // 2. DETAILED 3D MILITARY MEDICAL RESCUE HELICOPTER parked cleanly on the Rescue Helipad
+        val hx = cx
+        val hz = cz
+        // Twin tubular landing skids & struts
+        for (sx in floatArrayOf(-1.25f, 1.25f)) {
+            mb.addBox(hx + sx, 0.14f, hz + 0.2f, 0.14f, 0.12f, 4.6f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+            for (sz in floatArrayOf(-0.9f, 1.3f)) {
+                mb.addBox(hx + sx * 0.85f, 0.26f, hz + sz, 0.10f, 0.72f, 0.12f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+            }
+        }
+        // Main fuselage cabin (white/red rescue livery with olive military lower belly)
+        mb.addBox(hx, 0.92f, hz + 0.35f, 2.35f, 1.65f, 4.4f, MaterialType.METAL_PAINTED, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], 0f, 2f)
+        mb.addBox(hx, 0.92f, hz + 0.35f, 2.38f, 0.34f, 4.44f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f, LodTier.DETAIL)
+        // High-visibility rescue red stripe + side medical crosses
+        mb.addBox(hx, 1.56f, hz + 0.35f, 2.40f, 0.24f, 4.35f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+        for (sideX in floatArrayOf(-1.20f, 1.20f)) {
+            mb.addBox(hx + sideX, 1.88f, hz + 0.65f, 0.05f, 0.56f, 0.18f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(hx + sideX, 2.07f, hz + 0.65f, 0.05f, 0.18f, 0.56f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+        }
+        // Tapered forward cockpit nose & panoramic tinted canopy glass (facing North -Z)
+        mb.addBox(hx, 1.02f, hz - 2.35f, 1.95f, 1.25f, 1.45f, MaterialType.METAL_PAINTED, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(hx, 1.58f, hz - 2.18f, 1.84f, 0.72f, 1.32f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.5f, LodTier.DETAIL)
+        // Twin top turbine engine cowling + main rotor mast + 4-blade main rotor span (10.4m)
+        mb.addBox(hx, 2.57f, hz + 0.55f, 1.38f, 0.58f, 2.65f, MaterialType.METAL_PAINTED, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1.5f, LodTier.DETAIL)
+        mb.addCylinderY(hx, 3.15f, hz + 0.15f, 0.24f, 0.18f, 0.62f, 10, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+        mb.addBox(hx, 3.68f, hz + 0.15f, 10.4f, 0.06f, 0.34f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 22f, 2f, LodTier.DETAIL)
+        mb.addBox(hx, 3.68f, hz + 0.15f, 0.34f, 0.06f, 10.4f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 22f, 2f, LodTier.DETAIL)
+        // Tail boom extending South (+Z) + vertical tail fin + horizontal stabilizers + tail rotor
+        mb.addBox(hx, 1.72f, hz + 4.35f, 0.62f, 0.68f, 4.1f, MaterialType.METAL_PAINTED, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], 0f, 2f)
+        mb.addBox(hx, 1.98f, hz + 4.35f, 0.66f, 0.16f, 3.9f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(hx, 1.92f, hz + 6.15f, 0.22f, 1.85f, 1.05f, MaterialType.METAL_PAINTED, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1.5f, LodTier.DETAIL)
+        mb.addBox(hx, 1.96f, hz + 5.10f, 2.25f, 0.10f, 0.58f, MaterialType.METAL_PAINTED, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], 0f, 1f, LodTier.DETAIL)
+        // Tail rotor disc & anti-collision beacon
+        mb.addBox(hx + 0.24f, 3.15f, hz + 6.25f, 0.06f, 1.65f, 0.18f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+        mb.addCylinderY(hx, 3.78f, hz + 6.15f, 0.10f, 0.10f, 0.14f, 6, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.18f, 0.14f, LodTier.DETAIL)
+        colliders.add(AABB(hx - 1.55f, 0f, hz - 3.2f, hx + 1.55f, 3.8f, hz + 6.6f, blocksCamera = false))
     }
 }

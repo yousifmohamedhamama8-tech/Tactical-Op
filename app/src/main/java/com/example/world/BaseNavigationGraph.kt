@@ -17,58 +17,98 @@ import kotlin.math.hypot
  */
 object BaseNavigationGraph {
 
-    data class NavNode(val id: String, val x: Float, val z: Float)
+    enum class NavGraphDomain {
+        PEDESTRIAN,
+        VEHICLE_ROAD,
+        WAREHOUSE_INCOMING,
+        WAREHOUSE_EXIT,
+        EMERGENCY,
+        NIGHT_PATROL
+    }
+
+    data class NavNode(val id: String, val x: Float, val z: Float, val vehicleAllowed: Boolean = true)
+
+    @Volatile
+    private var registeredFloorZones: List<EnterableFloorZone> = emptyList()
+
+    fun registerFloorZones(zones: List<EnterableFloorZone>) {
+        registeredFloorZones = zones.toList()
+    }
+
+    /**
+     * Real ground-height sampler shared by every NPC routine so outdoor soldiers ALWAYS stand
+     * squarely on ground level (`0.0f`, zero floating) while indoor/stair/platform NPCs smoothly
+     * track exact [EnterableFloorZone.sampleGroundY] elevations.
+     */
+    fun sampleWorldGroundY(
+        x: Float,
+        z: Float,
+        floorZones: List<EnterableFloorZone> = registeredFloorZones
+    ): Float {
+        var best = 0f
+        for (zone in floorZones) {
+            val h = zone.sampleGroundY(x, z)
+            if (h > best) best = h
+        }
+        return best
+    }
 
     private val nodes: List<NavNode> = listOf(
-        // 0..7: Barracks Compound & Armory Courtyard (completely clear of Barracks 1..4 walls)
-        NavNode("barracks_armory", -86f, -15.2f),      // 0
-        NavNode("barracks_north_corr", -86f, -6.2f),   // 1
-        NavNode("barracks_door_1", -105f, -6.2f),      // 2
-        NavNode("barracks_door_2", -67f, -6.2f),       // 3
-        NavNode("barracks_courtyard", -86f, 3.0f),     // 4
-        NavNode("barracks_south_corr", -86f, 13.0f),   // 5
-        NavNode("barracks_door_3", -105f, 13.0f),      // 6
-        NavNode("barracks_door_4", -67f, 13.0f),       // 7
+        // 0..7: Barracks Compound & Armory Courtyard (completely clear of Barracks 1..9 walls)
+        NavNode("barracks_armory", -86f, -15.2f, vehicleAllowed = false),      // 0
+        NavNode("barracks_north_corr", -86f, -6.2f, vehicleAllowed = false),   // 1
+        NavNode("barracks_door_1", -105f, -6.2f, vehicleAllowed = false),      // 2
+        NavNode("barracks_door_2", -67f, -6.2f, vehicleAllowed = false),       // 3
+        NavNode("barracks_courtyard", -86f, 3.0f, vehicleAllowed = false),     // 4
+        NavNode("barracks_south_corr", -86f, 13.0f, vehicleAllowed = false),   // 5
+        NavNode("barracks_door_3", -105f, 13.0f, vehicleAllowed = false),      // 6
+        NavNode("barracks_door_4", -67f, 13.0f, vehicleAllowed = false),       // 7
         // 8..11: West Spine Road (X = -44)
-        NavNode("west_spine_north", -44f, -44f),       // 8
-        NavNode("west_spine_b_north", -44f, -6.2f),    // 9
-        NavNode("west_spine_mid", -44f, 3.0f),         // 10
-        NavNode("west_spine_south", -44f, 48f),        // 11
+        NavNode("west_spine_north", -44f, -44f),                               // 8
+        NavNode("west_spine_b_north", -44f, -6.2f),                            // 9
+        NavNode("west_spine_mid", -44f, 3.0f),                                 // 10
+        NavNode("west_spine_south", -44f, 48f),                                // 11
         // 12..15: Training Sector Roads (South-West)
-        NavNode("training_north", -86f, 48f),          // 12
-        NavNode("training_center", -86f, 74f),         // 13
-        NavNode("training_east", -56f, 74f),           // 14
-        NavNode("training_west", -104f, 74f),          // 15
-        // 16..18: Central Boulevard (X = 0)
-        NavNode("central_north", 0f, -44f),            // 16
-        NavNode("central_mid", 0f, 3.0f),              // 17
-        NavNode("central_south", 0f, 48f),             // 18
+        NavNode("training_north", -86f, 48f),                                  // 12
+        NavNode("training_center", -86f, 75.5f, vehicleAllowed = false),       // 13
+        NavNode("training_east", -53.5f, 75.5f, vehicleAllowed = false),       // 14
+        NavNode("training_west", -110f, 75.5f, vehicleAllowed = false),        // 15
+        // 16..18: Central Boulevard (X = 0) — NEVER behind the Parade Platform (Z = 6.2)!
+        NavNode("central_north", 0f, -44f),                                    // 16
+        NavNode("parade_front_center", 0f, 41.2f, vehicleAllowed = false),     // 17 (replaces behind-platform node!)
+        NavNode("central_south", 0f, 48f),                                     // 18
         // 19..21: East Spine Road (X = +44)
-        NavNode("east_spine_north", 44f, -44f),        // 19
-        NavNode("east_spine_mid", 44f, 3.0f),          // 20
-        NavNode("east_spine_south", 44f, 48f),         // 21
-        // 22..26: Motor Pool, Medical Clinic & Canteen Approaches (South-East)
-        NavNode("motor_pool_road", 62f, 24f),          // 22 (clear of parked vehicle at 75.5, 16.5)
-        NavNode("motor_pool_south", 78f, 48f),         // 23
-        NavNode("medical_approach", 64f, 56.8f),       // 24
-        NavNode("canteen_road", 102f, 48f),            // 25
-        NavNode("canteen_approach", 102f, 56.8f),      // 26
-        // 27..29: North Perimeter Strategic Roads & Phase 10 Supply Storage Approach
-        NavNode("airdef_road", -72f, -44f),            // 27
-        NavNode("missile_road", 70f, -44f),            // 28
-        NavNode("supply_storage_road", 34f, 54f),      // 29
-        // 30..33: Update 11 North Industrial Complex & Expanded Airfield Control Tower
-        NavNode("weapons_factory_door", -22f, -68f),   // 30
-        NavNode("missile_prod_door", 12f, -57f),       // 31
-        NavNode("missile_storage_lane", 12f, -86f),    // 32
-        NavNode("airfield_tower_road", 156f, 2f),      // 33
-        // 34..39: Update 14 West Annex, Base Mosque Courtyard & Dedicated Logistics Complex
-        NavNode("west_annex_portal", -140f, 48f),      // 34
-        NavNode("mosque_walkway_south", -154f, 48f),   // 35
-        NavNode("mosque_courtyard", -154f, 18f),       // 36
-        NavNode("west_annex_park", -168f, 76f),        // 37
-        NavNode("logistics_entry", 132f, 68f),         // 38
-        NavNode("logistics_complex_mid", 176f, 68f)    // 39
+        NavNode("east_spine_north", 44f, -44f),                                // 19
+        NavNode("east_spine_mid", 44f, 3.0f),                                  // 20
+        NavNode("east_spine_south", 44f, 48f),                                 // 21
+        // 22..26: Motor Pool, Medical Clinic & Expanded Canteen Approaches (South-East)
+        NavNode("motor_pool_road", 62f, 24f),                                  // 22
+        NavNode("motor_pool_south", 78f, 48f),                                 // 23
+        NavNode("medical_approach", 64f, 56.8f),                               // 24
+        NavNode("canteen_road", 102f, 48f),                                    // 25
+        NavNode("canteen_approach", 102f, 56.8f),                              // 26
+        // 27..29: North Perimeter Strategic Roads & Supply Storage Approach
+        NavNode("airdef_road", -72f, -44f),                                    // 27
+        NavNode("missile_road", 70f, -44f),                                    // 28
+        NavNode("supply_storage_road", 34f, 54f),                              // 29
+        // 30..33: North Industrial Complex & Expanded Airfield Control Tower
+        NavNode("weapons_factory_door", -22f, -68f),                           // 30
+        NavNode("missile_prod_door", 12f, -57f),                               // 31
+        NavNode("missile_storage_lane", 12f, -86f),                            // 32
+        NavNode("airfield_tower_road", 156f, 2f),                              // 33
+        // 34..39: West Annex, Base Mosque Courtyard & Separated Logistics Lanes
+        NavNode("west_annex_portal", -140f, 48f),                              // 34
+        NavNode("mosque_walkway_south", -154f, 48f, vehicleAllowed = false),   // 35
+        NavNode("mosque_courtyard", -154f, 18f, vehicleAllowed = false),       // 36
+        NavNode("west_annex_aquatic", -148f, 84f, vehicleAllowed = false),     // 37
+        NavNode("logistics_inbound", 132f, 58.5f),                             // 38
+        NavNode("logistics_complex_in", 176f, 58.5f),                          // 39
+        // 40..44: Update 15 Parade Front Gateways, Soldier Rest Facility, Logistics Exit
+        NavNode("parade_front_west", -36.5f, 41.2f, vehicleAllowed = false),   // 40
+        NavNode("parade_front_east", 36.5f, 41.2f, vehicleAllowed = false),    // 41
+        NavNode("rest_facility_north", -26f, 56.5f, vehicleAllowed = false),   // 42
+        NavNode("rest_facility_plaza", -26f, 67.0f, vehicleAllowed = false),   // 43
+        NavNode("logistics_outbound", 132f, 65.5f)                             // 44
     )
 
     private val adjacency: Array<IntArray> = Array(nodes.size) { IntArray(0) }.apply {
@@ -77,35 +117,38 @@ object BaseNavigationGraph {
             if (!adjLists[a].contains(b)) adjLists[a].add(b)
             if (!adjLists[b].contains(a)) adjLists[b].add(a)
         }
-        // Barracks internal safe orthogonal corridors (strictly via courtyard center Z=3.0, zero wall-grazing shortcuts!)
+        // Barracks internal safe orthogonal corridors (strictly via courtyard center Z=3.0, zero wall-grazing!)
         link(0, 1)
         link(1, 2); link(1, 3); link(1, 4)
         link(4, 5); link(4, 10)
         link(5, 6); link(5, 7)
         // West Spine
         link(8, 9); link(9, 10); link(10, 11)
-        // Training Roads (via South Cross Avenue Z=48 -> Training Spine X=-86)
+        // Training Roads (via South Cross Avenue Z=48 -> Training Spine X=-86 -> dirt paths to 5 facilities)
         link(11, 12); link(12, 13); link(13, 14); link(13, 15)
-        link(14, 11)
-        // Cross Avenues (North Z=-44, Mid Z=3, South Z=48)
+        link(14, 11); link(15, 37)
+        // Cross Avenues (North Z=-44, South Z=48) — ZERO cross-link behind the parade platform!
         link(27, 8); link(8, 16); link(16, 19); link(19, 28)
-        link(10, 17); link(17, 20)
         link(11, 18); link(18, 21)
-        // Central & East Spine vertical links
-        link(16, 17); link(17, 18)
+        // Parade Ground FRONT entrances only (strictly South of the parade ground, Z = 41.2)
+        link(11, 40); link(40, 17); link(17, 41); link(41, 21); link(17, 18)
+        // Central Soldier Rest Facility pedestrian walkways (from South Cross Ave Z=48)
+        link(11, 42); link(18, 42); link(42, 43)
+        // East Spine vertical links
         link(19, 20); link(20, 21)
-        // Motor Pool, Medical Clinic, and Canteen Road Network
+        // Motor Pool, Medical Clinic, and Expanded Canteen Road Network
         link(20, 22); link(22, 23); link(21, 23)
         link(21, 24); link(23, 24)
         link(23, 25); link(25, 26)
         link(24, 25)
         link(21, 29); link(18, 29)
-        // Update 11 Industrial & Airfield Tower road links
+        // North Industrial & Airfield Tower road links
         link(8, 30); link(16, 30); link(16, 31); link(19, 31); link(31, 32)
         link(23, 33); link(25, 33)
-        // Update 14 West Annex, Mosque Courtyard & Dedicated Logistics Complex links
+        // West Annex, Mosque Courtyard & Separated Aquatics links
         link(12, 34); link(6, 36); link(34, 35); link(35, 36); link(35, 37)
-        link(25, 38); link(38, 39)
+        // Separated Inbound (Z=58.5) & Outbound (Z=65.5) Logistics Complex links
+        link(25, 38); link(38, 39); link(25, 44)
         for (i in nodes.indices) {
             this[i] = adjLists[i].toIntArray()
         }
@@ -221,7 +264,8 @@ object BaseNavigationGraph {
     }
 
     /**
-     * Update 12 Dual Routing: Vehicle road route excluding pedestrian-only courtyards, parade plaza, and gym/pool areas.
+     * Update 15: Strict Vehicle Road Routing using ONLY vehicle-allowed road nodes
+     * (completely excluding pedestrian courtyards, parade plaza, mosque, rest hall, and training areas).
      */
     fun computeVehicleRoadRoute(fromX: Float, fromZ: Float, toX: Float, toZ: Float): List<Pair<Float, Float>> {
         val raw = computeRoadRoute(fromX, fromZ, toX, toZ)
@@ -232,23 +276,39 @@ object BaseNavigationGraph {
 
     /**
      * Returns true when `(x, z)` lies inside a strictly pedestrian-only zone (FULL Central Parade Ground,
-     * Barracks internal courtyard, Base Mosque courtyard, or Training Swimming Pool / Weightlifting pad).
+     * Barracks internal courtyard, Base Mosque compound, Central Soldier Rest Facility, or Training facilities/pool).
      */
     fun isPedestrianOnlyZone(x: Float, z: Float): Boolean {
-        // Update 14 Part 2 §3: ENTIRE Central Parade Ground & Reviewing Stand strictly vehicle-restricted!
+        // ENTIRE Central Parade Ground & Reviewing Stand strictly vehicle-restricted!
         if (x in -38f..38f && z in 2f..44f) return true
         // Barracks internal pedestrian courtyard
         if (x in -116f..-56f && z in -18f..20f) return true
         // Base Mosque compound & Ablution Courtyard (strictly pedestrian-only!)
         if (x in -182f..-150f && z in -4f..32f) return true
-        // Swimming Pool & Weightlifting outdoor pad
-        if (x in -138f..-92f && z in 78f..106f) return true
+        // Central Soldier Rest Facility & shaded park
+        if (x in -40f..-12f && z in 58f..100f) return true
+        // Training facilities & Enclosed Swimming Pool Complex
+        if (x in -184f..-148f && z in 72f..96f) return true
+        if (x in -130f..-47f && z in 74f..106f) return true
         return false
     }
 
     /** Explicit Parade Ground vehicle-exclusion predicate shared by all traffic controllers. */
     fun isInsideParadeGroundVehicleRestriction(x: Float, z: Float): Boolean =
         x in -38f..38f && z in 3.5f..43.5f
+
+    /**
+     * Update 15 Part 1: Exclusion zone behind the raised Central Parade Platform (Z = 6.2).
+     * Formation soldiers MUST NEVER route or gather behind the reviewing stand.
+     */
+    fun isBehindParadePlatform(x: Float, z: Float): Boolean =
+        x in -22f..22f && z in 0.5f..8.0f
+
+    /**
+     * Update 15 Part 1: Deep Swimming Pool water basin exclusion for non-swimming pedestrians.
+     */
+    fun isInsideSwimmingPoolWater(x: Float, z: Float): Boolean =
+        WorldExpansionTownsBuilder.SWIMMING_POOL.contains(x, z, margin = -0.35f)
 
     private fun nearestNodeIndex(x: Float, z: Float): Int {
         var bestIdx = 0
@@ -306,7 +366,9 @@ object BaseNavigationGraph {
         vehicles: List<DrivableVehicle> = emptyList(),
         arrivalRadius: Float = 0.36f,
         npcCollisionRadius: Float = 0.34f,
-        doorwayFunnelMode: Boolean = false
+        doorwayFunnelMode: Boolean = false,
+        isMarching: Boolean = false,
+        floorZones: List<EnterableFloorZone> = registeredFloorZones
     ): Boolean {
         val dx = tx - npc.x
         val dz = tz - npc.z
@@ -314,6 +376,7 @@ object BaseNavigationGraph {
         if (dist < arrivalRadius) {
             npc.speedMps = 0f
             npc.isCurrentlyMoving = false
+            npc.y = sampleWorldGroundY(npc.x, npc.z, floorZones)
             return true
         }
 
@@ -394,9 +457,29 @@ object BaseNavigationGraph {
             }
         }
 
+        // 4. Update 15: Prevent graph-routed pedestrians from walking across the recessed Swimming Pool water!
+        if (isInsideSwimmingPoolWater(nextX, nextZ)) {
+            val pool = WorldExpansionTownsBuilder.SWIMMING_POOL
+            val dLeft = kotlin.math.abs(nextX - (pool.waterMinX - 0.6f))
+            val dRight = kotlin.math.abs(nextX - (pool.waterMaxX + 0.6f))
+            val dTop = kotlin.math.abs(nextZ - (pool.waterMinZ - 0.6f))
+            val dBot = kotlin.math.abs(nextZ - (pool.waterMaxZ + 0.6f))
+            when (minOf(dLeft, dRight, dTop, dBot)) {
+                dLeft -> nextX = pool.waterMinX - 0.6f
+                dRight -> nextX = pool.waterMaxX + 0.6f
+                dTop -> nextZ = pool.waterMinZ - 0.6f
+                else -> nextZ = pool.waterMaxZ + 0.6f
+            }
+        }
+
         val movedDist = hypot(nextX - npc.x, nextZ - npc.z)
         npc.x = nextX
         npc.z = nextZ
+        // Real ground height sampling on EVERY step (zero floating outdoors, smooth floor/stair tracking!)
+        val targetGroundY = sampleWorldGroundY(npc.x, npc.z, floorZones)
+        npc.y += (targetGroundY - npc.y) * (1f - exp(-18f * dt))
+        if (kotlin.math.abs(npc.y - targetGroundY) < 0.012f) npc.y = targetGroundY
+
         npc.speedMps = if (dt > 0.0001f) movedDist / dt else 0f
         npc.isCurrentlyMoving = movedDist > 0.003f
 
@@ -404,15 +487,25 @@ object BaseNavigationGraph {
         npc.yawDeg = lerpAngleDeg(npc.yawDeg, desiredYaw, 1f - exp(-9f * dt))
 
         if (npc.isCurrentlyMoving) {
-            npc.walkPhase += dt * (npc.speedMps.coerceAtLeast(0.8f) * 3.8f)
-            HumanoidPose.setLocomotion(
-                out = npc.pose,
-                phase = npc.walkPhase,
-                speedNorm = (npc.speedMps / 2.2f).coerceIn(0.42f, 1f),
-                isSprinting = false,
-                isCrouching = false,
-                holdingWeapon = npc.hasActiveWeapon
-            )
+            // Displacement-coupled stride phase eliminates foot skating completely!
+            npc.walkPhase += movedDist * (if (isMarching) 3.15f else 3.55f)
+            if (isMarching) {
+                HumanoidPose.setMarching(
+                    out = npc.pose,
+                    phase = npc.walkPhase,
+                    speedNorm = (npc.speedMps / 1.95f).coerceIn(0.45f, 1.0f),
+                    holdingWeapon = npc.hasActiveWeapon
+                )
+            } else {
+                HumanoidPose.setLocomotion(
+                    out = npc.pose,
+                    phase = npc.walkPhase,
+                    speedNorm = (npc.speedMps / 2.2f).coerceIn(0.42f, 1f),
+                    isSprinting = false,
+                    isCrouching = false,
+                    holdingWeapon = npc.hasActiveWeapon
+                )
+            }
         } else {
             HumanoidPose.setIdle(npc.pose, npc.walkPhase * 0.25f, npc.phaseOffset, npc.hasActiveWeapon)
         }
@@ -431,7 +524,9 @@ object BaseNavigationGraph {
         doors: List<InteractiveDoor>,
         vehicles: List<DrivableVehicle> = emptyList(),
         arrivalRadius: Float = 0.42f,
-        doorwayFunnelMode: Boolean = false
+        doorwayFunnelMode: Boolean = false,
+        isMarching: Boolean = false,
+        floorZones: List<EnterableFloorZone> = registeredFloorZones
     ): Boolean {
         val next = npc.routeQueue.firstOrNull() ?: return true
         val effectiveArrival = if (npc.routeQueue.size > 1) {
@@ -450,7 +545,9 @@ object BaseNavigationGraph {
             doors = doors,
             vehicles = vehicles,
             arrivalRadius = effectiveArrival,
-            doorwayFunnelMode = doorwayFunnelMode
+            doorwayFunnelMode = doorwayFunnelMode,
+            isMarching = isMarching,
+            floorZones = floorZones
         )
         if (arrived) {
             npc.routeQueue.removeFirstOrNull()

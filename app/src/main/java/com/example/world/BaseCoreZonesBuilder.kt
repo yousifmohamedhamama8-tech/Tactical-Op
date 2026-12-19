@@ -312,13 +312,16 @@ object BaseCoreZonesBuilder {
         // South Wall (+Z), split cleanly around Main Entrance Gate (-12.8..+12.8)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, hd, -12.8f, hd)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, 12.8f, hd, hw, hd)
-        // West Wall (-X), split cleanly around West Annex Access Portal (Z: 42.5..53.5) and Mosque Walkway (Z: 15.5..20.5)
+        // West Wall (-X), split cleanly around Mosque Walkway (Z: 15.5..20.5), West Annex Portal (Z: 42.5..53.5),
+        // and Update 15 Aquatic Training Center Pedestrian Path (Z: 81.2..86.8)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, -hd, -hw, 15.5f)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, 20.5f, -hw, 42.5f)
-        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, 53.5f, -hw, hd)
-        // East Wall (+X), split cleanly around East Airfield Access Portal (Z: 42.5..53.5)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, 53.5f, -hw, 81.2f)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, -hw, 86.8f, -hw, hd)
+        // East Wall (+X), split cleanly around East Airfield Portal (Z: 42.5..53.5) and Update 15 Dual-Lane
+        // Dedicated Logistics Complex Gateway (Inbound Z=58.5, Outbound Z=65.5 -> open Z: 54.5..69.5)
         ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, -hd, hw, 42.5f)
-        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, 53.5f, hw, hd)
+        ArchitecturalModules.addPerimeterWallSegment(mb, colliders, hw, 69.5f, hw, hd)
         // Steel Airfield Access Portal Gantry framing the open taxiway entrance into SEC-K
         for (pz in floatArrayOf(42.2f, 53.8f)) {
             mb.addBox(hw, 0f, pz, 1.4f, 6.4f, 1.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f)
@@ -327,6 +330,12 @@ object BaseCoreZonesBuilder {
         mb.addBox(hw, 5.8f, 48.0f, 1.5f, 0.75f, 12.8f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
         mb.addBox(hw + 0.78f, 6.0f, 48.0f, 0.10f, 0.36f, 8.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
         mb.addBox(hw - 0.78f, 6.0f, 48.0f, 0.10f, 0.36f, 8.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        // Update 15 Dual-Lane Logistics Complex Security Portal Gantry (Z: 54.5..69.5, center divider island at Z = 62.0)
+        mb.addBox(hw, 0f, 69.6f, 1.4f, 6.4f, 1.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f)
+        colliders.add(AABB(hw - 0.8f, 0f, 68.9f, hw + 0.8f, 6.4f, 70.3f))
+        mb.addBox(hw, 0f, 62.0f, 2.2f, 0.45f, 1.1f, MaterialType.CONCRETE, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        colliders.add(AABB(hw - 1.1f, 0f, 61.4f, hw + 1.1f, 1.0f, 62.6f))
+        mb.addBox(hw, 5.8f, 61.8f, 1.5f, 0.75f, 16.2f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
         // Matching West Annex Internal Portal Archway at (-hw, 48) connecting seamlessly into West Annex & Mosque
         for (pz in floatArrayOf(42.2f, 53.8f)) {
             mb.addBox(-hw, 0f, pz, 1.4f, 6.4f, 1.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f)

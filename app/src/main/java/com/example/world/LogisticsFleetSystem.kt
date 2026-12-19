@@ -1,5 +1,6 @@
 package com.example.world
 
+import com.example.engine.AABB
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -63,7 +64,15 @@ enum class TrafficStopReason {
     INTERSECTION_YIELD,
     PLAYER_YIELD,
     WAITING_BAY,
-    LOADING_OPS
+    LOADING_OPS,
+    STATIC_OBSTACLE,
+    NIGHT_SHUTDOWN
+}
+
+enum class DailyLogisticsPhase {
+    ACTIVE_DAYTIME,
+    AFTERNOON_CUTOFF,
+    NIGHT_SHUTDOWN
 }
 
 data class WaypointXZ(val x: Float, val z: Float)
@@ -143,6 +152,32 @@ class LogisticsVehicle(
  */
 class LogisticsTrafficManager {
 
+    companion object {
+        // Update 15: Strictly separated dual-lane warehouse routes through East Wall Gateway (X = 140)
+        const val INBOUND_LANE_Z = 58.5f
+        const val OUTBOUND_LANE_Z = 65.5f
+        const val WAREHOUSE_B_INBOUND_X = 220.5f
+        const val WAREHOUSE_B_OUTBOUND_X = 228.5f
+
+        // Crisp white rectangular parking bay half-extents (4.6m x 9.0m)
+        const val BAY_HALF_W = 2.3f
+        const val BAY_HALF_L = 4.5f
+
+        // Daily repeating logistics schedule (tied to 30-minute 24h game day cycle)
+        const val LOGISTICS_RESUME_HOUR = 5.75f    // 05:45 pre-dawn resume
+        const val LOGISTICS_CUTOFF_HOUR = 16.50f   // 16:30 afternoon wind-down (no new entries)
+        const val LOGISTICS_NIGHT_STOP_HOUR = 18.0f // 18:00..05:45 zero routine deliveries
+
+        fun phaseForTime(worldTimeHours: Float): DailyLogisticsPhase {
+            val h = ((worldTimeHours % 24f) + 24f) % 24f
+            return when {
+                h >= LOGISTICS_NIGHT_STOP_HOUR || h < LOGISTICS_RESUME_HOUR -> DailyLogisticsPhase.NIGHT_SHUTDOWN
+                h >= LOGISTICS_CUTOFF_HOUR -> DailyLogisticsPhase.AFTERNOON_CUTOFF
+                else -> DailyLogisticsPhase.ACTIVE_DAYTIME
+            }
+        }
+    }
+
     val vehicles = ArrayList<LogisticsVehicle>(15)
     // Update 11 Part 3: 2 persistent non-operational cargo shuttles cycling sealed display crates
     // strictly along the dedicated Missile Production (12,-70) <-> Missile Storage (12,-99) service lane.
@@ -150,6 +185,11 @@ class LogisticsTrafficManager {
 
     private val slotOccupancy = HashMap<String, String>() // slotId -> vehicleId
     private val allSlots = ArrayList<ParkingSlotDef>()
+    private var nightShutdownSettled = false
+    private var lastSchedulePhase: DailyLogisticsPhase = DailyLogisticsPhase.ACTIVE_DAYTIME
+
+    @Volatile var currentSchedulePhase: DailyLogisticsPhase = DailyLogisticsPhase.ACTIVE_DAYTIME
+        private set
 
     @Volatile var totalDeliveriesCompleted: Int = 0
         private set
@@ -160,6 +200,9 @@ class LogisticsTrafficManager {
     @Volatile var anyLoadingActivityNearPlayer: Boolean = false
         private set
 
+    @Volatile var staticColliderAvoidanceHits: Int = 0
+        private set
+
     init {
         initializeSlotsAndFleets()
     }
@@ -168,6 +211,10 @@ class LogisticsTrafficManager {
         slotOccupancy.clear()
         totalDeliveriesCompleted = 0
         totalTrafficRecoveries = 0
+        staticColliderAvoidanceHits = 0
+        nightShutdownSettled = false
+        lastSchedulePhase = DailyLogisticsPhase.ACTIVE_DAYTIME
+        currentSchedulePhase = DailyLogisticsPhase.ACTIVE_DAYTIME
         initializeSlotsAndFleets()
     }
 
@@ -211,6 +258,82 @@ class LogisticsTrafficManager {
         return true
     }
 
+    /**
+     * Update 15 Integrity Validator:
+     * Verifies every parked/loading/waiting warehouse truck's entire chassis footprint fits strictly
+     * inside its assigned 4.6m x 9.0m white rectangular parking bay without overhanging into walls or roads.
+     */
+    fun validateParkedTrucksInsideWhiteBays(): Boolean {
+        for (v in vehicles) {
+            val sid = v.assignedSlotId ?: continue
+            val isStationaryInBay = v.state == LogisticsVehicleState.PARKED ||
+                v.state == LogisticsVehicleState.LOADING_UNLOADING ||
+                v.state == LogisticsVehicleState.READY ||
+                v.state == LogisticsVehicleState.WAITING
+            if (!isStationaryInBay) continue
+            val slot = allSlots.firstOrNull { it.slotId == sid } ?: return false
+            if (slot.warehouseId == LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT) continue
+            val halfW = v.renderCategory.halfWidth
+            val halfL = v.renderCategory.halfLength
+            val dx = abs(v.x - slot.x)
+            val dz = abs(v.z - slot.z)
+            if (dx + halfW > BAY_HALF_W + 0.15f) return false
+            if (dz + halfL > BAY_HALF_L + 0.15f) return false
+        }
+        return true
+    }
+
+    /**
+     * Update 15 Integrity Validator:
+     * Verifies Warehouse A and Warehouse B inbound routes exclusively use INBOUND_LANE_Z (58.5) /
+     * WAREHOUSE_B_INBOUND_X (220.5) while outbound routes exclusively use OUTBOUND_LANE_Z (65.5) /
+     * WAREHOUSE_B_OUTBOUND_X (228.5) with zero shared opposing lane segments.
+     */
+    fun validateSeparatedInboundOutboundLanes(): Boolean {
+        val genBay = allSlots.first { it.slotId == "sup_load_1" }
+        val milBay = allSlots.first { it.slotId == "eqp_load_1" }
+        val genIn = buildGateToSlotRoute(genBay)
+        val genOut = buildSlotToGateExitRoute(LogisticsFleetType.SUPPLY_FOOD, genBay.x, genBay.z)
+        val milIn = buildGateToSlotRoute(milBay)
+        val milOut = buildSlotToGateExitRoute(LogisticsFleetType.EQUIPMENT_SUPPLY, milBay.x, milBay.z)
+
+        val genInUsesInbound = genIn.any { abs(it.z - INBOUND_LANE_Z) < 0.1f } && genIn.none { abs(it.z - OUTBOUND_LANE_Z) < 0.1f }
+        val genOutUsesOutbound = genOut.any { abs(it.z - OUTBOUND_LANE_Z) < 0.1f } && genOut.none { abs(it.z - INBOUND_LANE_Z) < 0.1f }
+        val milInUsesInbound = milIn.any { abs(it.z - INBOUND_LANE_Z) < 0.1f } &&
+            milIn.any { abs(it.x - WAREHOUSE_B_INBOUND_X) < 0.1f } &&
+            milIn.none { abs(it.z - OUTBOUND_LANE_Z) < 0.1f || abs(it.x - WAREHOUSE_B_OUTBOUND_X) < 0.1f }
+        val milOutUsesOutbound = milOut.any { abs(it.z - OUTBOUND_LANE_Z) < 0.1f } &&
+            milOut.any { abs(it.x - WAREHOUSE_B_OUTBOUND_X) < 0.1f } &&
+            milOut.none { abs(it.z - INBOUND_LANE_Z) < 0.1f || abs(it.x - WAREHOUSE_B_INBOUND_X) < 0.1f }
+        return genInUsesInbound && genOutUsesOutbound && milInUsesInbound && milOutUsesOutbound
+    }
+
+    /**
+     * Update 15 Integrity Validator:
+     * Verifies ZERO vehicles penetrate any solid static world collider (walls, buildings, warehouse docks).
+     */
+    fun validateNoStaticColliderPenetration(staticColliders: List<AABB>): Boolean {
+        for (v in allRenderableVehicles()) {
+            if (wouldCollideWithStaticWorld(v, v.x, v.z, staticColliders)) return false
+        }
+        return true
+    }
+
+    /**
+     * Update 15 Integrity Validator:
+     * During NIGHT_SHUTDOWN (18:00..05:45), confirms zero routine logistics trucks are moving or entering the base.
+     */
+    fun activeOperatingTruckCount(): Int = allRenderableVehicles().count {
+        it.speedMps > 0.1f ||
+            it.state == LogisticsVehicleState.ARRIVING ||
+            it.state == LogisticsVehicleState.CHECKPOINT ||
+            it.state == LogisticsVehicleState.APPROACHING ||
+            it.state == LogisticsVehicleState.REVERSING_INTO_BAY ||
+            it.state == LogisticsVehicleState.LOADING_UNLOADING ||
+            it.state == LogisticsVehicleState.DEPARTING ||
+            it.state == LogisticsVehicleState.EXITING
+    }
+
     /** Returns all 17 persistent logistics vehicles (15 main base fleets + 2 missile facility transfer shuttles) for rendering. */
     fun allRenderableVehicles(): List<LogisticsVehicle> {
         val out = ArrayList<LogisticsVehicle>(vehicles.size + missileTransferShuttles.size)
@@ -227,8 +350,9 @@ class LogisticsTrafficManager {
 
         // --- EXCLUSIVE LOADING & WAITING SLOTS FOR ALL FLEETS (Zero overlaps, strict warehouse separation!) ---
         // A. Dedicated Logistics Complex — Warehouse A: General Supplies Warehouse (168, 88)
-        allSlots.add(ParkingSlotDef("sup_load_1", LogisticsFleetType.SUPPLY_FOOD, true, 163.0f, 75.5f, 180f, LogisticsWarehouseId.GENERAL_SUPPLIES))
-        allSlots.add(ParkingSlotDef("sup_load_2", LogisticsFleetType.SUPPLY_FOOD, true, 173.0f, 75.5f, 180f, LogisticsWarehouseId.GENERAL_SUPPLIES))
+        //    Update 15: Crisp WHITE 4.6m x 9.0m rectangular bays centered at Z = 73.8 (0.8m+ clear of dock Z = 78.7!)
+        allSlots.add(ParkingSlotDef("sup_load_1", LogisticsFleetType.SUPPLY_FOOD, true, 163.0f, 73.8f, 180f, LogisticsWarehouseId.GENERAL_SUPPLIES))
+        allSlots.add(ParkingSlotDef("sup_load_2", LogisticsFleetType.SUPPLY_FOOD, true, 173.0f, 73.8f, 180f, LogisticsWarehouseId.GENERAL_SUPPLIES))
         allSlots.add(ParkingSlotDef("sup_wait_1", LogisticsFleetType.SUPPLY_FOOD, false, 152.0f, 104.5f, 0f, LogisticsWarehouseId.GENERAL_SUPPLIES))
         allSlots.add(ParkingSlotDef("sup_wait_2", LogisticsFleetType.SUPPLY_FOOD, false, 160.0f, 104.5f, 0f, LogisticsWarehouseId.GENERAL_SUPPLIES))
         allSlots.add(ParkingSlotDef("sup_wait_3", LogisticsFleetType.SUPPLY_FOOD, false, 168.0f, 104.5f, 0f, LogisticsWarehouseId.GENERAL_SUPPLIES))
@@ -242,8 +366,9 @@ class LogisticsTrafficManager {
         allSlots.add(ParkingSlotDef("trp_wait_3", LogisticsFleetType.SOLDIER_TRANSPORT, false, -102.0f, 58.0f, 180f, LogisticsWarehouseId.TROOP_TRANSPORT_DEPOT))
 
         // C. Dedicated Logistics Complex — Warehouse B: Military Stores Warehouse (204, 112)
-        allSlots.add(ParkingSlotDef("eqp_load_1", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 199.0f, 99.5f, 180f, LogisticsWarehouseId.MILITARY_STORES))
-        allSlots.add(ParkingSlotDef("eqp_load_2", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 209.0f, 99.5f, 180f, LogisticsWarehouseId.MILITARY_STORES))
+        //    Update 15: Crisp WHITE 4.6m x 9.0m rectangular bays centered at Z = 97.8 (0.8m+ clear of dock Z = 102.7!)
+        allSlots.add(ParkingSlotDef("eqp_load_1", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 199.0f, 97.8f, 180f, LogisticsWarehouseId.MILITARY_STORES))
+        allSlots.add(ParkingSlotDef("eqp_load_2", LogisticsFleetType.EQUIPMENT_SUPPLY, true, 209.0f, 97.8f, 180f, LogisticsWarehouseId.MILITARY_STORES))
         allSlots.add(ParkingSlotDef("eqp_wait_1", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 194.0f, 128.5f, 0f, LogisticsWarehouseId.MILITARY_STORES))
         allSlots.add(ParkingSlotDef("eqp_wait_2", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 202.0f, 128.5f, 0f, LogisticsWarehouseId.MILITARY_STORES))
         allSlots.add(ParkingSlotDef("eqp_wait_3", LogisticsFleetType.EQUIPMENT_SUPPLY, false, 210.0f, 128.5f, 0f, LogisticsWarehouseId.MILITARY_STORES))
@@ -381,26 +506,53 @@ class LogisticsTrafficManager {
         dt: Float,
         playerX: Float,
         playerZ: Float,
-        playerVehicles: List<DrivableVehicle>
+        playerVehicles: List<DrivableVehicle>,
+        worldTimeHours: Float = 10.0f,
+        staticColliders: List<AABB> = emptyList()
     ) {
         val clampedDt = dt.coerceIn(0f, 0.1f)
         var loadingNearPlayer = false
 
+        // Update 15 Daily Repeating Logistics Schedule (05:45..16:30 active -> 16:30..18:00 cutoff -> 18:00..05:45 night shutdown)
+        val schedulePhase = phaseForTime(worldTimeHours)
+        currentSchedulePhase = schedulePhase
+        if (schedulePhase == DailyLogisticsPhase.NIGHT_SHUTDOWN) {
+            enforceNightShutdown()
+            anyLoadingActivityNearPlayer = false
+            lastSchedulePhase = schedulePhase
+            return
+        } else if (lastSchedulePhase == DailyLogisticsPhase.NIGHT_SHUTDOWN && schedulePhase == DailyLogisticsPhase.ACTIVE_DAYTIME) {
+            resumeMorningLogisticsOperations()
+        }
+        lastSchedulePhase = schedulePhase
+        val cutoffActive = (schedulePhase == DailyLogisticsPhase.AFTERNOON_CUTOFF)
+
         for (veh in vehicles) {
             when (veh.state) {
                 LogisticsVehicleState.ARRIVING -> {
-                    val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 12.2f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
-                    if (arrived) {
+                    if (cutoffActive && veh.z > GateTrafficAndInspectionSystem.ENTRY_STOP_Z + 12f) {
+                        // Afternoon cutoff: stage cleanly outside the base until next morning
                         veh.speedMps = 0f
-                        veh.state = LogisticsVehicleState.CHECKPOINT
-                        veh.stopReason = TrafficStopReason.CHECKPOINT
-                        veh.stateTimerSec = 2.4f // Realistic checkpoint verification stop
+                        veh.stopReason = TrafficStopReason.NIGHT_SHUTDOWN
+                    } else {
+                        val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 12.2f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ, staticColliders = staticColliders)
+                        if (arrived) {
+                            veh.speedMps = 0f
+                            veh.state = LogisticsVehicleState.CHECKPOINT
+                            veh.stopReason = TrafficStopReason.CHECKPOINT
+                            veh.stateTimerSec = 2.4f // Realistic checkpoint verification stop
+                        }
                     }
                 }
 
                 LogisticsVehicleState.CHECKPOINT -> {
                     veh.speedMps = 0f
                     veh.stopReason = TrafficStopReason.CHECKPOINT
+                    if (cutoffActive) {
+                        // Afternoon cutoff: hold outside gate (no new routine deliveries enter after 16:30)
+                        veh.stopReason = TrafficStopReason.NIGHT_SHUTDOWN
+                        continue
+                    }
                     veh.stateTimerSec -= clampedDt
                     if (veh.stateTimerSec <= 0f) {
                         // Claim either a free loading bay or waiting bay for this fleet before entering base!
@@ -418,7 +570,7 @@ class LogisticsTrafficManager {
                 LogisticsVehicleState.APPROACHING -> {
                     veh.isReversing = false
                     veh.reverseLightsOn = false
-                    val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 10.6f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
+                    val arrived = advanceAlongRoute(veh, clampedDt, maxSpeed = 10.6f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ, staticColliders = staticColliders)
                     if (arrived) {
                         veh.speedMps = 0f
                         val slot = allSlots.firstOrNull { it.slotId == veh.assignedSlotId }
@@ -480,6 +632,14 @@ class LogisticsTrafficManager {
                             veh.speedMps = 0.25f
                             veh.stateTimerSec -= clampedDt
                         } else {
+                            // Align cleanly inside white rectangular bay bounds on final settle (zero dock wall clipping!)
+                            val settleX = (veh.x + (veh.reverseTargetX - veh.x) * 0.65f)
+                            val settleZ = (veh.z + (veh.reverseTargetZ - veh.z) * 0.65f)
+                            if (!wouldCollideWithStaticWorld(veh, settleX, settleZ, staticColliders)) {
+                                veh.x = settleX
+                                veh.z = settleZ
+                            }
+                            veh.yawDeg = veh.reverseTargetYawDeg
                             veh.speedMps = 0f
                             veh.isReversing = false
                             veh.reverseLightsOn = false
@@ -524,11 +684,19 @@ class LogisticsTrafficManager {
                             }
                             veh.yawDeg = (veh.yawDeg + yawRateDegSec * clampedDt + 360f) % 360f
 
-                            // Move strictly along updated backward heading (ZERO lateral sliding!)
+                            // Move strictly along updated backward heading with static collider safety check!
                             val newRad = veh.yawDeg * (PI / 180.0)
                             val step = (veh.speedMps * clampedDt).coerceAtMost(dist)
-                            veh.x += (-sin(newRad).toFloat()) * step
-                            veh.z += (-cos(newRad).toFloat()) * step
+                            val candX = veh.x + (-sin(newRad).toFloat()) * step
+                            val candZ = veh.z + (-cos(newRad).toFloat()) * step
+                            if (!wouldCollideWithStaticWorld(veh, candX, candZ, staticColliders)) {
+                                veh.x = candX
+                                veh.z = candZ
+                            } else {
+                                veh.speedMps = 0f
+                                veh.stopReason = TrafficStopReason.STATIC_OBSTACLE
+                                staticColliderAvoidanceHits++
+                            }
                             enforceParadeGroundVehicleExclusion(veh)
 
                             // Backward wheel rotation proportional to actual reverse speed
@@ -615,15 +783,21 @@ class LogisticsTrafficManager {
                             veh.state = LogisticsVehicleState.DEPARTING
                             veh.stopReason = TrafficStopReason.NONE
                         } else {
-                            // Internal vehicle alternates between Home Loading Bay and Base Supply Destination
+                            // Internal vehicle: during afternoon cutoff, stay parked cleanly once back in a home bay
                             if (veh.assignedSlotId != null) {
-                                val startX = veh.x
-                                val startZ = veh.z
-                                releaseSlot(veh)
-                                veh.internalDestIndex = (veh.internalDestIndex + 1) % 2
-                                veh.setRoute(buildInternalOutboundRoute(veh.fleet, startX, startZ, veh.internalDestIndex))
-                                veh.state = LogisticsVehicleState.APPROACHING
-                                veh.stopReason = TrafficStopReason.NONE
+                                if (cutoffActive) {
+                                    veh.state = LogisticsVehicleState.PARKED
+                                    veh.stopReason = TrafficStopReason.NIGHT_SHUTDOWN
+                                    veh.stateTimerSec = 2.0f
+                                } else {
+                                    val startX = veh.x
+                                    val startZ = veh.z
+                                    releaseSlot(veh)
+                                    veh.internalDestIndex = (veh.internalDestIndex + 1) % 2
+                                    veh.setRoute(buildInternalOutboundRoute(veh.fleet, startX, startZ, veh.internalDestIndex))
+                                    veh.state = LogisticsVehicleState.APPROACHING
+                                    veh.stopReason = TrafficStopReason.NONE
+                                }
                             } else {
                                 // Return from base delivery point back to free home loading bay (or waiting bay)
                                 val homeBay = claimFreeSlot(veh, isLoadingBay = true) ?: claimFreeSlot(veh, isLoadingBay = false)
@@ -641,7 +815,7 @@ class LogisticsTrafficManager {
                 }
 
                 LogisticsVehicleState.DEPARTING -> {
-                    val arrivedGate = advanceAlongRoute(veh, clampedDt, maxSpeed = 11.0f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
+                    val arrivedGate = advanceAlongRoute(veh, clampedDt, maxSpeed = 11.0f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ, staticColliders = staticColliders)
                     if (arrivedGate) {
                         // Proceed smoothly out onto the desert highway turnaround & return (NEVER disappearing!)
                         veh.setRoute(
@@ -657,7 +831,7 @@ class LogisticsTrafficManager {
                 }
 
                 LogisticsVehicleState.EXITING -> {
-                    val returnedToGate = advanceAlongRoute(veh, clampedDt, maxSpeed = 13.5f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ)
+                    val returnedToGate = advanceAlongRoute(veh, clampedDt, maxSpeed = 13.5f, playerVehicles = playerVehicles, playerX = playerX, playerZ = playerZ, staticColliders = staticColliders)
                     if (returnedToGate) {
                         veh.speedMps = 0f
                         veh.cargoLoadFraction = 1f
@@ -673,16 +847,92 @@ class LogisticsTrafficManager {
         }
 
         // Update 11 Part 3: Dedicated Missile Production <-> Missile Storage transfer shuttles
-        updateMissileTransferShuttles(clampedDt, playerX, playerZ, playerVehicles)
+        updateMissileTransferShuttles(clampedDt, playerX, playerZ, playerVehicles, staticColliders)
 
         anyLoadingActivityNearPlayer = loadingNearPlayer
+    }
+
+    /**
+     * Update 15 Daily Schedule — Night Shutdown (18:00..05:45):
+     * Parks all internal logistics trucks neatly inside their home white rectangular bays and holds all
+     * external convoy trucks off-base on the distant highway apron so ZERO routine logistics trucks
+     * operate or enter the base during nighttime hours.
+     */
+    private fun enforceNightShutdown() {
+        if (!nightShutdownSettled) {
+            nightShutdownSettled = true
+            var extStagingIdx = 0
+            for (veh in vehicles) {
+                veh.speedMps = 0f
+                veh.isReversing = false
+                veh.reverseLightsOn = false
+                veh.stopReason = TrafficStopReason.NIGHT_SHUTDOWN
+                if (veh.role == LogisticsVehicleRole.EXTERNAL) {
+                    releaseSlot(veh)
+                    veh.x = GateTrafficAndInspectionSystem.ENTRY_LANE_X
+                    veh.z = 236f + extStagingIdx * 16f
+                    veh.yawDeg = 180f
+                    veh.state = LogisticsVehicleState.PARKED
+                    extStagingIdx++
+                } else {
+                    val currentSlot = allSlots.firstOrNull { it.slotId == veh.assignedSlotId }
+                        ?: claimFreeSlot(veh, isLoadingBay = true)
+                        ?: claimFreeSlot(veh, isLoadingBay = false)
+                    if (currentSlot != null) {
+                        assignSlot(veh, currentSlot.slotId)
+                        veh.x = currentSlot.x
+                        veh.z = currentSlot.z
+                        veh.yawDeg = currentSlot.parkYawDeg
+                    }
+                    veh.state = LogisticsVehicleState.PARKED
+                }
+            }
+            for ((idx, shuttle) in missileTransferShuttles.withIndex()) {
+                shuttle.speedMps = 0f
+                shuttle.isReversing = false
+                shuttle.reverseLightsOn = false
+                shuttle.x = if (idx == 0) 7.5f else 16.5f
+                shuttle.z = if (idx == 0) -80.8f else -89.2f
+                shuttle.yawDeg = if (idx == 0) 180f else 0f
+                shuttle.state = LogisticsVehicleState.PARKED
+                shuttle.stopReason = TrafficStopReason.NIGHT_SHUTDOWN
+            }
+        } else {
+            for (veh in allRenderableVehicles()) {
+                veh.speedMps = 0f
+                veh.stopReason = TrafficStopReason.NIGHT_SHUTDOWN
+            }
+        }
+    }
+
+    /**
+     * Automatically resumes daily logistics operations at 05:45 each new game day cycle!
+     */
+    private fun resumeMorningLogisticsOperations() {
+        nightShutdownSettled = false
+        for ((idx, veh) in vehicles.withIndex()) {
+            veh.stopReason = TrafficStopReason.NONE
+            if (veh.role == LogisticsVehicleRole.EXTERNAL) {
+                veh.state = LogisticsVehicleState.ARRIVING
+                veh.setRoute(listOf(WaypointXZ(GateTrafficAndInspectionSystem.ENTRY_LANE_X, GateTrafficAndInspectionSystem.ENTRY_STOP_Z + 1.5f)))
+            } else {
+                veh.state = LogisticsVehicleState.READY
+                veh.stateTimerSec = 1.5f + (idx % 4) * 1.2f
+            }
+        }
+        for ((idx, shuttle) in missileTransferShuttles.withIndex()) {
+            shuttle.state = LogisticsVehicleState.READY
+            shuttle.stopReason = TrafficStopReason.NONE
+            shuttle.stateTimerSec = 1.5f + idx * 1.5f
+        }
     }
 
     private fun updateMissileTransferShuttles(
         dt: Float,
         playerX: Float,
         playerZ: Float,
-        playerVehicles: List<DrivableVehicle>
+        playerVehicles: List<DrivableVehicle>,
+        staticColliders: List<AABB>
     ) {
         for (shuttle in missileTransferShuttles) {
             when (shuttle.state) {
@@ -732,7 +982,8 @@ class LogisticsTrafficManager {
                         maxSpeed = 6.2f,
                         playerVehicles = playerVehicles,
                         playerX = playerX,
-                        playerZ = playerZ
+                        playerZ = playerZ,
+                        staticColliders = staticColliders
                     )
                     if (arrived) {
                         shuttle.speedMps = 0f
@@ -756,7 +1007,8 @@ class LogisticsTrafficManager {
         maxSpeed: Float,
         playerVehicles: List<DrivableVehicle>,
         playerX: Float,
-        playerZ: Float
+        playerZ: Float,
+        staticColliders: List<AABB> = emptyList()
     ): Boolean {
         val wp = veh.currentTarget() ?: return true
         // Apply temporary smooth lateral bypass offset when recovering around a stationary obstacle
@@ -908,12 +1160,52 @@ class LogisticsTrafficManager {
         veh.speedMps += (speedCap - veh.speedMps) * (1f - exp(-accelRate * dt))
         if (veh.speedMps < 0.05f) veh.speedMps = 0f
 
-        veh.x += nx * veh.speedMps * dt
-        veh.z += nz * veh.speedMps * dt
+        val nextX = veh.x + nx * veh.speedMps * dt
+        val nextZ = veh.z + nz * veh.speedMps * dt
+        if (!wouldCollideWithStaticWorld(veh, nextX, nextZ, staticColliders)) {
+            veh.x = nextX
+            veh.z = nextZ
+        } else {
+            // Static AABB collision prevention: stop cleanly instead of clipping through a wall or building!
+            veh.speedMps = 0f
+            veh.stopReason = TrafficStopReason.STATIC_OBSTACLE
+            staticColliderAvoidanceHits++
+        }
         enforceParadeGroundVehicleExclusion(veh)
         veh.yawDeg = lerpAngle(veh.yawDeg, desiredYaw, 1f - exp(-7.2f * dt))
         val circ = (2.0 * PI * veh.renderCategory.wheelRadius).toFloat().coerceAtLeast(1f)
         veh.wheelSpinDeg = (veh.wheelSpinDeg + (veh.speedMps * dt / circ) * 360f) % 360f
+        return false
+    }
+
+    /**
+     * Real oriented-extent AABB collision test against static world walls, buildings, and loading docks
+     * (ignores low ground curbs/pads with maxY <= 0.45f).
+     */
+    private fun wouldCollideWithStaticWorld(
+        veh: LogisticsVehicle,
+        cx: Float,
+        cz: Float,
+        staticColliders: List<AABB>
+    ): Boolean {
+        if (staticColliders.isEmpty()) return false
+        val rad = veh.yawDeg * (PI / 180.0)
+        val c = abs(cos(rad).toFloat())
+        val s = abs(sin(rad).toFloat())
+        val hw = veh.renderCategory.halfWidth * 0.88f
+        val hl = veh.renderCategory.halfLength * 0.92f
+        val extX = hw * c + hl * s
+        val extZ = hw * s + hl * c
+        val minX = cx - extX
+        val maxX = cx + extX
+        val minZ = cz - extZ
+        val maxZ = cz + extZ
+        for (box in staticColliders) {
+            if (box.maxY <= 0.45f || box.minY > 3.2f) continue
+            if (maxX > box.minX && minX < box.maxX && maxZ > box.minZ && minZ < box.maxZ) {
+                return true
+            }
+        }
         return false
     }
 
@@ -979,16 +1271,18 @@ class LogisticsTrafficManager {
         list.add(WaypointXZ(GateTrafficAndInspectionSystem.ENTRY_LANE_X, 49.8f))
         when (slot.fleet) {
             LogisticsFleetType.SUPPLY_FOOD -> {
-                // Dedicated Logistics Complex -> Warehouse A (General Supplies Warehouse, 168, 88)
+                // Dedicated INBOUND Lane (Z = 58.5) through North half of East Wall Gateway (X = 140) -> Warehouse A
                 list.add(WaypointXZ(132.0f, 49.8f))
-                list.add(WaypointXZ(132.0f, 68.0f))
+                list.add(WaypointXZ(132.0f, INBOUND_LANE_Z))
                 if (slot.isLoadingBay) {
                     val stage = bayStagingPoint(slot)
-                    list.add(WaypointXZ(stage.x + 3.2f, 68.0f)) // Drive slightly past bay on apron boulevard
-                    list.add(stage)                             // Pull straight ahead of bay ready for smooth reverse
+                    list.add(WaypointXZ(154.0f, INBOUND_LANE_Z))
+                    list.add(WaypointXZ(154.0f, stage.z))
+                    list.add(WaypointXZ(stage.x + 3.2f, stage.z)) // Drive slightly past bay on apron
+                    list.add(stage)                                // Align straight ahead of white bay for curved reverse
                 } else {
                     // Enter Warehouse A West Waiting Loop (X=146 -> Z=112 -> Waiting Bay)
-                    list.add(WaypointXZ(146.0f, 68.0f))
+                    list.add(WaypointXZ(146.0f, INBOUND_LANE_Z))
                     list.add(WaypointXZ(146.0f, 112.0f))
                     list.add(WaypointXZ(slot.x, 112.0f))
                     list.add(WaypointXZ(slot.x, slot.z))
@@ -1006,17 +1300,17 @@ class LogisticsTrafficManager {
                 }
             }
             LogisticsFleetType.EQUIPMENT_SUPPLY -> {
-                // Dedicated Logistics Complex -> Warehouse B (Military Stores Warehouse, 204, 112) via East Approach Road (X=220)
+                // Dedicated INBOUND Lane (Z = 58.5 -> X = 220.5) through East Wall Gateway -> Warehouse B
                 list.add(WaypointXZ(132.0f, 49.8f))
-                list.add(WaypointXZ(132.0f, 68.0f))
-                list.add(WaypointXZ(220.0f, 68.0f))
+                list.add(WaypointXZ(132.0f, INBOUND_LANE_Z))
+                list.add(WaypointXZ(WAREHOUSE_B_INBOUND_X, INBOUND_LANE_Z))
                 if (slot.isLoadingBay) {
                     val stage = bayStagingPoint(slot)
-                    list.add(WaypointXZ(220.0f, 93.0f))
-                    list.add(WaypointXZ(stage.x + 3.2f, 93.0f))
+                    list.add(WaypointXZ(WAREHOUSE_B_INBOUND_X, stage.z))
+                    list.add(WaypointXZ(stage.x + 3.2f, stage.z))
                     list.add(stage)
                 } else {
-                    list.add(WaypointXZ(220.0f, 134.0f))
+                    list.add(WaypointXZ(WAREHOUSE_B_INBOUND_X, 134.0f))
                     list.add(WaypointXZ(slot.x, 134.0f))
                     list.add(WaypointXZ(slot.x, slot.z))
                 }
@@ -1029,13 +1323,13 @@ class LogisticsTrafficManager {
         val list = ArrayList<WaypointXZ>()
         when (dest.fleet) {
             LogisticsFleetType.SUPPLY_FOOD -> {
-                // Warehouse A waiting pad -> West internal loop (X=146) -> North apron (Z=68) -> Drive-past staging point
+                // Warehouse A waiting pad -> West internal loop (X=146) -> Drive-past staging point
                 list.add(WaypointXZ(fromX, 112.0f))
                 list.add(WaypointXZ(146.0f, 112.0f))
-                list.add(WaypointXZ(146.0f, 68.0f))
                 if (dest.isLoadingBay) {
                     val stage = bayStagingPoint(dest)
-                    list.add(WaypointXZ(stage.x + 3.2f, 68.0f))
+                    list.add(WaypointXZ(146.0f, stage.z))
+                    list.add(WaypointXZ(stage.x + 3.2f, stage.z))
                     list.add(stage)
                 } else {
                     list.add(WaypointXZ(dest.x, dest.z))
@@ -1053,13 +1347,13 @@ class LogisticsTrafficManager {
                 }
             }
             LogisticsFleetType.EQUIPMENT_SUPPLY -> {
-                // Warehouse B waiting pad -> East road (X=220) -> Warehouse B north apron (Z=93) -> Drive-past staging point
+                // Warehouse B waiting pad -> Inbound East road (X=220.5) -> Warehouse B north apron -> Staging point
                 list.add(WaypointXZ(fromX, 134.0f))
-                list.add(WaypointXZ(220.0f, 134.0f))
-                list.add(WaypointXZ(220.0f, 93.0f))
+                list.add(WaypointXZ(WAREHOUSE_B_INBOUND_X, 134.0f))
                 if (dest.isLoadingBay) {
                     val stage = bayStagingPoint(dest)
-                    list.add(WaypointXZ(stage.x + 3.2f, 93.0f))
+                    list.add(WaypointXZ(WAREHOUSE_B_INBOUND_X, stage.z))
+                    list.add(WaypointXZ(stage.x + 3.2f, stage.z))
                     list.add(stage)
                 } else {
                     list.add(WaypointXZ(dest.x, dest.z))
@@ -1073,20 +1367,20 @@ class LogisticsTrafficManager {
         val list = ArrayList<WaypointXZ>()
         when (fleet) {
             LogisticsFleetType.SUPPLY_FOOD -> {
-                // Pull straight forward out of Warehouse A dock onto Z=68 -> East Perimeter (132) -> South Cross Ave -> Main Gate
-                list.add(WaypointXZ(fromX, 68.0f))
-                list.add(WaypointXZ(132.0f, 68.0f))
+                // Pull straight forward North out of Warehouse A dock onto Dedicated OUTBOUND Lane (Z = 65.5) -> East Wall South half -> Main Gate
+                list.add(WaypointXZ(fromX, OUTBOUND_LANE_Z))
+                list.add(WaypointXZ(132.0f, OUTBOUND_LANE_Z))
                 list.add(WaypointXZ(132.0f, 46.2f))
             }
             LogisticsFleetType.SOLDIER_TRANSPORT -> {
                 list.add(WaypointXZ(fromX, 46.2f))
             }
             LogisticsFleetType.EQUIPMENT_SUPPLY -> {
-                // Pull straight forward out of Warehouse B dock onto Z=93 -> East road (220) -> Z=68 -> East Perimeter (132) -> Gate
-                list.add(WaypointXZ(fromX, 93.0f))
-                list.add(WaypointXZ(220.0f, 93.0f))
-                list.add(WaypointXZ(220.0f, 68.0f))
-                list.add(WaypointXZ(132.0f, 68.0f))
+                // Pull forward out of Warehouse B dock -> Dedicated OUTBOUND East Lane (X = 228.5) -> OUTBOUND Lane (Z = 65.5) -> East Wall South half -> Gate
+                list.add(WaypointXZ(fromX, 90.5f))
+                list.add(WaypointXZ(WAREHOUSE_B_OUTBOUND_X, 90.5f))
+                list.add(WaypointXZ(WAREHOUSE_B_OUTBOUND_X, OUTBOUND_LANE_Z))
+                list.add(WaypointXZ(132.0f, OUTBOUND_LANE_Z))
                 list.add(WaypointXZ(132.0f, 46.2f))
             }
         }
@@ -1103,19 +1397,19 @@ class LogisticsTrafficManager {
         destIdx: Int
     ): List<WaypointXZ> = when (fleet) {
         LogisticsFleetType.SUPPLY_FOOD -> if (destIdx == 0) {
-            // General Supplies Warehouse -> Base Canteen Kitchen Delivery Apron (102, 54.5)
+            // General Supplies Warehouse -> Dedicated OUTBOUND Lane (Z=65.5) -> Base Canteen Kitchen Delivery Apron (102, 54.5)
             listOf(
-                WaypointXZ(fromX, 68.0f),
-                WaypointXZ(132.0f, 68.0f),
+                WaypointXZ(fromX, OUTBOUND_LANE_Z),
+                WaypointXZ(132.0f, OUTBOUND_LANE_Z),
                 WaypointXZ(132.0f, 49.8f),
                 WaypointXZ(102f, 49.8f),
                 WaypointXZ(102f, 54.5f)
             )
         } else {
-            // General Supplies Warehouse -> Medical Clinic Provisions Bay (64, 54.5)
+            // General Supplies Warehouse -> Dedicated OUTBOUND Lane (Z=65.5) -> Medical Clinic Provisions Bay (64, 54.5)
             listOf(
-                WaypointXZ(fromX, 68.0f),
-                WaypointXZ(132.0f, 68.0f),
+                WaypointXZ(fromX, OUTBOUND_LANE_Z),
+                WaypointXZ(132.0f, OUTBOUND_LANE_Z),
                 WaypointXZ(132.0f, 49.8f),
                 WaypointXZ(64f, 49.8f),
                 WaypointXZ(64f, 54.5f)
@@ -1129,26 +1423,25 @@ class LogisticsTrafficManager {
             listOf(WaypointXZ(fromX, 49.8f), WaypointXZ(132f, 49.8f))
         }
         LogisticsFleetType.EQUIPMENT_SUPPLY -> if (destIdx == 0) {
-            // Military Stores Warehouse -> North Cross Ave Support Point (-26, -44)
+            // Military Stores Warehouse -> Dedicated OUTBOUND Lanes (X=228.5, Z=65.5) -> North Cross Ave Support Point (-26, -44)
             listOf(
-                WaypointXZ(fromX, 93.0f),
-                WaypointXZ(220.0f, 93.0f),
-                WaypointXZ(220.0f, 68.0f),
-                WaypointXZ(132.0f, 68.0f),
+                WaypointXZ(fromX, 90.5f),
+                WaypointXZ(WAREHOUSE_B_OUTBOUND_X, 90.5f),
+                WaypointXZ(WAREHOUSE_B_OUTBOUND_X, OUTBOUND_LANE_Z),
+                WaypointXZ(132.0f, OUTBOUND_LANE_Z),
                 WaypointXZ(132.0f, 46.2f),
                 WaypointXZ(44f, 46.2f),
                 WaypointXZ(44f, -44f),
                 WaypointXZ(-26f, -44f)
             )
         } else {
-            // Military Stores Warehouse -> East Airfield Apron Support Point (158, 49.8)
+            // Military Stores Warehouse -> Dedicated OUTBOUND Lanes -> East Airfield Apron Support Point (132, 49.8)
             listOf(
-                WaypointXZ(fromX, 93.0f),
-                WaypointXZ(220.0f, 93.0f),
-                WaypointXZ(220.0f, 68.0f),
-                WaypointXZ(132.0f, 68.0f),
-                WaypointXZ(132.0f, 49.8f),
-                WaypointXZ(158f, 49.8f)
+                WaypointXZ(fromX, 90.5f),
+                WaypointXZ(WAREHOUSE_B_OUTBOUND_X, 90.5f),
+                WaypointXZ(WAREHOUSE_B_OUTBOUND_X, OUTBOUND_LANE_Z),
+                WaypointXZ(132.0f, OUTBOUND_LANE_Z),
+                WaypointXZ(132.0f, 49.8f)
             )
         }
     }
@@ -1163,30 +1456,34 @@ class LogisticsTrafficManager {
         }
         when (dest.fleet) {
             LogisticsFleetType.SUPPLY_FOOD -> {
+                // Return via Dedicated INBOUND Lane (Z = 58.5) through North half of East Wall Gateway
                 list.add(WaypointXZ(132.0f, 46.2f))
-                list.add(WaypointXZ(132.0f, 68.0f))
+                list.add(WaypointXZ(132.0f, INBOUND_LANE_Z))
                 if (dest.isLoadingBay) {
                     val stage = bayStagingPoint(dest)
-                    list.add(WaypointXZ(stage.x + 3.2f, 68.0f))
+                    list.add(WaypointXZ(154.0f, INBOUND_LANE_Z))
+                    list.add(WaypointXZ(154.0f, stage.z))
+                    list.add(WaypointXZ(stage.x + 3.2f, stage.z))
                     list.add(stage)
                 } else {
-                    list.add(WaypointXZ(146.0f, 68.0f))
+                    list.add(WaypointXZ(146.0f, INBOUND_LANE_Z))
                     list.add(WaypointXZ(146.0f, 112.0f))
                     list.add(WaypointXZ(dest.x, 112.0f))
                     list.add(WaypointXZ(dest.x, dest.z))
                 }
             }
             LogisticsFleetType.EQUIPMENT_SUPPLY -> {
+                // Return via Dedicated INBOUND Lanes (Z = 58.5 -> X = 220.5)
                 list.add(WaypointXZ(132.0f, 46.2f))
-                list.add(WaypointXZ(132.0f, 68.0f))
-                list.add(WaypointXZ(220.0f, 68.0f))
+                list.add(WaypointXZ(132.0f, INBOUND_LANE_Z))
+                list.add(WaypointXZ(WAREHOUSE_B_INBOUND_X, INBOUND_LANE_Z))
                 if (dest.isLoadingBay) {
                     val stage = bayStagingPoint(dest)
-                    list.add(WaypointXZ(220.0f, 93.0f))
-                    list.add(WaypointXZ(stage.x + 3.2f, 93.0f))
+                    list.add(WaypointXZ(WAREHOUSE_B_INBOUND_X, stage.z))
+                    list.add(WaypointXZ(stage.x + 3.2f, stage.z))
                     list.add(stage)
                 } else {
-                    list.add(WaypointXZ(220.0f, 134.0f))
+                    list.add(WaypointXZ(WAREHOUSE_B_INBOUND_X, 134.0f))
                     list.add(WaypointXZ(dest.x, 134.0f))
                     list.add(WaypointXZ(dest.x, dest.z))
                 }

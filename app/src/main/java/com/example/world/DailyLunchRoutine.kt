@@ -288,8 +288,9 @@ class DailyLunchRoutineCoordinator {
                 NpcLunchState.EXITING_CANTEEN -> {
                     returningCount++
                     BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors, triggerRadius = 10f)
-                    if (npc.z < 60.2f) {
-                        npc.y += (0.05f - npc.y) * (1f - exp(-9f * dt))
+                    val groundTargetY = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
+                    if (npc.z < 59.5f) {
+                        npc.y += (groundTargetY - npc.y) * (1f - exp(-9f * dt))
                     } else {
                         npc.y = CANTEEN_FLOOR_Y
                     }
@@ -299,7 +300,7 @@ class DailyLunchRoutineCoordinator {
                         arrivalRadius = 0.95f
                     )
                     if (arrived) {
-                        npc.y = 0.05f
+                        npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
                         npc.routeQueue.clear()
                         for (wp in BaseNavigationGraph.computeRoadRoute(npc.x, npc.z, npc.homeX, npc.homeZ)) {
                             npc.routeQueue.addLast(wp)
@@ -309,7 +310,8 @@ class DailyLunchRoutineCoordinator {
                 }
                 NpcLunchState.RETURNING_TO_POST -> {
                     returningCount++
-                    npc.y += (0.05f - npc.y) * (1f - exp(-8f * dt))
+                    val groundTargetY = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
+                    npc.y += (groundTargetY - npc.y) * (1f - exp(-8f * dt))
                     val arrived = BaseNavigationGraph.followRouteWithFullCollision(
                         npc = npc, dt = dt, speed = 2.35f,
                         soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
@@ -324,7 +326,7 @@ class DailyLunchRoutineCoordinator {
                             npc.x = npc.homeX
                             npc.z = npc.homeZ
                         }
-                        npc.y = 0.05f
+                        npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
                         npc.yawDeg = npc.homeYawDeg
                         npc.speedMps = 0f
                     }
@@ -466,28 +468,24 @@ class DailyLunchRoutineCoordinator {
         const val CANTEEN_FLOOR_Y = 0.57f
 
         /**
-         * Generates the exact 32 unique individual dining chairs inside `base_canteen`
-         * (`cx=102, cz=67, yaw=180°` -> `wx = 102 - lx`, `wz = 67 - lz`),
+         * Generates the exact 48 unique individual dining chairs inside expanded `base_canteen`
+         * (`cx=102, cz=67, width=32, depth=16, yaw=180°` -> `wx = 102 - lx`, `wz = 67 - lz`),
          * matching [BuildingInteriorsBuilder.buildCanteenInterior] millimeter-for-millimeter.
          */
         fun buildCanteenSeatCatalog(): List<CanteenSeatSlot> {
-            val list = ArrayList<CanteenSeatSlot>(32)
-            // Exact table coordinates from BuildingInteriorsBuilder.buildCanteenInterior
-            val tableLocalXs = floatArrayOf(-5.2f, 5.2f, -10.2f, 10.2f)
-            val tableLocalZs = floatArrayOf(1.35f, 4.25f)
+            val list = ArrayList<CanteenSeatSlot>(48)
+            val tableLocalXs = floatArrayOf(-4.4f, 4.4f, -8.4f, 8.4f, -12.6f, 12.6f)
+            val tableLocalZs = floatArrayOf(1.35f, 4.35f)
             var idx = 0
             for (tz in tableLocalZs) {
                 for (tx in tableLocalXs) {
-                    val aisleLocalX = if (tx < 0f) -2.4f else 2.4f
+                    val aisleLocalX = if (tx < 0f) -2.2f else 2.2f
                     val aisleWorldX = 102f - aisleLocalX
                     for (sideSign in floatArrayOf(-1f, 1f)) {
                         val seatLocalZ = tz + sideSign * 0.84f
                         val aisleLocalZ = tz + sideSign * 1.18f
                         val seatWorldZ = 67f - seatLocalZ
                         val aisleWorldZ = 67f - aisleLocalZ
-                        // Because yaw=180°, local -Z is world +Z (yaw 0°), local +Z is world -Z (yaw 180°)
-                        // If sideSign = -1 (chair at lz = tz - 0.84 -> higher world Z), soldier faces North (-Z -> 180°) toward table!
-                        // If sideSign = +1 (chair at lz = tz + 0.84 -> lower world Z), soldier faces South (+Z -> 0°) toward table!
                         val faceYaw = if (sideSign < 0f) 180f else 0f
                         for (seatXOff in floatArrayOf(-0.68f, 0.68f)) {
                             idx++

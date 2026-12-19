@@ -61,9 +61,9 @@ class BaseSignageSystem {
 
     companion object {
         private const val ATLAS_W = 2048
-        private const val ATLAS_H = 1224
+        private const val ATLAS_H = 1428
         private const val COLS = 4
-        private const val ROWS = 12
+        private const val ROWS = 14
         private const val CELL_W = ATLAS_W / COLS   // 512 px
         private const val CELL_H = ATLAS_H / ROWS   // 102 px
 
@@ -142,15 +142,15 @@ class BaseSignageSystem {
             ),
             BaseSignMount(
                 id = "sign_medical", kind = SignKind.BUILDING_HEADER,
-                titleEn = "MEDICAL CENTER", titleAr = "المركز الطبي العسكري",
-                subtitleEn = "EMERGENCY & CLINIC", subtitleAr = "الطوارئ والعيادة الميدانية",
-                cx = 64f, bottomY = 4.10f, cz = 60.35f, width = 5.6f, height = 0.96f, yawDeg = 180f, accentRgb = 0x38D688
+                titleEn = "MILITARY HOSPITAL", titleAr = "المستشفى العسكري",
+                subtitleEn = "EMERGENCY · WARDS · RESCUE HELIPAD", subtitleAr = "الطوارئ والأجنحة · مهبط الإسعاف الجوي",
+                cx = 64f, bottomY = 4.20f, cz = 59.35f, width = 6.2f, height = 0.96f, yawDeg = 180f, accentRgb = 0x38D688
             ),
             BaseSignMount(
                 id = "sign_mess_hall", kind = SignKind.BUILDING_HEADER,
-                titleEn = "MESS HALL & KITCHEN", titleAr = "قاعة الطعام والمطبخ",
-                subtitleEn = "DINING & PROVISIONS", subtitleAr = "الإعاشة والتموين اليومي",
-                cx = 102f, bottomY = 3.05f, cz = 59.85f, width = 5.8f, height = 0.92f, yawDeg = 180f, accentRgb = 0xF0A840
+                titleEn = "BASE RESTAURANT & KITCHEN", titleAr = "مطعم ومطبخ القاعدة",
+                subtitleEn = "EXPANDED DINING HALL · 48 SEATS", subtitleAr = "قاعة الطعام الموسعة والمطبخ العسكري",
+                cx = 102f, bottomY = 3.15f, cz = 58.85f, width = 6.2f, height = 0.94f, yawDeg = 180f, accentRgb = 0xF0A840
             ),
             BaseSignMount(
                 id = "sign_motor_pool", kind = SignKind.BUILDING_HEADER,
@@ -242,6 +242,33 @@ class BaseSignageSystem {
                 titleEn = "BASE MOSQUE", titleAr = "مسجد القاعدة العسكرية",
                 subtitleEn = "PRAYER HALL & ABLUTION", subtitleAr = "المصلى والوضوء · بوابة الدخول",
                 cx = -158.85f, bottomY = 4.65f, cz = 18.0f, width = 5.6f, height = 0.92f, yawDeg = 90f, accentRgb = 0x34B89A
+            ),
+            BaseSignMount(
+                id = "sign_soldier_rest_hall", kind = SignKind.BUILDING_HEADER,
+                titleEn = "SOLDIER REST FACILITY", titleAr = "استراحة الجنود المركزية",
+                subtitleEn = "SHADED LOUNGE · WATER · SEATING", subtitleAr = "صالة الراحة والمياه والمقاعد المظللة",
+                cx = -26f, bottomY = 3.55f, cz = 71.85f, width = 6.0f, height = 0.92f, yawDeg = 180f, accentRgb = 0x5CC890
+            ),
+            BaseSignMount(
+                id = "sign_rescue_helipad", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "RESCUE HELIPAD · MEDEVAC", titleAr = "مهبط مروحية الإنقاذ الطبي",
+                subtitleEn = "HOSPITAL AIR RESCUE PAD", subtitleAr = "منطقة هبوط الإسعاف الجوي",
+                cx = 56.5f, bottomY = 2.35f, cz = 80.5f, width = 4.8f, height = 0.88f, yawDeg = 180f, accentRgb = 0xE85848,
+                hasPosts = true, postHeight = 2.5f
+            ),
+            BaseSignMount(
+                id = "sign_ambulance_bays", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "AMBULANCE PARKING BAYS", titleAr = "مواقف سيارات الإسعاف",
+                subtitleEn = "DEDICATED EMERGENCY ACCESS", subtitleAr = "مواقف الطوارئ المخصصة",
+                cx = 81.1f, bottomY = 2.25f, cz = 58.2f, width = 4.4f, height = 0.82f, yawDeg = 180f, accentRgb = 0xE85848,
+                hasPosts = true, postHeight = 2.4f
+            ),
+            BaseSignMount(
+                id = "sign_aquatic_pool", kind = SignKind.DIRECTIONAL_ROAD,
+                titleEn = "MILITARY SWIMMING POOL", titleAr = "مسبح التدريب العسكري",
+                subtitleEn = "AQUATIC CONDITIONING ZONE", subtitleAr = "منطقة التدريب المائي والسباحة",
+                cx = -152.5f, bottomY = 2.35f, cz = 78.5f, width = 4.6f, height = 0.86f, yawDeg = 90f, accentRgb = 0x38B8E0,
+                hasPosts = true, postHeight = 2.5f
             ),
             BaseSignMount(
                 id = "sign_west_annex_gate", kind = SignKind.DIRECTIONAL_ROAD,

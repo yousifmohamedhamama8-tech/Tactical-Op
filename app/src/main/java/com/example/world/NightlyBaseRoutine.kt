@@ -2,6 +2,7 @@ package com.example.world
 
 import com.example.engine.AABB
 import com.example.engine.HumanoidPose
+import com.example.engine.SoldierAppearance
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -99,8 +100,10 @@ class NightlyBaseRoutineCoordinator {
     private val handoverQueueOrder = ArrayDeque<String>()
 
     /**
-     * Returns true if the NPC remains on 24/7 watch, control-room, kitchen, or hospital duty
+     * Returns true if the NPC remains on 24/7 watch, fixed entrance guard, night patrol,
+     * or indoor 24/7 facility duty (control room, kitchen, hospital, factory, air traffic tower)
      * instead of marching to barracks beds overnight.
+     * Update 15: Outdoor Motor Pool mechanics (MECHANIC_WORKING) now return to their Maintenance Barracks at night!
      */
     fun isNightDutyGuard(npc: NpcSoldier): Boolean {
         if (npc.role == NpcRole.BASE_PATROL && (npc.id.endsWith("_1") || npc.id.endsWith("_2"))) {
@@ -115,7 +118,6 @@ class NightlyBaseRoutineCoordinator {
             NpcRole.MISSILE_OPERATOR,
             NpcRole.MISSILE_COMMANDER,
             NpcRole.MISSILE_DISPLAY_ANALYST,
-            NpcRole.MECHANIC_WORKING,
             NpcRole.KITCHEN_HEAD_CHEF,
             NpcRole.KITCHEN_ASSISTANT_CHEF,
             NpcRole.KITCHEN_PREP_STAFF,
@@ -134,6 +136,77 @@ class NightlyBaseRoutineCoordinator {
             NpcRole.AIRFIELD_TOWER_CONTROLLER -> true
             else -> false
         }
+    }
+
+    /**
+     * Update 15: Strictly identifies personnel authorized to remain OUTDOORS during nighttime hours:
+     * fixed watchtower guards, fixed entrance guards, required gate staff, and assigned night patrols.
+     */
+    fun isAuthorizedOutdoorNightDuty(npc: NpcSoldier): Boolean {
+        if (npc.isFixedEntranceGuard) return true
+        if (npc.role == NpcRole.BASE_PATROL && (npc.id.endsWith("_1") || npc.id.endsWith("_2"))) return true
+        return when (npc.role) {
+            NpcRole.WATCHTOWER_GUARD,
+            NpcRole.GATE_GUARD,
+            NpcRole.GATE_LEADER,
+            NpcRole.GATE_INSPECTOR,
+            NpcRole.GATE_SUPERVISOR,
+            NpcRole.NIGHT_SECURITY_PATROL -> true
+            else -> false
+        }
+    }
+
+    /**
+     * Returns true for 24/7 indoor facility staff working strictly inside enclosed buildings at night.
+     */
+    fun isIndoorNightFacilityStaff(npc: NpcSoldier): Boolean = when (npc.role) {
+        NpcRole.RADAR_OPERATOR,
+        NpcRole.RADAR_SUPERVISOR,
+        NpcRole.MISSILE_OPERATOR,
+        NpcRole.MISSILE_COMMANDER,
+        NpcRole.MISSILE_DISPLAY_ANALYST,
+        NpcRole.KITCHEN_HEAD_CHEF,
+        NpcRole.KITCHEN_ASSISTANT_CHEF,
+        NpcRole.KITCHEN_PREP_STAFF,
+        NpcRole.KITCHEN_SERVING_STAFF,
+        NpcRole.KITCHEN_CLEANING_STAFF,
+        NpcRole.HOSPITAL_DOCTOR,
+        NpcRole.HOSPITAL_NURSE,
+        NpcRole.HOSPITAL_RECEPTIONIST,
+        NpcRole.HOSPITAL_PATIENT_BED,
+        NpcRole.HOSPITAL_PATIENT_WAITING,
+        NpcRole.FACTORY_WORKER,
+        NpcRole.FACTORY_SUPERVISOR,
+        NpcRole.AIRFIELD_TOWER_CONTROLLER -> true
+        else -> false
+    }
+
+    /**
+     * Update 15 Night Security & Barracks Sleep Integrity Validator:
+     * 1. Zero NPCs ever wear PLAYER_COMMANDER uniform.
+     * 2. Every non-duty soldier who has settled overnight is inside their assigned barracks bed (unique 1-to-1 bed ownership, y >= 0.50f).
+     * 3. Every NPC remaining outdoors overnight is strictly an authorized night security guard, gate staff, or night patrol.
+     * 4. Every fixed entrance guard remains stationary at their assigned entrance post.
+     */
+    fun validateNightSecurityAndBarracksSleep(soldiers: List<NpcSoldier>): Boolean {
+        if (soldiers.any { it.appearance == SoldierAppearance.PLAYER_COMMANDER }) return false
+        val claimedBeds = HashSet<String>()
+        for (npc in soldiers) {
+            if (npc.isFixedEntranceGuard) {
+                if (hypot(npc.x - npc.homeX, npc.z - npc.homeZ) > 0.35f) return false
+            }
+            if (isRoutineParticipant(npc)) {
+                if (phase == NightRoutinePhase.STAGE_D_OVERNIGHT) {
+                    val bed = npc.assignedBed ?: return false
+                    if (!claimedBeds.add(bed.bedId)) return false
+                    if (npc.nightState == NpcNightState.SLEEPING_IN_BED && npc.y < 0.50f) return false
+                }
+            } else {
+                // Must be either strictly indoor facility staff OR authorized outdoor night duty
+                if (!isAuthorizedOutdoorNightDuty(npc) && !isIndoorNightFacilityStaff(npc)) return false
+            }
+        }
+        return true
     }
 
     fun isRoutineParticipant(npc: NpcSoldier): Boolean = !isNightDutyGuard(npc)
@@ -356,7 +429,7 @@ class NightlyBaseRoutineCoordinator {
                         doorwayFunnelMode = true
                     )
                     if (arrived) {
-                        npc.y = 0.05f
+                        npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
                         if (bed != null && bed.occupantNpcId == npc.id) {
                             bed.occupantNpcId = null
                         }
@@ -376,7 +449,8 @@ class NightlyBaseRoutineCoordinator {
                 }
                 NpcNightState.RETURNING_TO_DAY_POST -> {
                     awakeReturningCount++
-                    npc.y += (0.05f - npc.y) * (1f - exp(-8f * dt))
+                    val groundY = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
+                    npc.y += (groundY - npc.y) * (1f - exp(-8f * dt))
                     val arrived = BaseNavigationGraph.followRouteWithFullCollision(
                         npc = npc, dt = dt, speed = 2.25f,
                         soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
@@ -386,7 +460,7 @@ class NightlyBaseRoutineCoordinator {
                         npc.nightState = NpcNightState.DAYTIME_NORMAL
                         npc.x = npc.homeX
                         npc.z = npc.homeZ
-                        npc.y = 0.05f
+                        npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
                         npc.yawDeg = npc.homeYawDeg
                         npc.pose.bodyLayPitchDeg = 0f
                     }
@@ -426,7 +500,19 @@ class NightlyBaseRoutineCoordinator {
                 }
             }
             NightRoutinePhase.STAGE_D_OVERNIGHT -> {
-                // Overnight steady state: sleeping soldiers rest in barracks, security guards hold watch
+                // Overnight steady state: ensure zero non-security soldiers are ever left stranded outdoors
+                for (npc in soldiers) {
+                    if (!isRoutineParticipant(npc)) continue
+                    if (npc.assignedBed == null) {
+                        sendSoldierToBarracks(npc)
+                    } else if (npc.nightState != NpcNightState.SLEEPING_IN_BED &&
+                        npc.nightState != NpcNightState.SITTING_ON_BED &&
+                        phaseElapsedSec >= 35.0f
+                    ) {
+                        // Safety settle inside assigned barracks bed if a distant soldier was delayed
+                        enterSleepingPose(npc, npc.assignedBed!!)
+                    }
+                }
             }
             NightRoutinePhase.WAKE_TO_DAYTIME -> {
                 if (awakeReturningCount == 0 || phaseElapsedSec >= 40.0f) {
@@ -659,7 +745,7 @@ class NightlyBaseRoutineCoordinator {
             npc.hasHandedOverWeapon = false
             npc.hasActiveWeapon = npc.carriesWeaponProp
             npc.pose.bodyLayPitchDeg = 0f
-            npc.y = 0.05f
+            npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
             npc.routeQueue.clear()
         }
     }

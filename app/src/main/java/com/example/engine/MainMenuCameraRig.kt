@@ -111,14 +111,50 @@ class MainMenuCameraRig {
             )
         }
 
-        // Phase 10: Total duration of the live 3D cinematic game startup intro (seconds)
+        // Phase 10 + Update 15: Total duration of the live 3D multi-shot cinematic startup intro (seconds)
         const val INTRO_DURATION_SEC = 10.5f
 
         /**
-         * Phase 10 Cinematic Startup Intro Camera over the ACTUAL existing 3D military base:
-         * - 0.00..0.35: Low dramatic reveal approaching Main Entrance Gate (0, 120) & Guard Towers
-         * - 0.35..0.72: Sweeping aerial pass over Parade Ground, Flagpoles, HQ & active Logistics/Motor Pool
-         * - 0.72..1.00: Graceful rise & settle directly into evaluatePose(0f) so handoff to Main Menu is seamless!
+         * Update 15 Part 3: 8-chapter live 3D cinematic intro tour over the ACTUAL existing military base,
+         * transitioning smoothly with zero collisions into the Main Menu camera pose.
+         */
+        enum class IntroShotChapter(
+            val index: Int,
+            val startFrac: Float,
+            val endFrac: Float,
+            val labelEn: String,
+            val labelAr: String
+        ) {
+            DESERT_OPENING(0, 0.000f, 0.125f, "DESERT HORIZON", "أفق الصحراء"),
+            AERIAL_EXPANDED_WORLD(1, 0.125f, 0.250f, "EXPANDED BASE AERIAL", "لقطة جوية للقاعدة الموسعة"),
+            PERIMETER_SECURITY(2, 0.250f, 0.375f, "PERIMETER WATCHTOWERS", "أسوار وأبراج الحراسة"),
+            MAIN_GATE_CHECKPOINT(3, 0.375f, 0.500f, "MAIN GATE CHECKPOINT", "البوابة الرئيسية ونقطة التفتيش"),
+            BASE_BUILDINGS(4, 0.500f, 0.625f, "HOSPITAL · REST · CANTEEN", "المستشفى والاستراحة والمطعم"),
+            SOLDIER_DAILY_LIFE(5, 0.625f, 0.750f, "SOLDIER DAILY ROUTINES", "الحياة اليومية للجنود"),
+            CENTRAL_PARADE_GROUND(6, 0.750f, 0.875f, "CENTRAL PARADE GROUND", "ساحة العرض المركزية"),
+            COMMAND_HQ_HANDOFF(7, 0.875f, 1.000f, "COMMAND HEADQUARTERS", "مقر القيادة العامة")
+        }
+
+        fun shotChapterAt(progress01: Float): IntroShotChapter {
+            val p = progress01.coerceIn(0f, 1f)
+            return IntroShotChapter.entries.firstOrNull { p < it.endFrac } ?: IntroShotChapter.COMMAND_HQ_HANDOFF
+        }
+
+        private data class IntroKeyframe(
+            val p: Float,
+            val cx: Float,
+            val cy: Float,
+            val cz: Float,
+            val tx: Float,
+            val ty: Float,
+            val tz: Float
+        )
+
+        /**
+         * Update 15 Cinematic Startup Intro Camera over the ACTUAL existing 3D military base:
+         * Smoothly traverses all 8 landmarks (Desert -> Expanded World -> Perimeter -> Main Gate ->
+         * Base Buildings -> Soldier Daily Life -> Central Parade Ground -> Command HQ) and settles
+         * directly into evaluatePose(0f) with zero discontinuity and guaranteed AABB clearance.
          */
         fun evaluateIntroPose(
             progress01: Float,
@@ -127,54 +163,39 @@ class MainMenuCameraRig {
         ): MenuCameraPose {
             val p = progress01.coerceIn(0f, 1f)
             val endPose = evaluatePose(0f, isRtl, staticColliders)
-            val sideBias = if (isRtl) -1f else 1f
+            val s = if (isRtl) -1f else 1f
 
-            val rawX: Float
-            val rawY: Float
-            val rawZ: Float
-            val tgtX: Float
-            val tgtY: Float
-            val tgtZ: Float
+            val keys = arrayOf(
+                IntroKeyframe(0.000f, -10f * s, 16.5f, 160f, 0f, 5.5f, 106f),
+                IntroKeyframe(0.125f, -30f * s, 25.0f, 138f, -20f * s, 6.0f, 88f),
+                IntroKeyframe(0.250f, -42f * s, 23.0f, 116f, -14f * s, 6.4f, 96f),
+                IntroKeyframe(0.375f, -10f * s, 17.5f, 124f, 12f * s, 5.8f, 92f),
+                IntroKeyframe(0.500f, 22f * s, 20.5f, 108f, 34f * s, 6.0f, 74f),
+                IntroKeyframe(0.625f, 38f * s, 21.5f, 84f, 20f * s, 6.0f, 48f),
+                IntroKeyframe(0.750f, 20f * s, 19.5f, 72f, 4f * s, 6.0f, 22f),
+                IntroKeyframe(0.875f, 18f * s, 23.0f, 96f, -4f * s, 6.5f, 14f),
+                IntroKeyframe(1.000f, endPose.camX, endPose.camY, endPose.camZ, endPose.targetX, endPose.targetY, endPose.targetZ)
+            )
 
-            when {
-                p < 0.35f -> {
-                    val t = smoothstep(p / 0.35f)
-                    rawX = -18f * sideBias + t * (28f * sideBias)
-                    rawY = 12.5f + t * 8.5f
-                    rawZ = 154f - t * 38f
-                    tgtX = -6f * sideBias * t
-                    tgtY = 5.0f + t * 2.5f
-                    tgtZ = 104f - t * 56f
-                }
-                p < 0.72f -> {
-                    val t = smoothstep((p - 0.35f) / 0.37f)
-                    rawX = 10f * sideBias + sin(t * 2.2f) * (34f * sideBias)
-                    rawY = 21.0f + sin(t * 3.14159f) * 8.0f
-                    rawZ = 116f - t * 48f
-                    tgtX = -6f * sideBias + t * (16f * sideBias)
-                    tgtY = 7.5f - t * 1.0f
-                    tgtZ = 48f - t * 54f
-                }
-                else -> {
-                    val t = smoothstep((p - 0.72f) / 0.28f)
-                    val fromX = 10f * sideBias + sin(2.2f) * (34f * sideBias)
-                    val fromY = 21.0f
-                    val fromZ = 68f
-                    val fromTgtX = 10f * sideBias
-                    val fromTgtY = 6.5f
-                    val fromTgtZ = -6f
-                    rawX = fromX + (endPose.camX - fromX) * t
-                    rawY = fromY + (endPose.camY - fromY) * t
-                    rawZ = fromZ + (endPose.camZ - fromZ) * t
-                    tgtX = fromTgtX + (endPose.targetX - fromTgtX) * t
-                    tgtY = fromTgtY + (endPose.targetY - fromTgtY) * t
-                    tgtZ = fromTgtZ + (endPose.targetZ - fromTgtZ) * t
-                }
+            // Find active keyframe segment and apply smoothstep easing for silky zero-jank camera motion
+            var segIdx = 0
+            while (segIdx < keys.lastIndex - 1 && p > keys[segIdx + 1].p) {
+                segIdx++
             }
+            val a = keys[segIdx]
+            val b = keys[segIdx + 1]
+            val localT = smoothstep(((p - a.p) / (b.p - a.p).coerceAtLeast(0.0001f)).coerceIn(0f, 1f))
 
-            var safeY = rawY.coerceAtLeast(12.0f)
+            val rawX = a.cx + (b.cx - a.cx) * localT
+            val rawY = a.cy + (b.cy - a.cy) * localT
+            val rawZ = a.cz + (b.cz - a.cz) * localT
+            val tgtX = a.tx + (b.tx - a.tx) * localT
+            val tgtY = a.ty + (b.ty - a.ty) * localT
+            val tgtZ = a.tz + (b.tz - a.tz) * localT
+
+            var safeY = rawY.coerceAtLeast(14.0f)
             val safeX = rawX.coerceIn(-128f, 128f)
-            val safeZ = rawZ.coerceIn(48f, 162f)
+            val safeZ = rawZ.coerceIn(54f, 168f)
             for (box in staticColliders) {
                 val pad = 3.2f
                 if (safeX in (box.minX - pad)..(box.maxX + pad) &&
@@ -185,6 +206,26 @@ class MainMenuCameraRig {
                 }
             }
             return MenuCameraPose(safeX, safeY, safeZ, tgtX, tgtY, tgtZ)
+        }
+
+        /**
+         * Update 15 Validator: Verifies the entire 3D intro camera trajectory maintains safe altitude
+         * and never intersects any static world collider.
+         */
+        fun validateIntroCameraClearance(staticColliders: List<AABB>): Boolean {
+            for (step in 0..100) {
+                val pose = evaluateIntroPose(step / 100f, isRtl = false, staticColliders = staticColliders)
+                if (pose.camY < 14.0f) return false
+                for (box in staticColliders) {
+                    if (pose.camX in box.minX..box.maxX &&
+                        pose.camZ in box.minZ..box.maxZ &&
+                        pose.camY <= box.maxY + 1.0f
+                    ) {
+                        return false
+                    }
+                }
+            }
+            return true
         }
 
         private fun smoothstep(t: Float): Float {

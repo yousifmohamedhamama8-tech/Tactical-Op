@@ -1045,6 +1045,65 @@ data class HumanoidPose(
             out.rightArmPitchDeg = if (isSipping) -108f else -38f
             out.rightArmRollDeg = if (isSipping) -18f else -12f
         }
+
+        /**
+         * Update 15 Part 1: Disciplined military formation march synchronized to ground displacement.
+         * Upright posture, measured stride angle (no running lean), crisp synchronized arm swing,
+         * and gentle grounded vertical cadence so boots never skate or float.
+         */
+        fun setMarching(
+            out: HumanoidPose,
+            phase: Float,
+            speedNorm: Float,
+            holdingWeapon: Boolean
+        ) {
+            val s = speedNorm.coerceIn(0f, 1f)
+            val swing = sin(phase) * 28f * s
+            val cadenceBob = abs(sin(phase)) * 0.024f * s
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = cadenceBob
+            out.torsoPitchDeg = -1.0f // Crisp upright military posture
+            out.headYawDeg = 0f
+            out.headPitchDeg = 0f
+            out.leftLegPitchDeg = swing
+            out.rightLegPitchDeg = -swing
+            if (holdingWeapon) {
+                // Rifle carried cleanly at port-arms during formation march
+                val sway = sin(phase) * 4.5f * s
+                out.leftArmPitchDeg = -48f + sway
+                out.leftArmRollDeg = 18f
+                out.rightArmPitchDeg = -54f - sway * 0.5f
+                out.rightArmRollDeg = -10f
+            } else {
+                // Disciplined parade arm swing (counter-phase to legs)
+                out.leftArmPitchDeg = -swing * 0.85f
+                out.leftArmRollDeg = 5f
+                out.rightArmPitchDeg = swing * 0.85f
+                out.rightArmRollDeg = -5f
+            }
+        }
+
+        /**
+         * Update 15 Part 1: Subordinate Commander NPC delivering the 3-minute (180s) morning briefing
+         * from the raised Central Parade Platform facing all assembled units.
+         */
+        fun setCommanderSpeech(out: HumanoidPose, time: Float) {
+            val emphasisCycle = sin(time * 1.45f)
+            val rightGesture = sin(time * 2.1f) * 16f + (if (emphasisCycle > 0.35f) -14f else 0f)
+            val leftGesture = sin(time * 1.3f + 1.1f) * 8f
+            val scanYaw = sin(time * 0.55f) * 24f // Scans left-center-right across all 9 units
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = sin(time * 1.8f) * 0.010f
+            out.torsoPitchDeg = -1.5f
+            out.headYawDeg = scanYaw
+            out.headPitchDeg = 3.5f + sin(time * 0.9f) * 2.5f // Slight downward gaze from raised dais toward ranks
+            out.leftLegPitchDeg = -2f
+            out.rightLegPitchDeg = 2f
+            out.leftArmPitchDeg = -28f + leftGesture
+            out.leftArmRollDeg = 10f
+            out.rightArmPitchDeg = -64f + rightGesture
+            out.rightArmRollDeg = -14f
+        }
     }
 }
 

@@ -248,33 +248,40 @@ class GateTrafficAndInspectionSystem {
         playerZ: Float,
         drivableVehicles: List<DrivableVehicle>,
         logisticsEntryBusy: Boolean = false,
-        logisticsExitBusy: Boolean = false
+        logisticsExitBusy: Boolean = false,
+        worldTimeHours: Float = 10.0f
     ) {
         val clampedDt = dt.coerceIn(0f, 0.1f)
+        val routineTrafficAllowed = LogisticsTrafficManager.phaseForTime(worldTimeHours) == DailyLogisticsPhase.ACTIVE_DAYTIME
 
-        // 1. Continuous Traffic Spawning (balanced & mobile-friendly cap: max 3 incoming + 2 outgoing)
-        incomingSpawnCooldown -= clampedDt
-        if (incomingSpawnCooldown <= 0f) {
-            val incomingCount = activeVehicles.count { it.direction == TrafficDirection.INCOMING }
-            val spawnClear = activeVehicles.none {
-                it.direction == TrafficDirection.INCOMING && abs(it.z - SPAWN_FAR_Z) < SAFE_QUEUE_SPACING * 1.4f
+        // 1. Continuous Traffic Spawning during daytime schedule (05:45..16:30); pauses cleanly for afternoon cutoff & night!
+        if (routineTrafficAllowed) {
+            incomingSpawnCooldown -= clampedDt
+            if (incomingSpawnCooldown <= 0f) {
+                val incomingCount = activeVehicles.count { it.direction == TrafficDirection.INCOMING }
+                val spawnClear = activeVehicles.none {
+                    it.direction == TrafficDirection.INCOMING && abs(it.z - SPAWN_FAR_Z) < SAFE_QUEUE_SPACING * 1.4f
+                }
+                if (incomingCount < 3 && spawnClear) {
+                    spawnTrafficVehicle(TrafficDirection.INCOMING, startZ = SPAWN_FAR_Z)
+                }
+                incomingSpawnCooldown = 14.5f
             }
-            if (incomingCount < 3 && spawnClear) {
-                spawnTrafficVehicle(TrafficDirection.INCOMING, startZ = SPAWN_FAR_Z)
-            }
-            incomingSpawnCooldown = 14.5f
-        }
 
-        outgoingSpawnCooldown -= clampedDt
-        if (outgoingSpawnCooldown <= 0f) {
-            val outgoingCount = activeVehicles.count { it.direction == TrafficDirection.OUTGOING }
-            val spawnClear = activeVehicles.none {
-                it.direction == TrafficDirection.OUTGOING && abs(it.z - BASE_STAGING_Z) < SAFE_QUEUE_SPACING * 1.4f
+            outgoingSpawnCooldown -= clampedDt
+            if (outgoingSpawnCooldown <= 0f) {
+                val outgoingCount = activeVehicles.count { it.direction == TrafficDirection.OUTGOING }
+                val spawnClear = activeVehicles.none {
+                    it.direction == TrafficDirection.OUTGOING && abs(it.z - BASE_STAGING_Z) < SAFE_QUEUE_SPACING * 1.4f
+                }
+                if (outgoingCount < 2 && spawnClear) {
+                    spawnTrafficVehicle(TrafficDirection.OUTGOING, startZ = BASE_STAGING_Z)
+                }
+                outgoingSpawnCooldown = 19.0f
             }
-            if (outgoingCount < 2 && spawnClear) {
-                spawnTrafficVehicle(TrafficDirection.OUTGOING, startZ = BASE_STAGING_Z)
-            }
-            outgoingSpawnCooldown = 19.0f
+        } else if (LogisticsTrafficManager.phaseForTime(worldTimeHours) == DailyLogisticsPhase.NIGHT_SHUTDOWN) {
+            // During night shutdown (18:00..05:45), clear distant routine non-emergency convoys so the base entrance stays calm under night security
+            activeVehicles.removeAll { it.status == InspectionStatus.APPROACHING && it.z > GATE_Z + 18f }
         }
 
         // 2. Check Vehicle Clearance Sensors for Entry & Exit Lanes (includes player + all drivable + logistics vehicles!)

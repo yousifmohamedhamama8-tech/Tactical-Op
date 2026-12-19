@@ -138,15 +138,16 @@ object LogisticsAndVegetationBuilder {
             TreeSpot(-28f, -12f, 0.95f, cypress = false),
             TreeSpot(33f, -24f, 1.05f, cypress = true),
             TreeSpot(28f, -12f, 0.95f, cypress = false),
-            // Main Entrance East/West Landscaped Greenbelts (between X=±15 and Supply/Training)
-            TreeSpot(-22f, 64f, 1.08f, cypress = false),
-            TreeSpot(-26f, 76f, 0.96f, cypress = true),
-            TreeSpot(-22f, 90f, 1.05f, cypress = false),
-            TreeSpot(-28f, 102f, 1.00f, cypress = true),
+            // Main Entrance East/West Landscaped Greenbelts (relocated cleanly outside Central Soldier Rest Facility X:-38..-14, Z:62..90!)
+            TreeSpot(-39.5f, 63f, 1.04f, cypress = false),
+            TreeSpot(-39.5f, 89f, 0.96f, cypress = true),
+            TreeSpot(-12.5f, 76f, 1.02f, cypress = false),
+            TreeSpot(-26f, 94.5f, 1.00f, cypress = true),
+            TreeSpot(-28f, 103f, 1.00f, cypress = true),
             TreeSpot(16.5f, 68f, 0.96f, cypress = false),
             TreeSpot(16.5f, 84f, 1.02f, cypress = true),
             TreeSpot(16.5f, 100f, 0.94f, cypress = false),
-            // Beside Supply Storage, Hospital & Canteen open east/south margins
+            // Beside Supply Storage, Hospital & Canteen open east/south margins (clear of Rescue Helipad X:47..66, Z:82..101!)
             TreeSpot(48.5f, 76f, 0.92f, cypress = true),
             TreeSpot(123f, 60f, 1.06f, cypress = false),
             TreeSpot(123f, 75f, 0.98f, cypress = true),
@@ -170,9 +171,9 @@ object LogisticsAndVegetationBuilder {
             TreeSpot(39f, 22f, 1.04f, cypress = false),
             TreeSpot(-18f, 39f, 0.90f, cypress = true),
             TreeSpot(18f, 39f, 0.90f, cypress = true),
-            TreeSpot(-36f, 64f, 1.02f, cypress = false),
-            TreeSpot(-36f, 88f, 0.96f, cypress = true),
-            TreeSpot(48.5f, 94f, 1.05f, cypress = false),
+            TreeSpot(-20f, 96f, 1.02f, cypress = false),
+            TreeSpot(-38f, 97f, 0.96f, cypress = true),
+            TreeSpot(45.5f, 104f, 1.05f, cypress = false),
             TreeSpot(82f, 94f, 0.98f, cypress = true),
             TreeSpot(118f, 96f, 1.06f, cypress = false),
             // Around Northern Weapons Factory, Missile Production & Storage outer landscaped verges
@@ -182,15 +183,15 @@ object LogisticsAndVegetationBuilder {
             TreeSpot(-6f, -96f, 1.00f, cypress = false),
             TreeSpot(32f, -66f, 0.96f, cypress = true),
             TreeSpot(32f, -94f, 1.05f, cypress = false),
-            // Airfield Perimeter & Approach Greenbelt (strictly clear of runway & aprons!)
+            // Airfield Perimeter & Approach Greenbelt (strictly clear of runway, aprons & East Logistics Dual-Lane Boulevard Z:54.5..69.5!)
             TreeSpot(142f, -34f, 1.02f, cypress = true),
             TreeSpot(142f, 14f, 0.98f, cypress = false),
-            TreeSpot(142f, 58f, 1.06f, cypress = false),
-            TreeSpot(178f, 62f, 1.00f, cypress = true),
-            TreeSpot(216f, 62f, 1.04f, cypress = false),
+            TreeSpot(146f, 50.5f, 1.06f, cypress = false),
+            TreeSpot(178f, 50.5f, 1.00f, cypress = true),
+            TreeSpot(216f, 50.5f, 1.04f, cypress = false),
             TreeSpot(256f, -54f, 1.08f, cypress = true),
             TreeSpot(194f, -54f, 0.98f, cypress = false),
-            // Outer Desert Approach & Perimeter Oasis Clusters
+            // Outer Desert Approach & Perimeter Oasis Clusters (clear of West Annex Swimming Pool walkway at Z=84!)
             TreeSpot(-28f, 146f, 1.12f, cypress = false),
             TreeSpot(28f, 154f, 1.06f, cypress = true),
             TreeSpot(-32f, 188f, 1.15f, cypress = false),
@@ -199,7 +200,7 @@ object LogisticsAndVegetationBuilder {
             TreeSpot(30f, 252f, 1.10f, cypress = false),
             TreeSpot(-148f, -60f, 1.12f, cypress = false),
             TreeSpot(-148f, 12f, 1.04f, cypress = true),
-            TreeSpot(-148f, 84f, 1.10f, cypress = false)
+            TreeSpot(-148f, 73f, 1.10f, cypress = false)
         )
         for (t in interiorTrees) {
             ArchitecturalModules.addTree(mb, t.x, t.z, t.scale, t.cypress)
@@ -209,8 +210,8 @@ object LogisticsAndVegetationBuilder {
 
         // Low Desert Shrubs, Hedge Clusters & Arid Scrub Tufts in open corners & along outer fence margins
         val bushClusters = listOf(
-            -19f to 58f, -31f to 62f, -19f to 96f, -35f to 105f,
-            19f to 58f, 19f to 105f, 47f to 85f, 124f to 54f,
+            -39.5f to 58f, -12.5f to 62f, -19f to 96f, -35f to 105f,
+            19f to 58f, 19f to 105f, 45.5f to 79f, 124f to 54f,
             124f to 84f, 124f to 104f, -124f to 40f, -124f to 66f,
             -124f to 106f, -36f to -30f, 36f to -30f, -22f to -104f,
             22f to -104f, -118f to -106f, 120f to -40f,
@@ -270,19 +271,40 @@ object LogisticsAndVegetationBuilder {
         doors: MutableList<InteractiveDoor>,
         floorZones: MutableList<EnterableFloorZone>
     ) {
-        // 1. Wide Paved Complex Apron & Dual Approach Roads connecting from East Perimeter Road (X=132, Z=68)
-        //    and Regional South-East Logistics Spur (X=175, Z=136)
-        mb.addGroundQuad(186f, 0.036f, 102f, 82f, 68f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 6f)
-        // North Main Logistics Entry Boulevard (X: 128..224, Z = 68)
-        mb.addGroundQuad(176f, 0.052f, 68.0f, 96f, 11.0f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 6f)
-        // Dedicated Warehouse B Approach Road (East corridor along X=220 down to Z=92, then West along Z=92)
-        mb.addGroundQuad(220f, 0.052f, 98f, 10.5f, 68f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 6f)
-        mb.addGroundQuad(204f, 0.054f, 93.0f, 34f, 10.0f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
-        // West internal loop road serving Warehouse A waiting pad (X=146, Z: 68..112)
-        mb.addGroundQuad(146f, 0.052f, 92f, 9.5f, 50f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
-        // South cross loop serving Warehouse A waiting bays (Z=112) and connecting to Warehouse B waiting bays (Z=134)
+        // 1. Update 15: Wide Paved Complex Apron & Strictly Separated Dual-Lane Inbound/Outbound Roads
+        //    passing cleanly through the East Wall Logistics Complex Gateway (X = 140, Z: 54.5..69.5)!
+        mb.addGroundQuad(188f, 0.036f, 100f, 92f, 74f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 6f)
+
+        // North Logistics Dual-Lane Boulevard (X: 128..233, Z: 55.0..69.0):
+        //   - North lane (Z = 58.5): INBOUND EASTBOUND ONLY
+        //   - Center divider (Z = 62.0): Painted concrete median / double solid yellow lines
+        //   - South lane (Z = 65.5): OUTBOUND WESTBOUND ONLY
+        mb.addGroundQuad(180.5f, 0.052f, 62.0f, 105f, 14.2f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 6f)
+        // Raised concrete median strip through East Wall gateway (X: 136..143.5) and between Warehouses A & B (X: 184..216)
+        mb.addBox(139.75f, 0.04f, 62.0f, 7.5f, 0.16f, 0.75f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(200.0f, 0.04f, 62.0f, 32.0f, 0.16f, 0.75f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 4f, LodTier.DETAIL)
+        // Double yellow center lane divider paint along entire boulevard
+        mb.addGroundQuad(180.5f, 0.072f, 61.75f, 96f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 6f, LodTier.DETAIL)
+        mb.addGroundQuad(180.5f, 0.072f, 62.25f, 96f, 0.14f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 6f, LodTier.DETAIL)
+        // White directional lane arrows (Eastbound on Z=58.5, Westbound on Z=65.5)
+        for (ax in floatArrayOf(137f, 152f, 192f, 210f)) {
+            mb.addGroundQuad(ax, 0.074f, 58.5f, 2.4f, 0.28f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(ax + 1.25f, 0.074f, 58.5f, 0.85f, 0.95f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 45f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(ax, 0.074f, 65.5f, 2.4f, 0.28f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
+            mb.addGroundQuad(ax - 1.25f, 0.074f, 65.5f, 0.85f, 0.95f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 45f, 1f, LodTier.DETAIL)
+        }
+
+        // Dedicated Warehouse B Dual-Lane East Corridor (Inbound Southbound X=220.5, Outbound Northbound X=228.5, divider X=224.5)
+        mb.addGroundQuad(224.5f, 0.052f, 99.5f, 14.5f, 79f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 6f)
+        mb.addGroundQuad(224.3f, 0.072f, 102f, 0.14f, 64f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 6f, LodTier.DETAIL)
+        mb.addGroundQuad(224.7f, 0.072f, 102f, 0.14f, 64f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 6f, LodTier.DETAIL)
+        // Warehouse B North Maneuvering Apron (Z = 91.5)
+        mb.addGroundQuad(204f, 0.054f, 91.8f, 36f, 10.5f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+        // West internal loop road serving Warehouse A waiting pad (X=146, Z: 62..112)
+        mb.addGroundQuad(146f, 0.052f, 90f, 9.5f, 54f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+        // South cross loops serving Warehouse A waiting bays (Z=112) and Warehouse B waiting bays (Z=134)
         mb.addGroundQuad(162f, 0.052f, 112.0f, 40f, 9.5f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
-        mb.addGroundQuad(204f, 0.052f, 134.0f, 42f, 9.5f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
+        mb.addGroundQuad(206f, 0.052f, 134.0f, 46f, 9.5f, MaterialType.ASPHALT, Palette.ASPHALT_ROAD[0], Palette.ASPHALT_ROAD[1], Palette.ASPHALT_ROAD[2], 0f, 5f)
 
         // =========================================================================
         // 2. WAREHOUSE A — GENERAL SUPPLIES WAREHOUSE (168, 88, Fleet A exclusive!)
@@ -313,10 +335,9 @@ object LogisticsAndVegetationBuilder {
         mb.addBox(GENERAL_SUPPLIES_CX, 0.94f, 78.85f, 21.4f, 0.14f, 0.18f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
         mb.addBox(GENERAL_SUPPLIES_CX, 4.95f, 79.4f, 22.4f, 0.24f, 3.6f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_ROOF[0], Palette.HANGAR_ROOF[1], Palette.HANGAR_ROOF[2], 0f, 3f)
         for ((bayIdx, dx) in floatArrayOf(163.0f, 173.0f).withIndex()) {
-            // Roll-up shutter loading doors + yellow-striped reverse-docking bays at Z = 75.5
+            // Roll-up shutter loading doors + Update 15 crisp WHITE rectangular parking bay outlines centered at Z = 73.8 (4.6m x 9.0m, 100% contains 8.2m Heavy Haulers with 0.8m dock clearance!)
             mb.addBox(dx, 0.96f, 80.92f, 4.2f, 3.4f, 0.16f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], 0f, 2f)
-            mb.addGroundQuad(dx, 0.076f, 75.5f, 4.6f, 7.6f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
-            mb.addGroundQuad(dx, 0.080f, 75.5f, 4.0f, 7.0f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f, LodTier.DETAIL)
+            addWhiteRectangularParkingBay(mb, cx = dx, cz = 73.8f, width = 4.6f, length = 9.0f)
             mb.addBox(dx, 4.82f, 79.2f, 2.0f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
             doors.add(
                 InteractiveDoor(
@@ -356,8 +377,7 @@ object LogisticsAndVegetationBuilder {
         colliders.add(AABB(179.1f, 0f, 77.8f, 179.8f, 1.4f, 78.5f))
         // Warehouse A Waiting Queue Bays (South pad Z = 104.5, X = 152, 160, 168)
         for (wx in floatArrayOf(152.0f, 160.0f, 168.0f)) {
-            mb.addGroundQuad(wx, 0.076f, 104.5f, 4.4f, 7.8f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
-            mb.addGroundQuad(wx, 0.080f, 104.5f, 3.8f, 7.2f, MaterialType.ASPHALT, Palette.ASPHALT_AGED[0], Palette.ASPHALT_AGED[1], Palette.ASPHALT_AGED[2], 0f, 2f, LodTier.DETAIL)
+            addWhiteRectangularParkingBay(mb, cx = wx, cz = 104.5f, width = 4.6f, length = 9.0f)
         }
         // Food/Water/General Provision Pallets, Outdoor Shelving Rack & Forklift
         addSupplyPalletStack(mb, 159.5f, 0.94f, 79.8f, oliveAccent = false)
@@ -403,8 +423,8 @@ object LogisticsAndVegetationBuilder {
         mb.addBox(MILITARY_STORES_CX, 5.10f, 103.4f, 22.4f, 0.26f, 3.6f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 3f)
         for ((bayIdx, dx) in floatArrayOf(199.0f, 209.0f).withIndex()) {
             mb.addBox(dx, 0.98f, 104.92f, 4.2f, 3.5f, 0.18f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f)
-            mb.addGroundQuad(dx, 0.076f, 99.5f, 4.6f, 7.6f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
-            mb.addGroundQuad(dx, 0.080f, 99.5f, 4.0f, 7.0f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f, LodTier.DETAIL)
+            // Update 15 crisp WHITE rectangular parking bay outlines centered at Z = 97.8 (4.6m x 9.0m, 100% contains 8.2m Heavy Haulers with 0.8m dock clearance!)
+            addWhiteRectangularParkingBay(mb, cx = dx, cz = 97.8f, width = 4.6f, length = 9.0f)
             mb.addBox(dx, 4.96f, 103.2f, 2.0f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
             doors.add(
                 InteractiveDoor(
@@ -444,8 +464,7 @@ object LogisticsAndVegetationBuilder {
         colliders.add(AABB(215.1f, 0f, 101.8f, 215.8f, 1.4f, 102.5f))
         // Warehouse B Waiting Queue Bays (South pad Z = 128.5, X = 194, 202, 210)
         for (wx in floatArrayOf(194.0f, 202.0f, 210.0f)) {
-            mb.addGroundQuad(wx, 0.076f, 128.5f, 4.4f, 7.8f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
-            mb.addGroundQuad(wx, 0.080f, 128.5f, 3.8f, 7.2f, MaterialType.ASPHALT, Palette.ASPHALT_AGED[0], Palette.ASPHALT_AGED[1], Palette.ASPHALT_AGED[2], 0f, 2f, LodTier.DETAIL)
+            addWhiteRectangularParkingBay(mb, cx = wx, cz = 128.5f, width = 4.6f, length = 9.0f)
         }
         // Strictly fictional sealed olive/slate supply containers & forklift
         addSupplyPalletStack(mb, 195.5f, 0.96f, 103.8f, oliveAccent = true)
@@ -453,14 +472,37 @@ object LogisticsAndVegetationBuilder {
         addSupplyPalletStack(mb, 212.5f, 0.96f, 103.8f, oliveAccent = true)
         addMilitaryForklift(mb, colliders, 190.5f, 109.5f, 0f)
 
-        // Perimeter Logistics Complex Floodlight Poles
+        // Perimeter Logistics Complex Floodlight Poles (clear of dual-lane roads!)
         for ((lx, lz, yaw) in listOf(
             Triple(150f, 72f, 45f), Triple(182f, 72f, -45f),
-            Triple(190f, 96f, 45f), Triple(224f, 96f, -135f),
-            Triple(150f, 114f, 90f), Triple(224f, 134f, -90f)
+            Triple(190f, 96f, 45f), Triple(233f, 96f, -135f),
+            Triple(150f, 118f, 90f), Triple(233f, 134f, -90f)
         )) {
             ArchitecturalModules.addStreetlight(mb, lx, lz, yaw, height = 9.2f)
         }
+    }
+
+    /**
+     * Update 15: Draws a crisp, unmistakable WHITE rectangular parking bay outline on dark asphalt/concrete
+     * using 4 explicit white perimeter border stripes so loading trucks visibly reverse fully inside the rectangle.
+     */
+    private fun addWhiteRectangularParkingBay(
+        mb: MeshBuilder,
+        cx: Float,
+        cz: Float,
+        width: Float,
+        length: Float
+    ) {
+        val lineW = 0.22f
+        val hw = width * 0.5f
+        val hl = length * 0.5f
+        // Interior dark reinforced bay pad
+        mb.addGroundQuad(cx, 0.068f, cz, width - 0.1f, length - 0.1f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f, LodTier.DETAIL)
+        // Four crisp white rectangular outline stripes (West, East, North, South)
+        mb.addGroundQuad(cx - hw, 0.078f, cz, lineW, length + lineW, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx + hw, 0.078f, cz, lineW, length + lineW, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx, 0.078f, cz - hl, width + lineW, lineW, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        mb.addGroundQuad(cx, 0.078f, cz + hl, width + lineW, lineW, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
     }
 
     private fun addSupplyPalletStack(mb: MeshBuilder, cx: Float, baseY: Float, cz: Float, oliveAccent: Boolean) {

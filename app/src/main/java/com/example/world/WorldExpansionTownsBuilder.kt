@@ -15,7 +15,9 @@ data class SwimmingPoolBounds(
     val cz: Float,
     val halfW: Float,
     val halfD: Float,
-    val waterY: Float
+    val waterY: Float,
+    val deckY: Float = 0.85f,
+    val basinFloorY: Float = 0.04f
 ) {
     val centerX: Float get() = cx
     val centerZ: Float get() = cz
@@ -23,14 +25,89 @@ data class SwimmingPoolBounds(
     val waterMaxX: Float get() = cx + halfW
     val waterMinZ: Float get() = cz - halfD
     val waterMaxZ: Float get() = cz + halfD
-    val deckMinX: Float get() = cx - halfW - 3.25f
-    val deckMaxX: Float get() = cx + halfW + 3.25f
-    val deckMinZ: Float get() = cz - halfD - 3.25f
-    val deckMaxZ: Float get() = cz + halfD + 3.25f
+    val deckMinX: Float get() = cx - halfW - 3.6f
+    val deckMaxX: Float get() = cx + halfW + 3.6f
+    val deckMinZ: Float get() = cz - halfD - 3.6f
+    val deckMaxZ: Float get() = cz + halfD + 3.6f
 
     fun contains(x: Float, z: Float, margin: Float = 0f): Boolean =
         x in (cx - halfW + margin)..(cx + halfW - margin) &&
             z in (cz - halfD + margin)..(cz + halfD - margin)
+
+    fun isInsideWater(x: Float, z: Float): Boolean = contains(x, z, 0f)
+
+    fun isInsideDeck(x: Float, z: Float): Boolean =
+        x in deckMinX..deckMaxX && z in deckMinZ..deckMaxZ && !isInsideWater(x, z)
+}
+
+enum class TrainingFacilityKind {
+    FITNESS_AND_PUSHUPS,
+    RUNNING_TRACK,
+    GENERAL_DRILL_OBSTACLES,
+    FICTIONAL_TARGET_RANGE,
+    DEEP_SWIMMING_POOL
+}
+
+data class TrainingFacilityBounds(
+    val kind: TrainingFacilityKind,
+    val labelEn: String,
+    val labelAr: String,
+    val minX: Float,
+    val maxX: Float,
+    val minZ: Float,
+    val maxZ: Float
+) {
+    fun overlaps(other: TrainingFacilityBounds): Boolean =
+        minX < other.maxX && maxX > other.minX && minZ < other.maxZ && maxZ > other.minZ
+}
+
+/**
+ * Update 15 Part 1: Master spatial layout for the 5 physically separated military training areas,
+ * connected by compacted dirt pedestrian paths with ZERO overlap between any pair of facilities.
+ */
+object TrainingZoneRegistry {
+    val FACILITIES: List<TrainingFacilityBounds> = listOf(
+        TrainingFacilityBounds(
+            kind = TrainingFacilityKind.FITNESS_AND_PUSHUPS,
+            labelEn = "Physical Fitness & Strength Area",
+            labelAr = "ساحة اللياقة البدنية والأثقال",
+            minX = -59.5f, maxX = -47.5f, minZ = 80.5f, maxZ = 99.5f
+        ),
+        TrainingFacilityBounds(
+            kind = TrainingFacilityKind.RUNNING_TRACK,
+            labelEn = "Running & Endurance Track",
+            labelAr = "مضمار الجري والتحمل",
+            minX = -107.5f, maxX = -60.5f, minZ = 78.5f, maxZ = 101.5f
+        ),
+        TrainingFacilityBounds(
+            kind = TrainingFacilityKind.GENERAL_DRILL_OBSTACLES,
+            labelEn = "Obstacle Course & Drill Field",
+            labelAr = "ميدان الحواجز والتدريب العام",
+            minX = -118.0f, maxX = -48.0f, minZ = 58.0f, maxZ = 73.5f
+        ),
+        TrainingFacilityBounds(
+            kind = TrainingFacilityKind.FICTIONAL_TARGET_RANGE,
+            labelEn = "Target Practice Range",
+            labelAr = "ميدان الرماية التدريبي",
+            minX = -129.0f, maxX = -112.0f, minZ = 75.5f, maxZ = 104.5f
+        ),
+        TrainingFacilityBounds(
+            kind = TrainingFacilityKind.DEEP_SWIMMING_POOL,
+            labelEn = "Aquatic Training Pool Complex",
+            labelAr = "مجمع مسبح التدريب العسكري",
+            minX = -183.0f, maxX = -151.0f, minZ = 74.0f, maxZ = 94.0f
+        )
+    )
+
+    fun validateTrainingZoneSeparation(): Boolean {
+        if (FACILITIES.size != TrainingFacilityKind.entries.size) return false
+        for (i in FACILITIES.indices) {
+            for (j in i + 1 until FACILITIES.size) {
+                if (FACILITIES[i].overlaps(FACILITIES[j])) return false
+            }
+        }
+        return true
+    }
 }
 
 data class TownDefinition(
@@ -79,16 +156,20 @@ object WorldExpansionTownsBuilder {
     const val WORLD_MIN_Z = -480f
     const val WORLD_MAX_Z = 620f
 
-    // Outdoor Weightlifting Pad & Swimming Pool placed strictly south-west of existing Training Sector
-    const val WEIGHTLIFTING_PAD_X = -124f
-    const val WEIGHTLIFTING_PAD_Z = 92f
+    // Update 15 Part 1: Weightlifting Pad cleanly inside Facility A (East of Running Track, zero overlap!)
+    const val WEIGHTLIFTING_PAD_X = -53.5f
+    const val WEIGHTLIFTING_PAD_Z = 94.0f
 
+    // Update 15 Part 1: Recessed Deep Swimming Pool relocated into its own Enclosed Aquatic Complex
+    // in West Annex South (-168, 84) — 100% separated from the Running Track!
     val SWIMMING_POOL = SwimmingPoolBounds(
-        cx = -104f,
-        cz = 92f,
+        cx = -168f,
+        cz = 84f,
         halfW = 9.0f,
         halfD = 5.0f,
-        waterY = 0.08f
+        waterY = 0.72f,
+        deckY = 0.85f,
+        basinFloorY = 0.04f
     )
 
     val CITY_DISTRICTS: List<CityDistrictZone> = listOf(
@@ -263,89 +344,179 @@ object WorldExpansionTownsBuilder {
     }
 
     /**
-     * Builds the additive Outdoor Military Swimming Pool (with tiled deck, water surface, lane ropes,
-     * lifeguard stand) and Outdoor Weightlifting Gym Pad (with barbell racks, benches, canopy shade).
+     * Update 15 Part 1: Builds the Redesigned Deep Recessed Swimming Pool Complex in West Annex South
+     * (`-168, 84`) with raised tiled deck (`deckY = 0.85m`), sloped sunken tiled basin walls & floor
+     * (`0.04m..0.34m`), recessed water surface (`0.72m`), stainless-steel ladders, starting blocks,
+     * safety fence with controlled East entry gate, lifebuoys, lifeguard chair, dirt connecting path,
+     * AND the separated Outdoor Weightlifting & Strength Pad inside Facility A (`-53.5, 94.0`).
      */
-    fun buildTrainingAquaticsAndGymChunk(colliders: MutableList<AABB>): SectorRenderChunk {
-        val mb = MeshBuilder("update12_training_aquatics_gym")
+    fun buildTrainingAquaticsAndGymChunk(
+        colliders: MutableList<AABB>,
+        floorZones: MutableList<EnterableFloorZone>? = null
+    ): SectorRenderChunk {
+        val mb = MeshBuilder("update15_training_aquatics_gym")
 
-        // 1. Military Training Swimming Pool at (-104, 92)
+        // =========================================================================
+        // 1. REDESIGNED DEEP RECESSED MILITARY SWIMMING POOL COMPLEX (-168, 84)
+        // =========================================================================
         val p = SWIMMING_POOL
-        // Surrounding concrete tiled pool deck
-        mb.addGroundQuad(p.cx, 0.03f, p.cz, p.halfW * 2f + 6.5f, p.halfD * 2f + 6.5f, MaterialType.CONCRETE_PAVED, 0.78f, 0.78f, 0.75f, 0f, 3f)
-        // Pool tiled rim coping
-        mb.addBox(p.cx, 0.03f, p.cz - p.halfD - 0.35f, p.halfW * 2f + 1.4f, 0.24f, 0.7f, MaterialType.CONCRETE, 0.85f, 0.87f, 0.88f, 0f, 2f)
-        mb.addBox(p.cx, 0.03f, p.cz + p.halfD + 0.35f, p.halfW * 2f + 1.4f, 0.24f, 0.7f, MaterialType.CONCRETE, 0.85f, 0.87f, 0.88f, 0f, 2f)
-        mb.addBox(p.cx - p.halfW - 0.35f, 0.03f, p.cz, 0.7f, 0.24f, p.halfD * 2f, MaterialType.CONCRETE, 0.85f, 0.87f, 0.88f, 0f, 2f)
-        mb.addBox(p.cx + p.halfW + 0.35f, 0.03f, p.cz, 0.7f, 0.24f, p.halfD * 2f, MaterialType.CONCRETE, 0.85f, 0.87f, 0.88f, 0f, 2f)
-        // Clear blue pool water plane
+        val deckY = p.deckY // 0.85m raised surround creating a true physically recessed deep pool basin!
+        val deckW = p.halfW * 2f + 7.2f // 25.2m (X: -180.6 .. -155.4)
+        val deckD = p.halfD * 2f + 7.2f // 17.2m (Z: 75.4 .. 92.6)
+        val rimThick = 3.6f
+
+        // Compacted dirt connecting pedestrian walkway linking Training Zone (-128, 84) through
+        // West Wall Aquatic Portal (-140, 84) directly to the Aquatic Center entry gate (-155, 84)
+        mb.addGroundQuad(-141.5f, 0.032f, p.cz, 30.0f, 4.4f, MaterialType.TERRAIN_GROUND, 0.59f, 0.50f, 0.37f, 0f, 6f)
+        // Timber border curbs lining the dirt path
+        mb.addBox(-141.5f, 0.03f, p.cz - 2.3f, 28.0f, 0.14f, 0.18f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 4f, LodTier.DETAIL)
+        mb.addBox(-141.5f, 0.03f, p.cz + 2.3f, 28.0f, 0.14f, 0.18f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 4f, LodTier.DETAIL)
+
+        // Four raised tiled poolside deck aprons framing the sunken water basin (leaving basin hollow!)
+        // North deck apron (Z: 75.4..79.0)
+        mb.addBox(p.cx, 0f, p.waterMinZ - rimThick * 0.5f, deckW, deckY, rimThick, MaterialType.CONCRETE_PAVED, 0.80f, 0.81f, 0.78f, 0f, 5f)
+        // South deck apron (Z: 89.0..92.6)
+        mb.addBox(p.cx, 0f, p.waterMaxZ + rimThick * 0.5f, deckW, deckY, rimThick, MaterialType.CONCRETE_PAVED, 0.80f, 0.81f, 0.78f, 0f, 5f)
+        // West deck apron (X: -180.6..-177.0)
+        mb.addBox(p.waterMinX - rimThick * 0.5f, 0f, p.cz, rimThick, deckY, p.halfD * 2f, MaterialType.CONCRETE_PAVED, 0.80f, 0.81f, 0.78f, 0f, 4f)
+        // East deck apron (X: -159.0..-155.4)
+        mb.addBox(p.waterMaxX + rimThick * 0.5f, 0f, p.cz, rimThick, deckY, p.halfD * 2f, MaterialType.CONCRETE_PAVED, 0.80f, 0.81f, 0.78f, 0f, 4f)
+
+        // Wide entry stairs on East side ascending smoothly from ground (0.0m) onto pool deck (0.85m)
+        mb.addStairs(p.waterMaxX + rimThick + 1.05f, 0f, p.cz, 4.4f, deckY, 2.1f, 4, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 90f, LodTier.DETAIL)
+        floorZones?.add(
+            EnterableFloorZone(
+                buildingName = "AQUATIC POOL DECK",
+                cx = p.cx,
+                cz = p.cz,
+                halfW = p.halfW + rimThick,
+                halfD = p.halfD + rimThick,
+                yawDeg = 90f,
+                floorY = deckY,
+                rampDepth = 2.2f,
+                frontRampHalfWidth = 2.4f,
+                isOutdoorPlatform = true
+            )
+        )
+
+        // White non-slip tiled pool coping rim along all 4 basin edges
+        mb.addBox(p.cx, deckY, p.waterMinZ - 0.30f, p.halfW * 2f + 1.2f, 0.08f, 0.60f, MaterialType.CONCRETE, 0.90f, 0.91f, 0.92f, 0f, 3f, LodTier.DETAIL)
+        mb.addBox(p.cx, deckY, p.waterMaxZ + 0.30f, p.halfW * 2f + 1.2f, 0.08f, 0.60f, MaterialType.CONCRETE, 0.90f, 0.91f, 0.92f, 0f, 3f, LodTier.DETAIL)
+        mb.addBox(p.waterMinX - 0.30f, deckY, p.cz, 0.60f, 0.08f, p.halfD * 2f, MaterialType.CONCRETE, 0.90f, 0.91f, 0.92f, 0f, 3f, LodTier.DETAIL)
+        mb.addBox(p.waterMaxX + 0.30f, deckY, p.cz, 0.60f, 0.08f, p.halfD * 2f, MaterialType.CONCRETE, 0.90f, 0.91f, 0.92f, 0f, 3f, LodTier.DETAIL)
+
+        // Recessed Sunken Pool Basin Floor (deep West end 0.04m -> shallow East end 0.30m) + Tiled Lane Lines!
+        mb.addGroundQuad(p.cx - p.halfW * 0.45f, 0.04f, p.cz, p.halfW * 1.1f, p.halfD * 2f, MaterialType.CONCRETE_PAVED, 0.16f, 0.48f, 0.64f, 0f, 4f)
+        mb.addBox(p.cx + p.halfW * 0.55f, 0.04f, p.cz, p.halfW * 0.9f, 0.24f, p.halfD * 2f, MaterialType.CONCRETE_PAVED, 0.22f, 0.56f, 0.72f, 0f, 4f)
+        // Four turquoise ceramic tiled inner basin walls dropping from deckY down to basinFloorY
+        mb.addBox(p.cx, 0.04f, p.waterMinZ + 0.06f, p.halfW * 2f, deckY - 0.04f, 0.12f, MaterialType.CONCRETE_PAVED, 0.24f, 0.64f, 0.78f, 0f, 3f)
+        mb.addBox(p.cx, 0.04f, p.waterMaxZ - 0.06f, p.halfW * 2f, deckY - 0.04f, 0.12f, MaterialType.CONCRETE_PAVED, 0.24f, 0.64f, 0.78f, 0f, 3f)
+        mb.addBox(p.waterMinX + 0.06f, 0.04f, p.cz, 0.12f, deckY - 0.04f, p.halfD * 2f, MaterialType.CONCRETE_PAVED, 0.24f, 0.64f, 0.78f, 0f, 3f)
+        mb.addBox(p.waterMaxX - 0.06f, 0.04f, p.cz, 0.12f, deckY - 0.04f, p.halfD * 2f, MaterialType.CONCRETE_PAVED, 0.24f, 0.64f, 0.78f, 0f, 3f)
+        // Dark navy swimming lane guide stripes painted along the tiled basin floor
+        for (laneOffset in floatArrayOf(-3.2f, -1.1f, 1.1f, 3.2f)) {
+            mb.addGroundQuad(p.cx - p.halfW * 0.45f, 0.06f, p.cz + laneOffset, p.halfW * 0.92f, 0.22f, MaterialType.MARKING_PAINT, 0.08f, 0.20f, 0.36f, 0f, 2f, LodTier.DETAIL)
+        }
+
+        // Recessed Water Surface (at Y = 0.72m — 13cm below deck coping!) + Floating Lane Ropes
         mb.addGroundQuad(
             p.cx, p.waterY, p.cz,
-            p.halfW * 2f, p.halfD * 2f,
+            p.halfW * 1.97f, p.halfD * 1.97f,
             MaterialType.GLASS,
-            0.12f, 0.54f, 0.76f, 0f, 2f
+            0.10f, 0.56f, 0.78f, 0f, 3f
         )
-        // Floating lane divider lines (3 lanes)
         for (laneOffset in floatArrayOf(-2.4f, 0f, 2.4f)) {
             mb.addBox(
-                p.cx, p.waterY + 0.04f, p.cz + laneOffset,
-                p.halfW * 1.92f, 0.06f, 0.08f,
+                p.cx, p.waterY + 0.03f, p.cz + laneOffset,
+                p.halfW * 1.92f, 0.07f, 0.09f,
                 MaterialType.METAL_PAINTED,
-                0.92f, 0.74f, 0.16f, 0f, 2f, LodTier.DETAIL
+                0.94f, 0.76f, 0.16f, 0f, 2f, LodTier.DETAIL
             )
         }
-        // Starting blocks along west edge
+
+        // 4 Stainless-Steel Pool Entry/Exit Ladders with curved deck handrails (4 corners)
+        val ladderCoords = listOf(
+            (p.waterMinX + 1.4f) to (p.waterMinZ + 0.16f),
+            (p.waterMaxX - 1.4f) to (p.waterMinZ + 0.16f),
+            (p.waterMinX + 1.4f) to (p.waterMaxZ - 0.16f),
+            (p.waterMaxX - 1.4f) to (p.waterMaxZ - 0.16f)
+        )
+        for ((lx, lz) in ladderCoords) {
+            val railSign = if (lz < p.cz) -1f else 1f
+            for (sx in floatArrayOf(-0.26f, 0.26f)) {
+                mb.addCylinderY(lx + sx, 0.22f, lz, 0.03f, 0.03f, deckY + 0.56f, 6, MaterialType.METAL_PAINTED, 0.84f, 0.86f, 0.90f, LodTier.DETAIL)
+                mb.addBox(lx + sx, deckY + 0.74f, lz + railSign * 0.24f, 0.05f, 0.05f, 0.52f, MaterialType.METAL_PAINTED, 0.84f, 0.86f, 0.90f, 0f, 1f, LodTier.DETAIL)
+                mb.addCylinderY(lx + sx, deckY, lz + railSign * 0.48f, 0.03f, 0.03f, 0.76f, 6, MaterialType.METAL_PAINTED, 0.84f, 0.86f, 0.90f, LodTier.DETAIL)
+            }
+            for (rungY in floatArrayOf(0.36f, 0.58f, 0.78f)) {
+                mb.addBox(lx, rungY, lz, 0.52f, 0.04f, 0.08f, MaterialType.METAL_PAINTED, 0.84f, 0.86f, 0.90f, 0f, 1f, LodTier.DETAIL)
+            }
+        }
+
+        // Starting blocks along West deep edge
         for (laneOffset in floatArrayOf(-3.4f, -1.2f, 1.2f, 3.4f)) {
             mb.addBox(
-                p.cx - p.halfW - 0.35f, 0.27f, p.cz + laneOffset,
-                0.55f, 0.42f, 0.55f,
+                p.waterMinX - 0.55f, deckY + 0.06f, p.cz + laneOffset,
+                0.56f, 0.44f, 0.56f,
                 MaterialType.MARKING_PAINT,
-                0.88f, 0.88f, 0.90f, 0f, 1f, LodTier.DETAIL
+                0.90f, 0.90f, 0.92f, 0f, 1f, LodTier.DETAIL
             )
         }
-        // Poolside equipment & safety hut + shade awning (north edge)
-        val hutX = p.cx + p.halfW + 2.6f
-        val hutZ = p.cz - 2.0f
-        mb.addBox(hutX, 0.03f, hutZ, 3.0f, 2.6f, 3.2f, MaterialType.CONCRETE, 0.74f, 0.72f, 0.66f, 0f, 3f)
-        mb.addBox(hutX, 2.63f, hutZ, 3.4f, 0.22f, 3.6f, MaterialType.METAL_CORRUGATED, 0.34f, 0.40f, 0.36f, 0f, 2f)
-        colliders.add(AABB(hutX - 1.6f, 0f, hutZ - 1.7f, hutX + 1.6f, 2.9f, hutZ + 1.7f))
 
-        // Lifeguard chair (south-east deck)
-        val lgX = p.cx + p.halfW + 1.4f
-        val lgZ = p.cz + 3.2f
-        mb.addCylinderY(lgX, 0.03f, lgZ, 0.12f, 0.10f, 1.85f, 6, MaterialType.METAL_PAINTED, 0.25f, 0.28f, 0.30f, LodTier.DETAIL)
-        mb.addBox(lgX, 1.88f, lgZ, 0.85f, 0.14f, 0.85f, MaterialType.WOOD_TRAINING, 0.78f, 0.20f, 0.18f, 0f, 1f, LodTier.DETAIL)
-        mb.addBox(lgX, 2.02f, lgZ + 0.35f, 0.85f, 0.65f, 0.10f, MaterialType.METAL_PAINTED, 0.86f, 0.86f, 0.88f, 0f, 1f, LodTier.DETAIL)
+        // Lifeguard Chair + Safety Lifebuoy Posts + Poolside Equipment/Changing Shelter
+        val lgX = p.waterMaxX + 1.8f
+        val lgZ = p.cz + 3.4f
+        mb.addCylinderY(lgX, deckY, lgZ, 0.10f, 0.09f, 1.80f, 6, MaterialType.METAL_PAINTED, 0.26f, 0.28f, 0.30f, LodTier.DETAIL)
+        mb.addBox(lgX, deckY + 1.80f, lgZ, 0.86f, 0.14f, 0.86f, MaterialType.WOOD_TRAINING, 0.80f, 0.20f, 0.18f, 0f, 1f, LodTier.DETAIL)
+        mb.addBox(lgX, deckY + 1.94f, lgZ + 0.36f, 0.86f, 0.65f, 0.10f, MaterialType.METAL_PAINTED, 0.88f, 0.88f, 0.90f, 0f, 1f, LodTier.DETAIL)
 
-        // 2. Outdoor Weightlifting & Strength Training Pad at (-124, 92)
+        val hutX = p.waterMinX - 1.9f
+        val hutZ = p.waterMinZ - 1.9f
+        mb.addBox(hutX, deckY, hutZ, 3.2f, 2.5f, 3.2f, MaterialType.CONCRETE, 0.76f, 0.74f, 0.68f, 0f, 3f)
+        mb.addBox(hutX, deckY + 2.5f, hutZ, 3.6f, 0.22f, 3.6f, MaterialType.METAL_CORRUGATED, 0.34f, 0.40f, 0.36f, 0f, 2f)
+        colliders.add(AABB(hutX - 1.65f, 0f, hutZ - 1.65f, hutX + 1.65f, deckY + 2.8f, hutZ + 1.65f))
+
+        // Full Aquatic Complex Safety Perimeter Fence with ONE Controlled East Entry Gate (no shortcuts across water!)
+        val fMinX = p.deckMinX - 1.4f // -182.0
+        val fMaxX = p.deckMaxX + 2.2f // -152.8
+        val fMinZ = p.deckMinZ - 1.4f // 74.0
+        val fMaxZ = p.deckMaxZ + 1.4f // 94.0
+        ArchitecturalModules.addSecurityFence(mb, colliders, fMinX, fMinZ, fMaxX, fMinZ, height = 2.0f)
+        ArchitecturalModules.addSecurityFence(mb, colliders, fMinX, fMaxZ, fMaxX, fMaxZ, height = 2.0f)
+        ArchitecturalModules.addSecurityFence(mb, colliders, fMinX, fMinZ, fMinX, fMaxZ, height = 2.0f)
+        // East fence split cleanly around 4.6m controlled entrance gate (Z: 81.7..86.3)
+        ArchitecturalModules.addSecurityFence(mb, colliders, fMaxX, fMinZ, fMaxX, p.cz - 2.3f, height = 2.0f)
+        ArchitecturalModules.addSecurityFence(mb, colliders, fMaxX, p.cz + 2.3f, fMaxX, fMaxZ, height = 2.0f)
+        // Pool lighting masts
+        ArchitecturalModules.addStreetlight(mb, fMinX + 1.2f, fMinZ + 1.2f, 45f, height = 7.4f)
+        ArchitecturalModules.addStreetlight(mb, fMaxX - 1.2f, fMaxZ - 1.2f, -135f, height = 7.4f)
+
+        // =========================================================================
+        // 2. SEPARATED WEIGHTLIFTING & STRENGTH PAD (INSIDE FACILITY A AT -53.5, 94.0)
+        // =========================================================================
         val gx = WEIGHTLIFTING_PAD_X
         val gz = WEIGHTLIFTING_PAD_Z
-        // Rubberized gym mat deck on concrete base
-        mb.addGroundQuad(gx, 0.03f, gz, 13.5f, 11.5f, MaterialType.CONCRETE_PAVED, 0.56f, 0.56f, 0.54f, 0f, 3f)
-        mb.addGroundQuad(gx, 0.06f, gz, 11.8f, 9.8f, MaterialType.ASPHALT, 0.18f, 0.19f, 0.21f, 0f, 2f)
-        // 4 Squat / Barbell Racks & Bench Press Stations
-        val rackOffsets = arrayOf(-3.6f to -2.2f, 0f to -2.2f, 3.6f to -2.2f, -2.0f to 2.4f, 2.0f to 2.4f)
+        mb.addGroundQuad(gx, 0.04f, gz, 11.2f, 9.6f, MaterialType.CONCRETE_PAVED, 0.56f, 0.56f, 0.54f, 0f, 3f)
+        mb.addGroundQuad(gx, 0.065f, gz, 9.8f, 8.2f, MaterialType.ASPHALT, 0.18f, 0.19f, 0.21f, 0f, 2f)
+        val rackOffsets = arrayOf(-3.0f to -1.8f, 0f to -1.8f, 3.0f to -1.8f, -1.8f to 2.0f, 1.8f to 2.0f)
         for ((ox, oz) in rackOffsets) {
             val rx = gx + ox
             val rz = gz + oz
-            // Uprights
-            mb.addBox(rx - 0.68f, 0.06f, rz, 0.12f, 1.75f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
-            mb.addBox(rx + 0.68f, 0.06f, rz, 0.12f, 1.75f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
-            // Barbell resting across rack with plates
-            mb.addBox(rx, 1.24f, rz, 2.05f, 0.06f, 0.06f, MaterialType.METAL_PAINTED, 0.78f, 0.80f, 0.82f, 0f, 1f, LodTier.DETAIL)
-            mb.addBox(rx - 0.86f, 1.06f, rz, 0.16f, 0.42f, 0.42f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
-            mb.addBox(rx + 0.86f, 1.06f, rz, 0.16f, 0.42f, 0.42f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
-            // Weight bench
-            mb.addBox(rx, 0.44f, rz + 0.55f, 0.48f, 0.14f, 1.28f, MaterialType.METAL_PAINTED, 0.28f, 0.30f, 0.32f, 0f, 1f, LodTier.DETAIL)
-            colliders.add(AABB(rx - 0.95f, 0f, rz - 0.28f, rx + 0.95f, 1.85f, rz + 0.28f))
+            mb.addBox(rx - 0.65f, 0.06f, rz, 0.12f, 1.72f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
+            mb.addBox(rx + 0.65f, 0.06f, rz, 0.12f, 1.72f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
+            mb.addBox(rx, 1.24f, rz, 1.95f, 0.06f, 0.06f, MaterialType.METAL_PAINTED, 0.78f, 0.80f, 0.82f, 0f, 1f, LodTier.DETAIL)
+            mb.addBox(rx - 0.82f, 1.06f, rz, 0.16f, 0.40f, 0.40f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
+            mb.addBox(rx + 0.82f, 1.06f, rz, 0.16f, 0.40f, 0.40f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
+            mb.addBox(rx, 0.44f, rz + 0.52f, 0.46f, 0.14f, 1.20f, MaterialType.METAL_PAINTED, 0.28f, 0.30f, 0.32f, 0f, 1f, LodTier.DETAIL)
+            colliders.add(AABB(rx - 0.90f, 0f, rz - 0.26f, rx + 0.90f, 1.82f, rz + 0.26f))
         }
         // Overhead steel-frame desert sun-shade canopy (4 corner posts + camo roof)
-        for (px in floatArrayOf(gx - 6.2f, gx + 6.2f)) {
-            for (pz in floatArrayOf(gz - 5.2f, gz + 5.2f)) {
-                mb.addCylinderY(px, 0.03f, pz, 0.14f, 0.14f, 3.65f, 6, MaterialType.METAL_PAINTED, 0.34f, 0.36f, 0.34f, LodTier.DETAIL)
+        for (px in floatArrayOf(gx - 5.2f, gx + 5.2f)) {
+            for (pz in floatArrayOf(gz - 4.4f, gz + 4.4f)) {
+                mb.addCylinderY(px, 0.04f, pz, 0.13f, 0.13f, 3.60f, 6, MaterialType.METAL_PAINTED, 0.34f, 0.36f, 0.34f, LodTier.DETAIL)
             }
         }
-        mb.addBox(gx, 3.66f, gz, 13.0f, 0.16f, 11.0f, MaterialType.METAL_CORRUGATED, 0.46f, 0.48f, 0.36f, 0f, 3f)
+        mb.addBox(gx, 3.62f, gz, 11.0f, 0.16f, 9.4f, MaterialType.METAL_CORRUGATED, 0.46f, 0.48f, 0.36f, 0f, 3f)
 
         return mb.buildAndUpload()
     }

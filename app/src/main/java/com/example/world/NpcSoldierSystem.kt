@@ -149,6 +149,8 @@ class NpcSoldier(
     var transportState: PassengerTransportState = PassengerTransportState.NONE
     var assignedTransportVehicleId: String? = null
     var assignedTransportSeatSlot: Int = -1
+    // Update 15: Prevents NpcSoldierManager.update from overwriting active DailySoldierLifeCoordinator animations
+    var isDrivenByDailyLife: Boolean = false
 
     val pose = HumanoidPose()
     private val targetPose = HumanoidPose()
@@ -699,14 +701,24 @@ class NpcSoldier(
                         nextZ = pushScratch[1]
                     }
                 }
+                // Update 15: Prevent casual patrolling NPCs from wading into the recessed Swimming Pool water basin
+                if (BaseNavigationGraph.isInsideSwimmingPoolWater(nextX, nextZ)) {
+                    nextX = x
+                    nextZ = z
+                }
             }
         }
+        val actualMoved = hypot(nextX - x, nextZ - z)
         x = nextX
         z = nextZ
+        if (y < 0.35f) {
+            y = BaseNavigationGraph.sampleWorldGroundY(x, z)
+        }
         val desiredYaw = (atan2(nx.toDouble(), nz.toDouble()) * 180.0 / PI).toFloat()
         yawDeg = lerpAngle(yawDeg, desiredYaw, 1f - exp(-7.5f * dt))
-        walkPhase += dt * speed * 3.8f
-        isCurrentlyMoving = true
+        // Displacement-synced stride: legs only advance proportionally to actual ground distance covered (zero sliding!)
+        walkPhase += actualMoved * 3.15f
+        isCurrentlyMoving = actualMoved > 0.002f
         return false
     }
 
@@ -2013,37 +2025,44 @@ class NpcSoldierManager {
                 phaseOffset = 1.68f, greetingLine = "Barracks Security: All clear at barracks gate, Sir.",
                 unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
 
-            // Dedicated Logistics Complex Gate (X=168, Z=74 -> guards flank left/right at 164.0 & 172.0, Z=70.8 facing North 180°)
+            // Dedicated Logistics Complex Gate — Update 15: Flanking Warehouse A apron cleanly clear of WHITE loading bays (163 & 173, Z:69.3..78.3)
             NpcSoldier("guard_logistics_left", "Spc. Adel (Logistics Guard W)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
-                164.0f, 0.05f, 70.8f, 180f, 164.0f, 70.8f, 180f, carriesWeaponProp = true, saluteEligible = true,
+                155.5f, 0.0f, 76.2f, 180f, 155.5f, 76.2f, 180f, carriesWeaponProp = true, saluteEligible = true,
                 phaseOffset = 0.42f, greetingLine = "Logistics Security: Supply and stores yards secure, Sir.",
                 unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
             NpcSoldier("guard_logistics_right", "Pvt. Fouad (Logistics Guard E)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
-                172.0f, 0.05f, 70.8f, 180f, 172.0f, 70.8f, 180f, carriesWeaponProp = true, saluteEligible = true,
+                180.5f, 0.0f, 76.2f, 180f, 180.5f, 76.2f, 180f, carriesWeaponProp = true, saluteEligible = true,
                 phaseOffset = 1.32f, greetingLine = "Logistics Security: Manifest checkpoint clear, Sir.",
                 unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
 
             // Base Mosque Entrance (X=-159, Z=18 -> guards flank north/south outside portico at -155.8, Z=14.8 & 21.2 facing East 90°)
             NpcSoldier("guard_mosque_north", "Pfc. Ammar (Mosque Guard N)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
-                -155.8f, 0.05f, 14.8f, 90f, -155.8f, 14.8f, 90f, carriesWeaponProp = true, saluteEligible = true,
+                -155.8f, 0.0f, 14.8f, 90f, -155.8f, 14.8f, 90f, carriesWeaponProp = true, saluteEligible = true,
                 phaseOffset = 0.88f, greetingLine = "Mosque Security: Courtyard peaceful and secure, Sir.",
                 unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
             NpcSoldier("guard_mosque_south", "Pvt. Bilal (Mosque Guard S)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
-                -155.8f, 0.05f, 21.2f, 90f, -155.8f, 21.2f, 90f, carriesWeaponProp = true, saluteEligible = true,
+                -155.8f, 0.0f, 21.2f, 90f, -155.8f, 21.2f, 90f, carriesWeaponProp = true, saluteEligible = true,
                 phaseOffset = 1.75f, greetingLine = "Mosque Security: West annex entrance secure, Sir.",
                 unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
 
             // West Annex Controlled Perimeter Gate (X=-204, Z=48 -> guards flank north/south at -201.2, Z=43.0 & 53.0 facing West -90°)
             NpcSoldier("guard_west_gate_north", "Cpl. Zaki (West Gate Guard N)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
-                -201.2f, 0.05f, 43.0f, -90f, -201.2f, 43.0f, -90f, carriesWeaponProp = true, saluteEligible = true,
+                -201.2f, 0.0f, 43.0f, -90f, -201.2f, 43.0f, -90f, carriesWeaponProp = true, saluteEligible = true,
                 phaseOffset = 0.61f, greetingLine = "West Annex Gate: Perimeter secure, Sir.",
                 unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true),
             NpcSoldier("guard_west_gate_south", "Pvt. Nader (West Gate Guard S)", NpcRole.GATE_GUARD, SoldierAppearance.GUARD_HEAVY,
-                -201.2f, 0.05f, 53.0f, -90f, -201.2f, 53.0f, -90f, carriesWeaponProp = true, saluteEligible = true,
+                -201.2f, 0.0f, 53.0f, -90f, -201.2f, 53.0f, -90f, carriesWeaponProp = true, saluteEligible = true,
                 phaseOffset = 1.54f, greetingLine = "West Annex Gate: Perimeter checkpoint clear, Sir.",
                 unitId = BaseUnitId.BASE_SECURITY, isFixedEntranceGuard = true)
         )
         soldiers.addAll(update14FixedEntranceGuards)
+
+        // Update 15 Grounding Pass: Snap every outdoor ground-level spawn from legacy 0.05f float onto exact real ground (0.0f)
+        for (s in soldiers) {
+            if (s.y in 0.01f..0.12f) {
+                s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
+            }
+        }
 
         // Update 11: Apply distinct recognizable uniform identities to EVERY unit across the base
         // while preserving Chef/Medical clinical uniforms and officer leadership crests!
@@ -2182,8 +2201,8 @@ class NpcSoldierManager {
             if (lunchActive && lunchRoutine.isLunchParticipant(npc) && npc.lunchState != NpcLunchState.NORMAL_DUTY) {
                 continue
             }
-            // Update 14: Respectful Base Mosque prayer is driven directly by DailySoldierLifeCoordinator (zero AI conflict)
-            if (npc.state == NpcState.PRAYING) {
+            // Update 14 + Update 15: Active DailySoldierLifeCoordinator routines (Training, Pool, Rest Hall, Mosque Prayer) own their NPCs cleanly
+            if (npc.state == NpcState.PRAYING || npc.isDrivenByDailyLife) {
                 continue
             }
 

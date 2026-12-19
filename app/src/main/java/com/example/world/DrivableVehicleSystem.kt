@@ -669,12 +669,12 @@ class DrivableVehicleManager {
             )
         )
 
-        // 6. SV-9 Mobile Comms & Support Van — Support / Medical Avenue
+        // 6. SV-9 Mobile Medical & Support Van — Dedicated Hospital Ambulance Parking Bay 2 (OFF the road!)
         vehicles.add(
             DrivableVehicle(
                 id = "veh_support_van",
                 category = VehicleCategory.SUPPORT_VAN,
-                x = 51.5f, z = 54.5f, yawDeg = 0f,
+                x = 83.3f, z = 67.2f, yawDeg = 180f,
                 wheelMounts = fourWheelMounts(xOff = 1.04f, yOff = 0.46f, zFront = 1.65f, zRear = -1.65f)
             )
         )
