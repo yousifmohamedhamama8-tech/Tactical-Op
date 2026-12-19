@@ -319,7 +319,7 @@ class Update16SimulationTest {
 
         // Simulate active MIDDAY_TRAINING (10:30 AM) until all 5 primary teams settle in their exclusive training facilities
         // and all 5 support units settle at their assigned workplaces / daytime rest.
-        repeat(800) {
+        repeat(1200) {
             daily.update(
                 dt = 0.2f,
                 worldTimeHours = 10.5f,

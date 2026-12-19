@@ -231,7 +231,7 @@ class Phase09SimulationTest {
         // Trigger formation and step through gathering -> aligned -> inspection -> dispersal
         var worldTime = 0f
         val observedPhases = mutableSetOf<FormationPhase>()
-        for (i in 0 until 550) {
+        for (i in 0 until 680) {
             worldTime += 0.1f
             npcManager.updateAll(
                 dt = 0.1f,

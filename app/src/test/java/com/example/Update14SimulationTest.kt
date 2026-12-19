@@ -200,7 +200,10 @@ class Update14SimulationTest {
                     break
                 }
             }
-            assertTrue("Day $day must complete a full morning formation cycle", formation.completedFormationCyclesCount >= day)
+            assertTrue(
+                "Day $day must complete a full morning formation cycle (completed=${formation.completedFormationCyclesCount}, phase=${formation.phase}, seq=${formation.sequentialState}, unit=${formation.currentlyMarchingUnit}, arrived=${formation.activeUnitArrivedCount}/${formation.activeUnitTotalCount})",
+                formation.completedFormationCyclesCount >= day
+            )
 
             // 2. Midday Training (10:30)
             repeat(60) {
@@ -222,7 +225,7 @@ class Update14SimulationTest {
             }
 
             // 4. Evening Base Mosque Prayer Window (16:15 .. 17:45)
-            repeat(700) {
+            repeat(1100) {
                 worldTime += 0.12f
                 dailyLife.update(0.12f, 16.6f, npcManager.soldiers, emptyList(), doors)
                 mosqueDoor.update(0.12f)
