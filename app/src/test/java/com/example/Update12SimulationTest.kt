@@ -148,7 +148,7 @@ class Update12SimulationTest {
     fun `2 soldier summoning assigns parade slots and respects 3-minute away auto-dismissal`() {
         val npcMgr = NpcSoldierManager().apply { populateBaseSoldiers() }
         val formation = MorningFormationCoordinator()
-        formation.summonUnits(setOf(BaseUnitId.BASE_SECURITY, BaseUnitId.TRAINING), npcMgr.soldiers)
+        formation.summonUnits(setOf(BaseUnitId.INFANTRY, BaseUnitId.COMMANDOS), npcMgr.soldiers)
 
         assertTrue(formation.isCommanderSummonActive)
         assertTrue(formation.expectedCount > 0)

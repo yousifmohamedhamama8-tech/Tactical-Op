@@ -100,6 +100,9 @@ class MainActivity : ComponentActivity() {
                                 viewModel.onDispatchRepair = renderer::dispatchMaintenanceRepairAsync
                                 viewModel.onSetMaintenanceAuto = renderer::setMaintenanceAutoAsync
                                 viewModel.onSetMaintenanceFreq = renderer::setMaintenanceFreqAsync
+                                viewModel.onCaptureScheduleSnapshot = renderer::captureScheduleSnapshot
+                                viewModel.onRestoreScheduleSnapshot = renderer::restoreScheduleSnapshotAsync
+                                viewModel.applyPendingScheduleRestoreIfReady()
                             }
                         )
 
@@ -419,7 +422,11 @@ class MainActivity : ComponentActivity() {
             graphicsQuality = saved.graphicsQuality,
             isAudioMuted = saved.isAudioMuted,
             introCinematicEnabled = saved.introCinematicEnabled,
-            introPlayMode = saved.introPlayMode
+            introPlayMode = saved.introPlayMode,
+            savedSequenceState = saved.savedSequenceState,
+            savedDayIndex = saved.savedDayIndex,
+            savedMorningCompleted = saved.savedMorningCompleted,
+            savedSummonedUnits = saved.savedSummonedUnits
         )
     }
 

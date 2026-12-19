@@ -10,6 +10,7 @@ import com.example.engine.WorldTimePeriod
 import com.example.ui.AppLanguage
 import com.example.ui.LocalizedStrings
 import com.example.world.BaseNavigationGraph
+import com.example.world.BaseUnitId
 import com.example.world.DrivableVehicleManager
 import com.example.world.InteractiveDoor
 import com.example.world.InteractiveStation
@@ -299,33 +300,30 @@ class Phase06SimulationTest {
     @Test
     fun expandedKitchenAndHospitalStaffArePopulatedAndStayAtFacilityPosts() {
         val npcManager = NpcSoldierManager().apply { populateBaseSoldiers() }
-        val kitchenStaff = npcManager.soldiers.filter {
-            it.role == NpcRole.KITCHEN_HEAD_CHEF ||
-                it.role == NpcRole.KITCHEN_ASSISTANT_CHEF ||
-                it.role == NpcRole.KITCHEN_PREP_STAFF ||
-                it.role == NpcRole.KITCHEN_SERVING_STAFF ||
-                it.role == NpcRole.KITCHEN_CLEANING_STAFF
-        }
-        val hospitalStaff = npcManager.soldiers.filter {
-            it.role == NpcRole.HOSPITAL_DOCTOR ||
-                it.role == NpcRole.HOSPITAL_NURSE ||
-                it.role == NpcRole.HOSPITAL_RECEPTIONIST
-        }
-        val hospitalPatients = npcManager.soldiers.filter {
-            it.role == NpcRole.HOSPITAL_PATIENT_BED ||
-                it.role == NpcRole.HOSPITAL_PATIENT_WAITING
-        }
+        val kitchenStaff = npcManager.soldiers.filter { it.unitId == BaseUnitId.KITCHEN }
+        val hospitalStaff = npcManager.soldiers.filter { it.unitId == BaseUnitId.MEDICAL }
 
-        assertEquals("Expanded Military Kitchen must have 6 dedicated staff NPCs", 6, kitchenStaff.size)
-        assertEquals("Expanded Military Hospital must have 5 dedicated staff NPCs (2 doctors, 2 nurses, 1 reception)", 5, hospitalStaff.size)
-        assertEquals("Expanded Military Hospital must have 4 fictional patients (2 bed, 2 waiting)", 4, hospitalPatients.size)
-        assertTrue("Total living base population must include Phase 01-05 (66) + Kitchen (6) + Hospital (9) = 81", npcManager.soldiers.size >= 81)
+        assertEquals("Update 16 Kitchen Unit must have exact 11 personnel (10 staff + 1 commander)", 11, kitchenStaff.size)
+        assertEquals("Update 16 Medical Unit must have exact 11 personnel (10 medical staff + 1 commander)", 11, hospitalStaff.size)
+        assertEquals("Total organized base population must be exact 160 characters", 160, npcManager.soldiers.size)
 
-        // Verify Kitchen & Hospital personnel stay on duty during Lunch & Night routines (excluded from barracks/lunch)
-        for (staff in kitchenStaff + hospitalStaff + hospitalPatients) {
-            assertFalse("Kitchen/Hospital NPC ${staff.id} must not leave facility for lunch routine", npcManager.lunchRoutine.isLunchParticipant(staff))
-            assertFalse("Kitchen/Hospital NPC ${staff.id} must not leave facility for barracks bed routine", npcManager.nightlyRoutine.isRoutineParticipant(staff))
+        // Verify Kitchen & Medical personnel stay on duty during Lunch (Kitchen serves meals, Medical staffs hospital)
+        for (staff in kitchenStaff + hospitalStaff) {
+            assertFalse("Kitchen/Medical NPC ${staff.id} must not leave facility for dining lunch routine", npcManager.lunchRoutine.isLunchParticipant(staff))
         }
+        for (staff in kitchenStaff) {
+            assertTrue("Kitchen NPC ${staff.id} must return to own barracks bed at night", npcManager.nightlyRoutine.isRoutineParticipant(staff))
+        }
+        assertEquals(
+            "Medical Unit must keep 4 indoor 24/7 night-watch staff inside Military Hospital",
+            4,
+            hospitalStaff.count { npcManager.nightlyRoutine.isIndoorNightFacilityStaff(it) }
+        )
+        assertEquals(
+            "Off-shift Medical Unit personnel (7) must return to Barracks 7 at night",
+            7,
+            hospitalStaff.count { npcManager.nightlyRoutine.isRoutineParticipant(it) }
+        )
     }
 
     @Test

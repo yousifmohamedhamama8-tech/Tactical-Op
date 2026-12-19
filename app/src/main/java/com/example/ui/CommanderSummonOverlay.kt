@@ -250,9 +250,11 @@ fun CommanderSummonPanel(
 
                     HorizontalDivider(color = TacticalBorder)
 
-                    // 3-Column Grid of all 9 Base Units (distinct uniforms + live formation status)
+                    // 5-Column x 2-Row Landscape Grid of all 10 Exact Base Units:
+                    // Row 1 = 5 Primary Military Teams (#1..#5, 21 each) | Row 2 = 5 Support Units (#6..#10, 11 each)
+                    val isArabic = strings.language == AppLanguage.ARABIC
                     LazyVerticalGrid(
-                        columns = GridCells.Fixed(3),
+                        columns = GridCells.Fixed(5),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         contentPadding = PaddingValues(vertical = 2.dp),
@@ -269,9 +271,14 @@ fun CommanderSummonPanel(
                                 UnitSummonStatus.DISMISSING -> TacticalCyan
                                 UnitSummonStatus.IDLE -> TacticalTextSecondary
                             }
+                            val tierLabel = if (summary.unit.isPrimaryTeam) {
+                                if (isArabic) "فريق رئيسي" else "PRIMARY"
+                            } else {
+                                if (isArabic) "وحدة دعم" else "SUPPORT"
+                            }
 
                             Surface(
-                                color = if (isSelected) badgeColor.copy(alpha = 0.22f) else TacticalSurface.copy(alpha = 0.85f),
+                                color = if (isSelected) badgeColor.copy(alpha = 0.24f) else TacticalSurface.copy(alpha = 0.86f),
                                 shape = RoundedCornerShape(10.dp),
                                 border = BorderStroke(
                                     width = if (isSelected) 1.6.dp else 1.dp,
@@ -279,7 +286,7 @@ fun CommanderSummonPanel(
                                 ),
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .height(74.dp)
+                                    .height(82.dp)
                                     .clip(RoundedCornerShape(10.dp))
                                     .clickable {
                                         selectedUnits = if (isSelected) {
@@ -294,7 +301,7 @@ fun CommanderSummonPanel(
                                     verticalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier
                                         .fillMaxSize()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp)
+                                        .padding(horizontal = 8.dp, vertical = 7.dp)
                                 ) {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -303,20 +310,20 @@ fun CommanderSummonPanel(
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                                             modifier = Modifier.weight(1f)
                                         ) {
                                             Box(
                                                 modifier = Modifier
-                                                    .size(11.dp)
+                                                    .size(10.dp)
                                                     .clip(CircleShape)
                                                     .background(badgeColor)
                                             )
                                             Text(
-                                                text = strings.unitLabel(summary.unit),
-                                                style = MaterialTheme.typography.labelMedium,
+                                                text = "#${summary.unit.paradePositionNumber} $tierLabel",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                                 fontWeight = FontWeight.Bold,
-                                                color = TacticalTextPrimary,
+                                                color = badgeColor,
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis
                                             )
@@ -325,9 +332,18 @@ fun CommanderSummonPanel(
                                             imageVector = if (isSelected) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                                             contentDescription = null,
                                             tint = if (isSelected) badgeColor else TacticalTextSecondary.copy(alpha = 0.6f),
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
                                     }
+
+                                    Text(
+                                        text = strings.unitLabel(summary.unit),
+                                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
+                                        fontWeight = FontWeight.ExtraBold,
+                                        color = TacticalTextPrimary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
 
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
@@ -341,15 +357,16 @@ fun CommanderSummonPanel(
                                         ) {
                                             Text(
                                                 text = strings.translateUnitStatus(summary.status),
-                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                                 fontWeight = FontWeight.Bold,
                                                 color = statusColor,
-                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                             )
                                         }
                                         Text(
                                             text = "${summary.arrivedCount}/${summary.totalMembers}",
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                             fontWeight = FontWeight.Bold,
                                             color = TacticalTextSecondary
                                         )

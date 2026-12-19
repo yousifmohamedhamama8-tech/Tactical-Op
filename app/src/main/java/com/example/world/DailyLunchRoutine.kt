@@ -82,29 +82,24 @@ class DailyLunchRoutineCoordinator {
     private val servingWaitQueue = ArrayDeque<String>()
 
     /**
-     * Returns true if this NPC participates in the Daily Noon Lunch Routine.
-     * Essential security posts (Gate Guards, Watchtowers), Control Room Crews,
-     * Kitchen Staff (preparing/serving lunch!), and Hospital Staff/Patients stay on duty.
+     * Update 16: Returns true if this NPC participates in the Daily Midday Lunch Routine.
+     * - All 5 Primary Military Teams (Infantry, Commandos, Frogmen, Marksmanship, Endurance) dine!
+     * - Off-duty Maintenance & Ballistic personnel dine as well.
+     * - Kitchen Staff (preparing/serving the meal!), Medical Staff (active hospital care),
+     *   and Night Security Unit (resting at Barracks 9 during daytime!) stay on their assigned routines.
      */
     fun isLunchParticipant(npc: NpcSoldier): Boolean {
-        return when (npc.role) {
-            NpcRole.TRAIN_GROUP_A,
-            NpcRole.TRAIN_GROUP_A_LEADER,
-            NpcRole.TRAIN_GROUP_B,
-            NpcRole.TRAIN_GROUP_B_LEADER,
-            NpcRole.TRAIN_GROUP_C_RANGE,
-            NpcRole.TRAIN_GROUP_C_LEADER,
-            NpcRole.COURTYARD_RESTING,
-            NpcRole.CONVERSING_PAIR,
-            NpcRole.OFFICER_SCHEDULE -> true
-            NpcRole.BASE_PATROL -> {
-                // Keep indoor control-room runner & perimeter patrols on duty; let courtyard/support patrols dine
-                npc.id.startsWith("barracks_walk") ||
-                    npc.id.startsWith("support_") ||
-                    npc.id == "patrol_hq_2" ||
-                    npc.id == "motor_pool_2"
-            }
-            else -> false
+        return when (npc.unitId) {
+            BaseUnitId.INFANTRY,
+            BaseUnitId.COMMANDOS,
+            BaseUnitId.FROGMEN,
+            BaseUnitId.MARKSMANSHIP,
+            BaseUnitId.ENDURANCE,
+            BaseUnitId.MAINTENANCE,
+            BaseUnitId.BALLISTIC -> true
+            BaseUnitId.KITCHEN,
+            BaseUnitId.MEDICAL,
+            BaseUnitId.NIGHT_SECURITY -> false
         }
     }
 
@@ -373,6 +368,7 @@ class DailyLunchRoutineCoordinator {
         for (npc in soldiers) {
             if (!isLunchParticipant(npc)) continue
             if (npc.nightState != NpcNightState.DAYTIME_NORMAL) continue
+            npc.hasActiveWeapon = false
             npc.assignedCanteenSeat = null
             npc.routeQueue.clear()
             // Compute wall-safe road route from soldier's current location to Canteen entrance staging

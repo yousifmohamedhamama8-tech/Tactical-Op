@@ -24,7 +24,11 @@ data class SavedGameProgress(
     val isAudioMuted: Boolean = false,
     val introCinematicEnabled: Boolean = true,
     val introPlayMode: IntroPlayMode = IntroPlayMode.EVERY_LAUNCH,
-    val hasCompletedFirstLaunchIntro: Boolean = false
+    val hasCompletedFirstLaunchIntro: Boolean = false,
+    val savedSequenceState: String = "INACTIVE",
+    val savedDayIndex: Int = 1,
+    val savedMorningCompleted: Boolean = false,
+    val savedSummonedUnits: Set<String> = emptySet()
 ) {
     fun shouldPlayIntroOnLaunch(): Boolean {
         if (!introCinematicEnabled) return false
@@ -49,6 +53,10 @@ object GameProgressPreferences {
     private const val KEY_INTRO_ENABLED = "iron_base_intro_cinematic_enabled"
     private const val KEY_INTRO_MODE = "u12_intro_play_mode"
     private const val KEY_INTRO_SEEN_ONCE = "u12_intro_seen_once"
+    private const val KEY_U16_SEQ_STATE = "u16_schedule_sequence_state"
+    private const val KEY_U16_DAY_INDEX = "u16_schedule_day_index"
+    private const val KEY_U16_MORNING_DONE = "u16_schedule_morning_done"
+    private const val KEY_U16_SUMMONED_UNITS = "u16_schedule_summoned_units"
 
     fun load(context: Context): SavedGameProgress {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -72,6 +80,11 @@ object GameProgressPreferences {
         val introMode = IntroPlayMode.entries.firstOrNull { it.name == modeName }
             ?: if (introEnabled) IntroPlayMode.EVERY_LAUNCH else IntroPlayMode.DISABLED
         val seenOnce = prefs.getBoolean(KEY_INTRO_SEEN_ONCE, false)
+        val seqState = prefs.getString(KEY_U16_SEQ_STATE, "INACTIVE") ?: "INACTIVE"
+        val dayIndex = prefs.getInt(KEY_U16_DAY_INDEX, 1).coerceAtLeast(1)
+        val morningDone = prefs.getBoolean(KEY_U16_MORNING_DONE, false)
+        val summonedCsv = prefs.getString(KEY_U16_SUMMONED_UNITS, "") ?: ""
+        val summonedSet = if (summonedCsv.isBlank()) emptySet() else summonedCsv.split(",").filter { it.isNotBlank() }.toSet()
         return SavedGameProgress(
             hasSavedSession = hasSaved,
             playerX = px,
@@ -83,7 +96,11 @@ object GameProgressPreferences {
             isAudioMuted = muted,
             introCinematicEnabled = introEnabled && introMode != IntroPlayMode.DISABLED,
             introPlayMode = introMode,
-            hasCompletedFirstLaunchIntro = seenOnce
+            hasCompletedFirstLaunchIntro = seenOnce,
+            savedSequenceState = seqState,
+            savedDayIndex = dayIndex,
+            savedMorningCompleted = morningDone,
+            savedSummonedUnits = summonedSet
         )
     }
 
@@ -97,7 +114,11 @@ object GameProgressPreferences {
         graphicsQuality: GraphicsQuality,
         isAudioMuted: Boolean,
         introCinematicEnabled: Boolean = true,
-        introPlayMode: IntroPlayMode? = null
+        introPlayMode: IntroPlayMode? = null,
+        savedSequenceState: String = "INACTIVE",
+        savedDayIndex: Int = 1,
+        savedMorningCompleted: Boolean = false,
+        savedSummonedUnits: Set<String> = emptySet()
     ) {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
         val editor = prefs.edit()
@@ -110,6 +131,10 @@ object GameProgressPreferences {
             .putString(KEY_QUALITY, graphicsQuality.name)
             .putBoolean(KEY_AUDIO_MUTED, isAudioMuted)
             .putBoolean(KEY_INTRO_ENABLED, introCinematicEnabled)
+            .putString(KEY_U16_SEQ_STATE, savedSequenceState)
+            .putInt(KEY_U16_DAY_INDEX, savedDayIndex.coerceAtLeast(1))
+            .putBoolean(KEY_U16_MORNING_DONE, savedMorningCompleted)
+            .putString(KEY_U16_SUMMONED_UNITS, savedSummonedUnits.joinToString(","))
         if (introPlayMode != null) {
             editor.putString(KEY_INTRO_MODE, introPlayMode.name)
         }

@@ -220,19 +220,19 @@ class Update13SimulationTest {
         val colliders = listOf(AABB(-2f, 0f, 16f, 2f, 4f, 19f))
         assertFalse(
             "Behind-platform Z=5.0 must be rejected",
-            FormationPositionValidator.isSlotValid(0f, 5.0f, BaseUnitId.TRAINING, emptyList(), colliders)
+            FormationPositionValidator.isSlotValid(0f, 5.0f, BaseUnitId.INFANTRY, emptyList(), colliders)
         )
         assertFalse(
             "On-platform stairs Z=10.5 must be rejected",
-            FormationPositionValidator.isSlotValid(0f, 10.5f, BaseUnitId.TRAINING, emptyList(), colliders)
+            FormationPositionValidator.isSlotValid(0f, 10.5f, BaseUnitId.INFANTRY, emptyList(), colliders)
         )
         assertFalse(
             "Inside collider (0, 17.5) must be rejected",
-            FormationPositionValidator.isSlotValid(0f, 17.5f, BaseUnitId.TRAINING, emptyList(), colliders)
+            FormationPositionValidator.isSlotValid(0f, 17.5f, BaseUnitId.INFANTRY, emptyList(), colliders)
         )
         assertTrue(
-            "Open front parade ground (3.5, 16.5) inside TRAINING block must be accepted",
-            FormationPositionValidator.isSlotValid(3.5f, 16.5f, BaseUnitId.TRAINING, emptyList(), colliders)
+            "Open front parade ground (-25.0, 18.0) inside INFANTRY block must be accepted",
+            FormationPositionValidator.isSlotValid(-25.0f, 18.0f, BaseUnitId.INFANTRY, emptyList(), colliders)
         )
 
         // Full 5-stage automatic morning formation + commander summon verification

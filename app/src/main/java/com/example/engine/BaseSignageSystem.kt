@@ -88,57 +88,63 @@ class BaseSignageSystem {
             ),
             BaseSignMount(
                 id = "sign_barracks_1", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · ALPHA", titleAr = "ثكنة الجنود ١",
-                subtitleEn = "BASE SECURITY UNIT", subtitleAr = "وحدة أمن القاعدة",
-                cx = -105f, bottomY = 3.95f, cz = -9.10f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6F9462
+                titleEn = "BARRACKS 01 · INFANTRY", titleAr = "الثكنة ١ — فريق المشاة",
+                subtitleEn = "INFANTRY TEAM QUARTERS", subtitleAr = "سكن فريق المشاة",
+                cx = -105f, bottomY = 3.95f, cz = -9.10f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6B8E4E
             ),
             BaseSignMount(
                 id = "sign_barracks_2", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · BRAVO", titleAr = "ثكنة الجنود ٢",
-                subtitleEn = "TRAINING UNIT QUARTERS", subtitleAr = "ثكنة وحدة التدريب",
-                cx = -67f, bottomY = 3.95f, cz = -9.10f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6F9462
+                titleEn = "BARRACKS 02 · COMMANDOS", titleAr = "الثكنة ٢ — فريق الصاعقة",
+                subtitleEn = "COMMANDOS TEAM QUARTERS", subtitleAr = "سكن فريق الصاعقة",
+                cx = -67f, bottomY = 3.95f, cz = -9.10f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0xC43B3B
             ),
             BaseSignMount(
                 id = "sign_barracks_3", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · CHARLIE", titleAr = "ثكنة الجنود ٣",
-                subtitleEn = "AIR DEFENSE QUARTERS", subtitleAr = "ثكنة الدفاع الجوي",
-                cx = -105f, bottomY = 3.95f, cz = 16.10f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x6F9462
+                titleEn = "BARRACKS 03 · FROGMEN", titleAr = "الثكنة ٣ — الضفادع البشرية",
+                subtitleEn = "FROGMEN TEAM QUARTERS", subtitleAr = "سكن فريق الضفادع البشرية",
+                cx = -105f, bottomY = 3.95f, cz = 16.10f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x2FA4C7
             ),
             BaseSignMount(
                 id = "sign_barracks_4", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · DELTA", titleAr = "ثكنة الجنود ٤",
-                subtitleEn = "MISSILE UNIT QUARTERS", subtitleAr = "ثكنة وحدة الصواريخ",
-                cx = -67f, bottomY = 3.95f, cz = 16.10f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x6F9462
+                titleEn = "BARRACKS 04 · MARKSMANSHIP", titleAr = "الثكنة ٤ — فريق الرماية",
+                subtitleEn = "MARKSMANSHIP TEAM QUARTERS", subtitleAr = "سكن فريق الرماية",
+                cx = -67f, bottomY = 3.95f, cz = 16.10f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0xD99438
             ),
             BaseSignMount(
                 id = "sign_barracks_5", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · ECHO", titleAr = "ثكنة وحدة الإمداد",
-                subtitleEn = "LOGISTICS UNIT QUARTERS", subtitleAr = "سكن أفراد الإمداد والتموين",
-                cx = -105f, bottomY = 2.40f, cz = -27.10f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0xD9A652
+                titleEn = "BARRACKS 05 · ENDURANCE", titleAr = "الثكنة ٥ — فريق التحمل",
+                subtitleEn = "ENDURANCE & RUNNING QUARTERS", subtitleAr = "سكن فريق التحمل والجري",
+                cx = -105f, bottomY = 2.40f, cz = -27.10f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0x47B368
             ),
             BaseSignMount(
                 id = "sign_barracks_6", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · FOXTROT", titleAr = "ثكنة وحدة الصيانة",
+                titleEn = "BARRACKS 06 · MAINTENANCE", titleAr = "الثكنة ٦ — وحدة الصيانة",
                 subtitleEn = "MAINTENANCE UNIT QUARTERS", subtitleAr = "سكن فنيي الصيانة",
-                cx = -67f, bottomY = 2.40f, cz = -27.10f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0xE69530
+                cx = -67f, bottomY = 2.40f, cz = -27.10f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0x4B7EC2
             ),
             BaseSignMount(
                 id = "sign_barracks_7", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · GOLF", titleAr = "ثكنة الوحدة الطبية",
+                titleEn = "BARRACKS 07 · MEDICAL", titleAr = "الثكنة ٧ — الوحدة الطبية",
                 subtitleEn = "MEDICAL UNIT QUARTERS", subtitleAr = "سكن الطاقم الطبي",
                 cx = -105f, bottomY = 2.40f, cz = 32.10f, width = 4.6f, height = 0.78f, yawDeg = 180f, accentRgb = 0x38D688
             ),
             BaseSignMount(
                 id = "sign_barracks_8", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · HOTEL", titleAr = "ثكنة وحدة المطار",
-                subtitleEn = "AIRFIELD UNIT QUARTERS", subtitleAr = "سكن طواقم المطار",
-                cx = -67f, bottomY = 2.40f, cz = 32.10f, width = 4.6f, height = 0.78f, yawDeg = 180f, accentRgb = 0x4CA6D9
+                titleEn = "BARRACKS 08 · KITCHEN", titleAr = "الثكنة ٨ — وحدة المطبخ",
+                subtitleEn = "KITCHEN & CATERING QUARTERS", subtitleAr = "سكن طاقم المطبخ والتموين",
+                cx = -67f, bottomY = 2.40f, cz = 32.10f, width = 4.6f, height = 0.78f, yawDeg = 180f, accentRgb = 0xE38B3C
             ),
             BaseSignMount(
                 id = "sign_barracks_9", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS · HQ STAFF", titleAr = "ثكنة طاقم القيادة",
-                subtitleEn = "COMMAND HQ QUARTERS", subtitleAr = "سكن أفراد مقر القيادة",
-                cx = -122.10f, bottomY = 2.40f, cz = 3.5f, width = 4.6f, height = 0.78f, yawDeg = 90f, accentRgb = 0xD9A652
+                titleEn = "BARRACKS 09 · NIGHT SECURITY", titleAr = "الثكنة ٩ — الأمن الليلي",
+                subtitleEn = "SECURITY BARRACKS QUARTERS", subtitleAr = "ثكنة وحدة الأمن الليلي",
+                cx = -122.10f, bottomY = 2.40f, cz = 3.5f, width = 4.6f, height = 0.78f, yawDeg = 90f, accentRgb = 0x8C7AE6
+            ),
+            BaseSignMount(
+                id = "sign_barracks_10", kind = SignKind.BUILDING_HEADER,
+                titleEn = "BARRACKS 10 · BALLISTIC UNIT", titleAr = "الثكنة ١٠ — المنشأة الباليستية",
+                subtitleEn = "BALLISTIC FACILITY QUARTERS", subtitleAr = "سكن وحدة المنشأة الباليستية",
+                cx = -122.10f, bottomY = 2.40f, cz = -19.0f, width = 4.6f, height = 0.78f, yawDeg = 90f, accentRgb = 0xD65E45
             ),
             BaseSignMount(
                 id = "sign_medical", kind = SignKind.BUILDING_HEADER,

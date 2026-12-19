@@ -40,7 +40,8 @@ enum class NpcNightState {
     SLEEPING_IN_BED,
     WAKING_UP,
     EXITING_BARRACKS,
-    RETURNING_TO_DAY_POST
+    RETURNING_TO_DAY_POST,
+    NIGHT_SECURITY_ACTIVE
 }
 
 /**
@@ -100,92 +101,42 @@ class NightlyBaseRoutineCoordinator {
     private val handoverQueueOrder = ArrayDeque<String>()
 
     /**
-     * Returns true if the NPC remains on 24/7 watch, fixed entrance guard, night patrol,
-     * or indoor 24/7 facility duty (control room, kitchen, hospital, factory, air traffic tower)
-     * instead of marching to barracks beds overnight.
-     * Update 15: Outdoor Motor Pool mechanics (MECHANIC_WORKING) now return to their Maintenance Barracks at night!
+     * Update 16: Returns true if the NPC remains on active night watch instead of sleeping in barracks:
+     * - Unit 9 (NIGHT_SECURITY — all 11 members): rests at Barracks 9 during daytime and deploys at night
+     *   to watchtowers, Main Gate, entrances, and perimeter flashlight patrols.
+     * - 4 indoor 24/7 Medical night-watch staff inside the Military Hospital.
+     * ALL other 145 personnel (all 5 Primary Teams + Maintenance + Kitchen + Ballistic + off-shift Medical)
+     * return strictly to their OWN dedicated unit barracks to sleep overnight!
      */
     fun isNightDutyGuard(npc: NpcSoldier): Boolean {
-        if (npc.role == NpcRole.BASE_PATROL && (npc.id.endsWith("_1") || npc.id.endsWith("_2"))) {
-            return true
-        }
-        return when (npc.role) {
-            NpcRole.GATE_GUARD,
-            NpcRole.GATE_LEADER,
-            NpcRole.WATCHTOWER_GUARD,
-            NpcRole.RADAR_OPERATOR,
-            NpcRole.RADAR_SUPERVISOR,
-            NpcRole.MISSILE_OPERATOR,
-            NpcRole.MISSILE_COMMANDER,
-            NpcRole.MISSILE_DISPLAY_ANALYST,
-            NpcRole.KITCHEN_HEAD_CHEF,
-            NpcRole.KITCHEN_ASSISTANT_CHEF,
-            NpcRole.KITCHEN_PREP_STAFF,
-            NpcRole.KITCHEN_SERVING_STAFF,
-            NpcRole.KITCHEN_CLEANING_STAFF,
-            NpcRole.HOSPITAL_DOCTOR,
-            NpcRole.HOSPITAL_NURSE,
-            NpcRole.HOSPITAL_RECEPTIONIST,
-            NpcRole.HOSPITAL_PATIENT_BED,
-            NpcRole.HOSPITAL_PATIENT_WAITING,
-            NpcRole.GATE_INSPECTOR,
-            NpcRole.GATE_SUPERVISOR,
-            NpcRole.NIGHT_SECURITY_PATROL,
-            NpcRole.FACTORY_WORKER,
-            NpcRole.FACTORY_SUPERVISOR,
-            NpcRole.AIRFIELD_TOWER_CONTROLLER -> true
-            else -> false
-        }
+        if (npc.unitId == BaseUnitId.NIGHT_SECURITY) return true
+        return isIndoorNightFacilityStaff(npc)
     }
 
     /**
-     * Update 15: Strictly identifies personnel authorized to remain OUTDOORS during nighttime hours:
-     * fixed watchtower guards, fixed entrance guards, required gate staff, and assigned night patrols.
+     * Update 16: Strictly identifies personnel authorized to remain OUTDOORS during nighttime hours:
+     * ONLY the dedicated Night Security Unit (Unit 9: watchtowers, gate, entrances, night patrols)
+     * and any fixed entrance guards.
      */
     fun isAuthorizedOutdoorNightDuty(npc: NpcSoldier): Boolean {
         if (npc.isFixedEntranceGuard) return true
-        if (npc.role == NpcRole.BASE_PATROL && (npc.id.endsWith("_1") || npc.id.endsWith("_2"))) return true
-        return when (npc.role) {
-            NpcRole.WATCHTOWER_GUARD,
-            NpcRole.GATE_GUARD,
-            NpcRole.GATE_LEADER,
-            NpcRole.GATE_INSPECTOR,
-            NpcRole.GATE_SUPERVISOR,
-            NpcRole.NIGHT_SECURITY_PATROL -> true
-            else -> false
-        }
+        return npc.unitId == BaseUnitId.NIGHT_SECURITY
     }
 
     /**
-     * Returns true for 24/7 indoor facility staff working strictly inside enclosed buildings at night.
+     * Returns true for 24/7 indoor hospital night-watch staff working strictly inside the Military Hospital.
      */
-    fun isIndoorNightFacilityStaff(npc: NpcSoldier): Boolean = when (npc.role) {
-        NpcRole.RADAR_OPERATOR,
-        NpcRole.RADAR_SUPERVISOR,
-        NpcRole.MISSILE_OPERATOR,
-        NpcRole.MISSILE_COMMANDER,
-        NpcRole.MISSILE_DISPLAY_ANALYST,
-        NpcRole.KITCHEN_HEAD_CHEF,
-        NpcRole.KITCHEN_ASSISTANT_CHEF,
-        NpcRole.KITCHEN_PREP_STAFF,
-        NpcRole.KITCHEN_SERVING_STAFF,
-        NpcRole.KITCHEN_CLEANING_STAFF,
-        NpcRole.HOSPITAL_DOCTOR,
-        NpcRole.HOSPITAL_NURSE,
-        NpcRole.HOSPITAL_RECEPTIONIST,
-        NpcRole.HOSPITAL_PATIENT_BED,
-        NpcRole.HOSPITAL_PATIENT_WAITING,
-        NpcRole.FACTORY_WORKER,
-        NpcRole.FACTORY_SUPERVISOR,
-        NpcRole.AIRFIELD_TOWER_CONTROLLER -> true
-        else -> false
+    fun isIndoorNightFacilityStaff(npc: NpcSoldier): Boolean {
+        return npc.unitId == BaseUnitId.MEDICAL &&
+            (npc.id == "medical_01" || npc.id == "medical_02" || npc.id == "medical_03" || npc.id == "medical_04")
     }
 
     /**
-     * Update 15 Night Security & Barracks Sleep Integrity Validator:
+     * Update 16 Night Security & Own-Barracks Sleep Integrity Validator:
      * 1. Zero NPCs ever wear PLAYER_COMMANDER uniform.
-     * 2. Every non-duty soldier who has settled overnight is inside their assigned barracks bed (unique 1-to-1 bed ownership, y >= 0.50f).
-     * 3. Every NPC remaining outdoors overnight is strictly an authorized night security guard, gate staff, or night patrol.
+     * 2. Every sleeping soldier has a unique 1-to-1 bed strictly inside THEIR OWN assigned barracks
+     *    (`bed.barracksId == npc.assignedBarracksId`) with `y >= 0.50f` and zero firearms carried.
+     * 3. Every NPC remaining outdoors overnight is strictly authorized Night Security (Unit 9).
      * 4. Every fixed entrance guard remains stationary at their assigned entrance post.
      */
     fun validateNightSecurityAndBarracksSleep(soldiers: List<NpcSoldier>): Boolean {
@@ -198,11 +149,12 @@ class NightlyBaseRoutineCoordinator {
             if (isRoutineParticipant(npc)) {
                 if (phase == NightRoutinePhase.STAGE_D_OVERNIGHT) {
                     val bed = npc.assignedBed ?: return false
+                    if (bed.barracksId != npc.assignedBarracksId) return false
                     if (!claimedBeds.add(bed.bedId)) return false
+                    if (npc.hasActiveWeapon) return false
                     if (npc.nightState == NpcNightState.SLEEPING_IN_BED && npc.y < 0.50f) return false
                 }
             } else {
-                // Must be either strictly indoor facility staff OR authorized outdoor night duty
                 if (!isAuthorizedOutdoorNightDuty(npc) && !isIndoorNightFacilityStaff(npc)) return false
             }
         }
@@ -230,10 +182,15 @@ class NightlyBaseRoutineCoordinator {
         }
 
         if (phase == NightRoutinePhase.DAYTIME) {
-            onDutyGuardCount = soldiers.count { isNightDutyGuard(it) }
+            onDutyGuardCount = 0
             sleepingSoldierCount = 0
             assembledSoldierCount = 0
             return
+        }
+
+        // Update 16: Actively deploy Unit 9 (Night Security) to watchtowers, gates, entrances & night patrols at night!
+        if (isNightTime) {
+            updateNightSecurityDeployment(dt, worldTime, soldiers)
         }
 
         // 2. Drive per-NPC movement & state transitions for all non-guard participants (100% wall-safe!)
@@ -465,7 +422,7 @@ class NightlyBaseRoutineCoordinator {
                         npc.pose.bodyLayPitchDeg = 0f
                     }
                 }
-                NpcNightState.DAYTIME_NORMAL -> Unit
+                NpcNightState.DAYTIME_NORMAL, NpcNightState.NIGHT_SECURITY_ACTIVE -> Unit
             }
         }
 
@@ -542,14 +499,11 @@ class NightlyBaseRoutineCoordinator {
         for (npc in soldiers) {
             if (isNightDutyGuard(npc)) continue
             npc.hasHandedOverWeapon = false
-            npc.hasActiveWeapon = npc.carriesWeaponProp
+            npc.hasActiveWeapon = false
             npc.assignedBed = null
             npc.routeQueue.clear()
 
-            val isLeader = npc.role == NpcRole.TRAIN_GROUP_A_LEADER ||
-                npc.role == NpcRole.TRAIN_GROUP_B_LEADER ||
-                npc.role == NpcRole.TRAIN_GROUP_C_LEADER ||
-                npc.role == NpcRole.OFFICER_SCHEDULE
+            val isLeader = npc.isUnitLeader
             npc.isRoutineLeader = isLeader
 
             if (isLeader) {
@@ -667,25 +621,79 @@ class NightlyBaseRoutineCoordinator {
 
     private fun claimUniqueBed(npcId: String, unitId: BaseUnitId? = null): BarracksBedSlot? {
         bedSlots.firstOrNull { it.occupantNpcId == npcId }?.let { return it }
-        // Update 13: Prioritize beds inside the soldier's own dedicated unit barracks building!
-        if (unitId != null) {
-            val preferredBarracks = UnitBarracksRegistry.assignmentFor(unitId).barracksId
-            val unitBed = bedSlots.firstOrNull { it.barracksId == preferredBarracks && !it.isUpperBunk && it.occupantNpcId == null }
-                ?: bedSlots.firstOrNull { it.barracksId == preferredBarracks && it.occupantNpcId == null }
-            if (unitBed != null) {
-                unitBed.occupantNpcId = npcId
-                return unitBed
+        // Update 16: STRICT own-barracks ownership ONLY — a soldier NEVER enters another unit's barracks!
+        val preferredBarracks = unitId?.let { UnitBarracksRegistry.assignmentFor(it).barracksId } ?: return null
+        val unitBed = bedSlots.firstOrNull { it.barracksId == preferredBarracks && !it.isUpperBunk && it.occupantNpcId == null }
+            ?: bedSlots.firstOrNull { it.barracksId == preferredBarracks && it.occupantNpcId == null }
+            ?: return null
+        unitBed.occupantNpcId = npcId
+        return unitBed
+    }
+
+    private fun updateNightSecurityDeployment(dt: Float, worldTime: Float, soldiers: List<NpcSoldier>) {
+        // Dedicated night security posts for all 11 members of Unit 9 (NIGHT_SECURITY):
+        // Commander at Main Gate, 2 Main Gate guards, 4 watchtowers, 2 annex gates, 2 perimeter night patrols.
+        for (npc in soldiers) {
+            if (npc.unitId != BaseUnitId.NIGHT_SECURITY) continue
+            if (npc.formationState != NpcFormationState.NORMAL_DUTY) continue
+            npc.nightState = NpcNightState.NIGHT_SECURITY_ACTIVE
+            npc.hasActiveWeapon = false
+            val (tx, tz, tyaw, isPatrol) = when (npc.id) {
+                "night_security_cmd" -> Quad(0.0f, 114.0f, 0f, false)
+                "night_security_01" -> Quad(-7.5f, 117.5f, 0f, false)
+                "night_security_02" -> Quad(7.5f, 117.5f, 0f, false)
+                "night_security_03" -> Quad(-134.0f, -114.0f, 45f, false)
+                "night_security_04" -> Quad(134.0f, -114.0f, -45f, false)
+                "night_security_05" -> Quad(-134.0f, 114.0f, 135f, false)
+                "night_security_06" -> Quad(134.0f, 114.0f, -135f, false)
+                "night_security_07" -> Quad(-198.0f, 48.0f, -90f, false)
+                "night_security_08" -> Quad(175.0f, 141.0f, 0f, false)
+                "night_security_09" -> {
+                    val px = sin(worldTime * 0.14f) * 48f
+                    Quad(px, -48.0f, if (cos(worldTime * 0.14f) >= 0f) 90f else -90f, true)
+                }
+                else -> {
+                    val px = sin(worldTime * 0.14f + 1.8f) * 48f
+                    Quad(px, 106.0f, if (cos(worldTime * 0.14f + 1.8f) >= 0f) 90f else -90f, true)
+                }
+            }
+            val dx = tx - npc.x
+            val dz = tz - npc.z
+            val dist = hypot(dx, dz)
+            if (dist > 0.55f) {
+                val speed = if (isPatrol) 1.85f else 2.65f
+                val step = (speed * dt).coerceAtMost(dist)
+                npc.x += (dx / dist) * step
+                npc.z += (dz / dist) * step
+                npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
+                npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(
+                    npc.yawDeg,
+                    (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat(),
+                    1f - exp(-7f * dt)
+                )
+                npc.walkPhase += step * 2.5f
+                npc.isCurrentlyMoving = true
+                npc.speedMps = speed
+                npc.state = NpcState.WALKING
+                HumanoidPose.setLocomotion(npc.pose, npc.walkPhase, 0.55f, isSprinting = false, isCrouching = false, holdingWeapon = false)
+            } else {
+                npc.x = tx
+                npc.z = tz
+                npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
+                npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, tyaw, 1f - exp(-7f * dt))
+                npc.isCurrentlyMoving = false
+                npc.speedMps = 0f
+                npc.state = NpcState.IDLE
+                HumanoidPose.setGuardObserve(npc.pose, worldTime, npc.phaseOffset, false)
             }
         }
-        val freeBed = bedSlots.firstOrNull { !it.isUpperBunk && it.occupantNpcId == null }
-            ?: bedSlots.firstOrNull { it.occupantNpcId == null }
-            ?: return null
-        freeBed.occupantNpcId = npcId
-        return freeBed
     }
+
+    private data class Quad(val x: Float, val z: Float, val yaw: Float, val isPatrol: Boolean)
 
     private fun enterSleepingPose(npc: NpcSoldier, bed: BarracksBedSlot) {
         npc.nightState = NpcNightState.SLEEPING_IN_BED
+        npc.hasActiveWeapon = false
         npc.speedMps = 0f
         npc.x = bed.sleepCenterX
         npc.z = bed.sleepCenterZ
@@ -739,11 +747,15 @@ class NightlyBaseRoutineCoordinator {
         storedWeaponCount = 0
         for (bed in bedSlots) bed.occupantNpcId = null
         for (npc in soldiers) {
+            if (npc.unitId == BaseUnitId.NIGHT_SECURITY) {
+                npc.nightState = NpcNightState.DAYTIME_NORMAL
+                continue
+            }
             if (!isRoutineParticipant(npc)) continue
             npc.nightState = NpcNightState.DAYTIME_NORMAL
             npc.assignedBed = null
             npc.hasHandedOverWeapon = false
-            npc.hasActiveWeapon = npc.carriesWeaponProp
+            npc.hasActiveWeapon = false
             npc.pose.bodyLayPitchDeg = 0f
             npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
             npc.routeQueue.clear()
@@ -758,12 +770,14 @@ class NightlyBaseRoutineCoordinator {
         const val ARMORY_CENTER_Z = -19.5f
 
         /**
-         * Generates the exact 32 unique bed coordinates matching BuildingInteriorsBuilder.buildBarracksInterior
-         * across all 4 enterable Barracks buildings (BARRACKS 01..04).
+         * Update 16: Generates 170 unique individual bunk beds across all 10 unit barracks:
+         * - Barracks 1..5 (Primary Teams, 21 members each): 22 unique beds per barracks (110 beds)
+         * - Barracks 6..10 (Support Units, 11 members each): 12 unique beds per barracks (60 beds)
+         * Guarantees 1-to-1 own-barracks bed ownership with ZERO cross-barracks sleeping.
          */
         fun buildBarracksBedCatalog(): List<BarracksBedSlot> {
-            val list = ArrayList<BarracksBedSlot>(64)
-            // Original 4 main barracks (24m x 11.5m) + 5 dedicated unit barracks annexes (18m x 8.5m)
+            val list = ArrayList<BarracksBedSlot>(170)
+            // All 10 dedicated unit barracks matching UnitBarracksRegistry & BaseSpecializedZonesBuilder
             val barracksDefs = listOf(
                 Triple("barracks_1", -105f to -15f, 0f),
                 Triple("barracks_2", -67f to -15f, 0f),
@@ -773,15 +787,16 @@ class NightlyBaseRoutineCoordinator {
                 Triple("barracks_6", -67f to -31.5f, 0f),
                 Triple("barracks_7", -105f to 36.5f, 180f),
                 Triple("barracks_8", -67f to 36.5f, 180f),
-                Triple("barracks_9", -126.5f to 3.5f, 90f)
+                Triple("barracks_9", -126.5f to 3.5f, 90f),
+                Triple("barracks_10", -126.5f to -19.0f, 90f)
             )
             val floorY = 0.57f
-            val lowerMattressY = floorY + 0.66f // Matches addMilitaryBunkBed exact top of fitted sheet
+            val lowerMattressY = floorY + 0.66f
             val upperMattressY = floorY + 1.80f
 
             for ((barracksId, center, yawDeg) in barracksDefs) {
-                val isAnnex = barracksId in setOf("barracks_5", "barracks_6", "barracks_7", "barracks_8", "barracks_9")
-                val bunkLocalXs = if (isAnnex) floatArrayOf(-5.8f, -2.4f, 2.4f, 5.8f) else floatArrayOf(-8.2f, -4.4f, 4.4f, 8.2f)
+                val isAnnex = barracksId in setOf("barracks_5", "barracks_6", "barracks_7", "barracks_8", "barracks_9", "barracks_10")
+                val isPrimaryTeamBarracks = barracksId in setOf("barracks_1", "barracks_2", "barracks_3", "barracks_4", "barracks_5")
                 val innerD = if (isAnnex) 8.5f - 0.8f else 11.5f - 0.8f
                 val doorOutDist = if (isAnnex) 5.6f else 7.2f
                 val doorInDist = if (isAnnex) 2.6f else 3.5f
@@ -796,13 +811,37 @@ class NightlyBaseRoutineCoordinator {
                 val (doorOutX, doorOutZ) = toWorld(0f, doorOutDist)
                 val (doorInX, doorInZ) = toWorld(0f, doorInDist)
 
-                for ((bunkIdx, bx) in bunkLocalXs.withIndex()) {
-                    val bedLocalZ = -innerD * 0.30f // -3.21f
-                    val (aisleX, aisleZ) = toWorld(bx, 0.55f)
-                    val (sideX, sideZ) = toWorld(bx, -1.55f)
+                // Build bunk positions: (localX, localZ, sideLocalZ)
+                val bunkCoords: List<Triple<Float, Float, Float>> = when {
+                    isPrimaryTeamBarracks && !isAnnex -> {
+                        // 24m x 11.5m main barracks: 7 back-wall bunks + 4 front-flank bunks = 11 stacks (22 beds)
+                        val backRow = floatArrayOf(-9.6f, -6.4f, -3.2f, 0.0f, 3.2f, 6.4f, 9.6f)
+                            .map { bx -> Triple(bx, -innerD * 0.32f, -1.45f) }
+                        val frontFlanks = floatArrayOf(-9.6f, -6.4f, 6.4f, 9.6f)
+                            .map { bx -> Triple(bx, innerD * 0.28f, 1.35f) }
+                        backRow + frontFlanks
+                    }
+                    isPrimaryTeamBarracks -> {
+                        // barracks_5 (18m x 8.5m Endurance Team): 7 back-wall + 4 front-flank = 11 stacks (22 beds)
+                        val backRow = floatArrayOf(-7.2f, -4.8f, -2.4f, 0.0f, 2.4f, 4.8f, 7.2f)
+                            .map { bx -> Triple(bx, -innerD * 0.30f, -1.10f) }
+                        val frontFlanks = floatArrayOf(-7.2f, -4.6f, 4.6f, 7.2f)
+                            .map { bx -> Triple(bx, innerD * 0.26f, 1.05f) }
+                        backRow + frontFlanks
+                    }
+                    else -> {
+                        // Support barracks 6..10 (18m x 8.5m, 11 members): 6 back-wall bunks = 6 stacks (12 beds)
+                        floatArrayOf(-6.8f, -4.1f, -1.4f, 1.4f, 4.1f, 6.8f)
+                            .map { bx -> Triple(bx, -innerD * 0.30f, -1.15f) }
+                    }
+                }
+
+                for ((bunkIdx, coord) in bunkCoords.withIndex()) {
+                    val (bx, bedLocalZ, sideLocalZ) = coord
+                    val (aisleX, aisleZ) = toWorld(bx, 0.25f)
+                    val (sideX, sideZ) = toWorld(bx, sideLocalZ)
                     val (sleepX, sleepZ) = toWorld(bx, bedLocalZ)
 
-                    // Lower bunk
                     list.add(
                         BarracksBedSlot(
                             bedId = "${barracksId}_bunk_${bunkIdx}_lower",
@@ -822,7 +861,6 @@ class NightlyBaseRoutineCoordinator {
                             isUpperBunk = false
                         )
                     )
-                    // Upper bunk
                     list.add(
                         BarracksBedSlot(
                             bedId = "${barracksId}_bunk_${bunkIdx}_upper",

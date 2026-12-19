@@ -79,24 +79,26 @@ object BaseExpansionAndMosqueBuilder {
     }
 
     /**
-     * 36 uniquely owned seating slots inside the Central Soldier Rest Facility (24 indoor table chairs +
-     * 12 shaded front patio benches), each guaranteed clear of walls, tables, and doorways.
+     * 60 uniquely owned seating slots inside the Central Soldier Rest Facility (36 indoor table chairs +
+     * 24 shaded front patio benches), each guaranteed clear of walls, tables, and doorways.
      */
     val REST_HALL_SEAT_SLOTS: List<Triple<Float, Float, Float>> = buildList {
-        // 6 indoor dining/lounge tables (3 West wing, 3 East wing), 4 chairs per table = 24 indoor seats
-        val tableXs = floatArrayOf(-33.5f, -29.8f, -22.2f, -18.5f)
-        val tableZs = floatArrayOf(76.2f, 80.5f, 84.8f)
+        // 4 columns x 3 rows of indoor tables, 3 chairs around each = 36 unique indoor seats
+        val tableXs = floatArrayOf(-34.2f, -30.0f, -22.0f, -17.8f)
+        val tableZs = floatArrayOf(75.8f, 80.2f, 84.6f)
         for (tx in tableXs) {
             for (tz in tableZs) {
-                add(Triple(tx, tz - 0.95f, 0f))   // North chair facing table (+Z)
-                add(Triple(tx, tz + 0.95f, 180f)) // South chair facing table (-Z)
+                add(Triple(tx - 0.65f, tz - 0.92f, 0f))   // North-West chair facing table (+Z)
+                add(Triple(tx + 0.65f, tz - 0.92f, 0f))   // North-East chair facing table (+Z)
+                add(Triple(tx, tz + 0.95f, 180f))         // South chair facing table (-Z)
             }
         }
-        // 12 shaded outdoor terrace benches along the front veranda (Z = 65.5..70.0)
-        val patioXs = floatArrayOf(-35.2f, -33.2f, -31.2f, -20.8f, -18.8f, -16.8f)
+        // 24 shaded outdoor terrace benches along the front veranda (Z = 64.8..70.2)
+        val patioXs = floatArrayOf(-36.0f, -34.2f, -32.4f, -30.6f, -21.4f, -19.6f, -17.8f, -16.0f)
         for (px in patioXs) {
-            add(Triple(px, 66.2f, 0f))
-            add(Triple(px, 69.2f, 180f))
+            add(Triple(px, 65.2f, 0f))
+            add(Triple(px, 67.6f, 0f))
+            add(Triple(px, 70.0f, 180f))
         }
     }
 

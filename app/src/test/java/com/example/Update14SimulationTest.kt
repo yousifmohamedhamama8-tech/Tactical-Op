@@ -149,12 +149,12 @@ class Update14SimulationTest {
 
         // Simulate 2 complete in-game days (Day 1 & Day 2) cleanly stepping through all daily schedule blocks!
         for (day in 1..2) {
-            // 1. Morning Formation window (06:00 .. 08:30): sequential departure -> shared 3-min hold -> auto-dismiss
+            // 1. Morning Formation window (06:00 .. 08:30): 10-unit sequential arrival -> shared 3-min hold -> 10-unit sequential departure
             var morningTicks = 0
             var prevHoldRemaining = Float.MAX_VALUE
-            while (morningTicks < 5600) {
+            while (morningTicks < 18000) {
                 worldTime += 0.12f
-                val hour = 6.2f + (morningTicks / 5600f) * 1.9f
+                val hour = 6.2f + (morningTicks / 18000f) * 2.0f
                 // Commander stands near platform early, then walks far away to prove shared 3-min hold continues!
                 val cmdX = if (morningTicks < 450) 0f else 95f
                 val cmdZ = if (morningTicks < 450) 3.5f else 95f
@@ -345,17 +345,13 @@ class Update14SimulationTest {
         assertTrue(security.isNightSecurityActive)
         assertEquals(10, security.activeSpotlightCount())
 
-        // Verify 14 permanent fixed entrance guards (2 on opposite sides of 7 major entrances)
+        // Verify Update 16 Unit 9 Night Security (10 guards + 1 commander = 11) rests at Barracks 9 by day and deploys at night
         val npcManager = NpcSoldierManager().apply { populateBaseSoldiers() }
-        val fixedGuards = npcManager.fixedEntranceGuards()
-        assertEquals("Must have exactly 14 permanent fixed entrance guards (2 per 7 entrances)", 14, fixedGuards.size)
-        val guardStartPositions = fixedGuards.associate { it.id to (it.x to it.z) }
+        val nightUnit = npcManager.soldiers.filter { it.unitId == BaseUnitId.NIGHT_SECURITY }
+        assertEquals("Unit 9 Night Security must have exact 11 personnel (10 guards + 1 commander)", 11, nightUnit.size)
+        val startPositions = nightUnit.associate { it.id to (it.x to it.z) }
 
-        val nightPatrols = npcManager.nightPatrolSoldiers()
-        assertTrue("Base must have dedicated night security patrol soldiers", nightPatrols.isNotEmpty())
-        val patrolStartPositions = nightPatrols.associate { it.id to (it.x to it.z) }
-
-        // Daytime simulation: fixed guards stay planted AND night patrols stay stationary at staging posts
+        // Daytime simulation: Night Security stays resting inside/around Barracks 9 (not patrolling perimeter)
         repeat(100) { i ->
             npcManager.updateAll(
                 dt = 0.1f,
@@ -370,22 +366,17 @@ class Update14SimulationTest {
                 onSaluteSound = {}
             )
         }
-        for (g in fixedGuards) {
-            val (gx0, gz0) = guardStartPositions.getValue(g.id)
-            val drift = hypot(g.x - gx0, g.z - gz0)
-            assertTrue("Fixed entrance guard ${g.id} must remain stationary at entrance (drift=$drift)", drift < 0.15f)
+        val nightGuardsDayMove = nightUnit.count { p ->
+            val (px0, pz0) = startPositions.getValue(p.id)
+            hypot(p.x - px0, p.z - pz0) > 12f
         }
-        for (p in nightPatrols) {
-            val (px0, pz0) = patrolStartPositions.getValue(p.id)
-            val dayMove = hypot(p.x - px0, p.z - pz0)
-            assertTrue("Night patrol soldier ${p.id} must NOT roam during daytime (moved=$dayMove)", dayMove < 0.15f)
-        }
+        assertEquals("Unit 9 Night Security must rest at Barracks 9 during daytime", 0, nightGuardsDayMove)
 
-        // Nighttime simulation: night patrols actively walk perimeter routes while fixed guards remain planted!
-        repeat(140) { i ->
+        // Nighttime simulation: Unit 9 Night Security deploys across Main Gate, watchtowers, annex gates & perimeter patrols
+        repeat(400) { i ->
             npcManager.updateAll(
-                dt = 0.1f,
-                worldTime = 20f + i * 0.1f,
+                dt = 0.2f,
+                worldTime = 20f + i * 0.2f,
                 playerX = 0f,
                 playerY = 0f,
                 playerZ = 104f,
@@ -396,16 +387,11 @@ class Update14SimulationTest {
                 onSaluteSound = {}
             )
         }
-        for (g in fixedGuards) {
-            val (gx0, gz0) = guardStartPositions.getValue(g.id)
-            val drift = hypot(g.x - gx0, g.z - gz0)
-            assertTrue("Fixed entrance guard ${g.id} must stay at post at night too (drift=$drift)", drift < 0.15f)
-        }
-        val movedNightPatrols = nightPatrols.count { p ->
-            val (px0, pz0) = patrolStartPositions.getValue(p.id)
+        val movedNightGuards = nightUnit.count { p ->
+            val (px0, pz0) = startPositions.getValue(p.id)
             hypot(p.x - px0, p.z - pz0) > 1.5f
         }
-        assertTrue("Night security patrols must actively patrol at night ($movedNightPatrols moved)", movedNightPatrols >= 1)
+        assertTrue("Unit 9 Night Security must actively deploy at night ($movedNightGuards moved)", movedNightGuards >= 6)
     }
 
     // =========================================================================

@@ -16,6 +16,7 @@ import com.example.ui.AppLanguage
 import com.example.ui.AppScreenMode
 import com.example.ui.BaseSimulationViewModel
 import com.example.ui.LocalizedStrings
+import com.example.world.BaseUnitId
 import com.example.world.DrivableVehicleManager
 import com.example.world.GateTrafficAndInspectionSystem
 import com.example.world.InteractiveStation
@@ -316,15 +317,13 @@ class Phase10SimulationTest {
         val npcManager = NpcSoldierManager().apply { populateBaseSoldiers() }
         val fleet = DrivableVehicleManager().apply { populateFleet() }
 
-        // 1. Expanded base population (90 soldiers total) with all new Phase 10 roles
-        assertTrue("Base personnel must expand to >= 85 (actual=${npcManager.soldiers.size})", npcManager.soldiers.size >= 85)
-        assertTrue(npcManager.soldiers.count { it.role == NpcRole.SUPPLY_STORAGE_WORKER } >= 3)
-        assertTrue(npcManager.soldiers.count { it.role == NpcRole.TROOP_WAITING_SOLDIER } >= 4)
-        assertTrue(npcManager.soldiers.count { it.role == NpcRole.NIGHT_SECURITY_PATROL } >= 6)
-        assertTrue(npcManager.soldiers.count { it.role == NpcRole.BASE_RUNNER } >= 10)
+        // 1. Exact Update 16 organized base population (160 characters across 10 exact units)
+        assertEquals("Base personnel must be exact 160 organized characters", 160, npcManager.soldiers.size)
+        assertEquals("All 10 military units must be populated", 10, npcManager.soldiers.map { it.unitId }.toSet().size)
+        assertEquals("Unit 9 Night Security must have 11 personnel (10 guards + 1 commander)", 11, npcManager.soldiers.count { it.unitId == BaseUnitId.NIGHT_SECURITY })
         assertTrue(
-            "Night security patrols must carry active flashlights at night",
-            npcManager.soldiers.count { it.carriesFlashlightAtNight } >= 6
+            "Night security personnel must carry active flashlights at night",
+            npcManager.soldiers.count { it.carriesFlashlightAtNight } >= 10
         )
 
         // 2. Dense, gap-free Morning Formation grid with zero slot overlaps
@@ -342,23 +341,21 @@ class Phase10SimulationTest {
             vehicles = fleet.vehicles
         )
         val slots = formation.getAssignedSlotsSnapshot()
-        assertTrue("Formation must assign >= 20 soldiers", slots.size >= 20)
+        assertEquals("Formation must assign all 160 organized characters", 160, slots.size)
         for (i in slots.indices) {
             for (j in i + 1 until slots.size) {
                 val dist = hypot(slots[i].x - slots[j].x, slots[i].z - slots[j].z)
-                assertTrue("Formation slots must never overlap (dist=$dist)", dist >= 1.85f)
+                assertTrue("Formation slots must never overlap (dist=$dist)", dist >= 1.40f)
             }
         }
-        // Verify contiguous row fill inside each platoon (no holes inside any full row!)
-        for (p in 0..2) {
-            val troops = slots.filter { !it.isLeaderSlot && it.battalionIndex == p }
+        // Verify contiguous gap-free rows inside each of the 10 Update 16 unit blocks (10 cols for primary, 5 cols for support)
+        for (unit in BaseUnitId.entries) {
+            val troops = slots.filter { !it.isLeaderSlot && it.unitId == unit }
             val byRowZ = troops.groupBy { Math.round(it.z * 10f) }.toSortedMap()
-            val sortedRows = byRowZ.values.toList()
-            for (r in 0 until (sortedRows.size - 1)) {
-                assertTrue(
-                    "Full row $r in platoon $p must have no empty gaps (size=${sortedRows[r].size})",
-                    sortedRows[r].size == 4
-                )
+            val expectedPerRow = if (unit.isPrimaryTeam) 10 else 5
+            assertEquals("Unit $unit must form exactly 2 neat rows", 2, byRowZ.size)
+            for ((_, rowSlots) in byRowZ) {
+                assertEquals("Every row in unit $unit must have $expectedPerRow contiguous soldiers", expectedPerRow, rowSlots.size)
             }
         }
 

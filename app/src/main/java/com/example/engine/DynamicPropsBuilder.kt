@@ -19,7 +19,28 @@ enum class SoldierAppearance {
     MAINTENANCE_TECH,
     AIRFIELD_CREW,
     ADMIN_OFFICER,
-    FACTORY_STAFF
+    FACTORY_STAFF,
+    // Update 16: 10 Distinct Organized Military & Support Unit Uniforms + 10 Matching Unit Commander Variants
+    UNIT_INFANTRY,
+    UNIT_INFANTRY_CMD,
+    UNIT_COMMANDOS,
+    UNIT_COMMANDOS_CMD,
+    UNIT_FROGMEN,
+    UNIT_FROGMEN_CMD,
+    UNIT_MARKSMANSHIP,
+    UNIT_MARKSMANSHIP_CMD,
+    UNIT_ENDURANCE,
+    UNIT_ENDURANCE_CMD,
+    UNIT_MAINTENANCE,
+    UNIT_MAINTENANCE_CMD,
+    UNIT_MEDICAL,
+    UNIT_MEDICAL_CMD,
+    UNIT_KITCHEN,
+    UNIT_KITCHEN_CMD,
+    UNIT_NIGHT_SECURITY,
+    UNIT_NIGHT_SECURITY_CMD,
+    UNIT_BALLISTIC,
+    UNIT_BALLISTIC_CMD
 }
 
 data class HumanoidMeshSet(
@@ -299,6 +320,257 @@ object DynamicPropsBuilder {
                 hasHighVisBand = false,
                 headgearStyle = HEADGEAR_HAIR
             )
+            // === UPDATE 16: 10 DISTINCT UNIT UNIFORMS + 10 MATCHING UNIT COMMANDERS ===
+            SoldierAppearance.UNIT_INFANTRY -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.29f, 0.36f, 0.24f),
+                vestRgb = floatArrayOf(0.20f, 0.25f, 0.17f),
+                pantsRgb = floatArrayOf(0.27f, 0.33f, 0.22f),
+                headgearRgb = floatArrayOf(0.22f, 0.28f, 0.18f),
+                skinRgb = floatArrayOf(0.75f, 0.60f, 0.49f),
+                patchColorRgb = floatArrayOf(0.86f, 0.72f, 0.22f),
+                hasEpaulets = false,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_COMBAT_HELMET
+            )
+            SoldierAppearance.UNIT_INFANTRY_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.29f, 0.36f, 0.24f),
+                vestRgb = floatArrayOf(0.20f, 0.25f, 0.17f),
+                pantsRgb = floatArrayOf(0.27f, 0.33f, 0.22f),
+                headgearRgb = floatArrayOf(0.24f, 0.34f, 0.20f),
+                skinRgb = floatArrayOf(0.75f, 0.60f, 0.49f),
+                patchColorRgb = floatArrayOf(0.86f, 0.72f, 0.22f),
+                hasEpaulets = true,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_BERET,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_COMMANDOS -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.14f, 0.15f, 0.17f),
+                vestRgb = floatArrayOf(0.10f, 0.11f, 0.13f),
+                pantsRgb = floatArrayOf(0.13f, 0.14f, 0.16f),
+                headgearRgb = floatArrayOf(0.62f, 0.12f, 0.14f),
+                skinRgb = floatArrayOf(0.73f, 0.58f, 0.47f),
+                patchColorRgb = floatArrayOf(0.86f, 0.22f, 0.20f),
+                hasEpaulets = false,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_BERET
+            )
+            SoldierAppearance.UNIT_COMMANDOS_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.14f, 0.15f, 0.17f),
+                vestRgb = floatArrayOf(0.10f, 0.11f, 0.13f),
+                pantsRgb = floatArrayOf(0.13f, 0.14f, 0.16f),
+                headgearRgb = floatArrayOf(0.68f, 0.14f, 0.16f),
+                skinRgb = floatArrayOf(0.73f, 0.58f, 0.47f),
+                patchColorRgb = floatArrayOf(0.86f, 0.22f, 0.20f),
+                hasEpaulets = true,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_BERET,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_FROGMEN -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.10f, 0.24f, 0.42f),
+                vestRgb = floatArrayOf(0.08f, 0.36f, 0.44f),
+                pantsRgb = floatArrayOf(0.09f, 0.20f, 0.36f),
+                headgearRgb = floatArrayOf(0.08f, 0.28f, 0.48f),
+                skinRgb = floatArrayOf(0.72f, 0.57f, 0.46f),
+                patchColorRgb = floatArrayOf(0.20f, 0.84f, 0.92f),
+                hasEpaulets = false,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_GARRISON_CAP
+            )
+            SoldierAppearance.UNIT_FROGMEN_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.10f, 0.24f, 0.42f),
+                vestRgb = floatArrayOf(0.08f, 0.36f, 0.44f),
+                pantsRgb = floatArrayOf(0.09f, 0.20f, 0.36f),
+                headgearRgb = floatArrayOf(0.08f, 0.32f, 0.54f),
+                skinRgb = floatArrayOf(0.72f, 0.57f, 0.46f),
+                patchColorRgb = floatArrayOf(0.20f, 0.84f, 0.92f),
+                hasEpaulets = true,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_BERET,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_MARKSMANSHIP -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.66f, 0.58f, 0.42f),
+                vestRgb = floatArrayOf(0.48f, 0.39f, 0.26f),
+                pantsRgb = floatArrayOf(0.60f, 0.52f, 0.38f),
+                headgearRgb = floatArrayOf(0.58f, 0.50f, 0.36f),
+                skinRgb = floatArrayOf(0.70f, 0.55f, 0.44f),
+                patchColorRgb = floatArrayOf(0.90f, 0.56f, 0.16f),
+                hasEpaulets = false,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_COMBAT_HELMET
+            )
+            SoldierAppearance.UNIT_MARKSMANSHIP_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.66f, 0.58f, 0.42f),
+                vestRgb = floatArrayOf(0.48f, 0.39f, 0.26f),
+                pantsRgb = floatArrayOf(0.60f, 0.52f, 0.38f),
+                headgearRgb = floatArrayOf(0.54f, 0.44f, 0.30f),
+                skinRgb = floatArrayOf(0.70f, 0.55f, 0.44f),
+                patchColorRgb = floatArrayOf(0.90f, 0.56f, 0.16f),
+                hasEpaulets = true,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_GARRISON_CAP,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_ENDURANCE -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.24f, 0.50f, 0.34f),
+                vestRgb = floatArrayOf(0.18f, 0.38f, 0.26f),
+                pantsRgb = floatArrayOf(0.20f, 0.24f, 0.24f),
+                headgearRgb = floatArrayOf(0.18f, 0.42f, 0.28f),
+                skinRgb = floatArrayOf(0.74f, 0.59f, 0.48f),
+                patchColorRgb = floatArrayOf(0.36f, 0.86f, 0.46f),
+                hasEpaulets = false,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_GARRISON_CAP
+            )
+            SoldierAppearance.UNIT_ENDURANCE_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.24f, 0.50f, 0.34f),
+                vestRgb = floatArrayOf(0.18f, 0.38f, 0.26f),
+                pantsRgb = floatArrayOf(0.20f, 0.24f, 0.24f),
+                headgearRgb = floatArrayOf(0.18f, 0.46f, 0.30f),
+                skinRgb = floatArrayOf(0.74f, 0.59f, 0.48f),
+                patchColorRgb = floatArrayOf(0.36f, 0.86f, 0.46f),
+                hasEpaulets = true,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_BERET,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_MAINTENANCE -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.20f, 0.34f, 0.56f),
+                vestRgb = floatArrayOf(0.32f, 0.35f, 0.38f),
+                pantsRgb = floatArrayOf(0.18f, 0.30f, 0.50f),
+                headgearRgb = floatArrayOf(0.92f, 0.76f, 0.14f),
+                skinRgb = floatArrayOf(0.71f, 0.56f, 0.45f),
+                patchColorRgb = floatArrayOf(0.95f, 0.78f, 0.16f),
+                hasEpaulets = false,
+                hasHighVisBand = true,
+                headgearStyle = HEADGEAR_SAFETY_HELMET
+            )
+            SoldierAppearance.UNIT_MAINTENANCE_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.20f, 0.34f, 0.56f),
+                vestRgb = floatArrayOf(0.32f, 0.35f, 0.38f),
+                pantsRgb = floatArrayOf(0.18f, 0.30f, 0.50f),
+                headgearRgb = floatArrayOf(0.92f, 0.93f, 0.95f),
+                skinRgb = floatArrayOf(0.71f, 0.56f, 0.45f),
+                patchColorRgb = floatArrayOf(0.95f, 0.78f, 0.16f),
+                hasEpaulets = true,
+                hasHighVisBand = true,
+                headgearStyle = HEADGEAR_SAFETY_HELMET,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_MEDICAL -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.92f, 0.96f, 0.97f),
+                vestRgb = floatArrayOf(0.16f, 0.56f, 0.62f),
+                pantsRgb = floatArrayOf(0.16f, 0.50f, 0.56f),
+                headgearRgb = floatArrayOf(0.95f, 0.97f, 0.99f),
+                skinRgb = floatArrayOf(0.76f, 0.61f, 0.50f),
+                patchColorRgb = floatArrayOf(0.86f, 0.16f, 0.18f),
+                hasEpaulets = false,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_MEDICAL_CAP
+            )
+            SoldierAppearance.UNIT_MEDICAL_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.92f, 0.96f, 0.97f),
+                vestRgb = floatArrayOf(0.16f, 0.56f, 0.62f),
+                pantsRgb = floatArrayOf(0.16f, 0.50f, 0.56f),
+                headgearRgb = floatArrayOf(0.92f, 0.95f, 0.98f),
+                skinRgb = floatArrayOf(0.76f, 0.61f, 0.50f),
+                patchColorRgb = floatArrayOf(0.86f, 0.16f, 0.18f),
+                hasEpaulets = true,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_GARRISON_CAP,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_KITCHEN -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.96f, 0.95f, 0.92f),
+                vestRgb = floatArrayOf(0.22f, 0.24f, 0.28f),
+                pantsRgb = floatArrayOf(0.18f, 0.19f, 0.22f),
+                headgearRgb = floatArrayOf(0.98f, 0.98f, 0.99f),
+                skinRgb = floatArrayOf(0.73f, 0.58f, 0.47f),
+                patchColorRgb = floatArrayOf(0.88f, 0.42f, 0.16f),
+                hasEpaulets = false,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_CHEF_TOQUE
+            )
+            SoldierAppearance.UNIT_KITCHEN_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.96f, 0.95f, 0.92f),
+                vestRgb = floatArrayOf(0.22f, 0.24f, 0.28f),
+                pantsRgb = floatArrayOf(0.18f, 0.19f, 0.22f),
+                headgearRgb = floatArrayOf(0.98f, 0.96f, 0.88f),
+                skinRgb = floatArrayOf(0.73f, 0.58f, 0.47f),
+                patchColorRgb = floatArrayOf(0.88f, 0.42f, 0.16f),
+                hasEpaulets = true,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_CHEF_TOQUE,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_NIGHT_SECURITY -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.16f, 0.18f, 0.24f),
+                vestRgb = floatArrayOf(0.22f, 0.24f, 0.29f),
+                pantsRgb = floatArrayOf(0.15f, 0.17f, 0.22f),
+                headgearRgb = floatArrayOf(0.18f, 0.20f, 0.26f),
+                skinRgb = floatArrayOf(0.72f, 0.57f, 0.46f),
+                patchColorRgb = floatArrayOf(0.94f, 0.80f, 0.26f),
+                hasEpaulets = false,
+                hasHighVisBand = true,
+                headgearStyle = HEADGEAR_COMBAT_HELMET
+            )
+            SoldierAppearance.UNIT_NIGHT_SECURITY_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.16f, 0.18f, 0.24f),
+                vestRgb = floatArrayOf(0.22f, 0.24f, 0.29f),
+                pantsRgb = floatArrayOf(0.15f, 0.17f, 0.22f),
+                headgearRgb = floatArrayOf(0.14f, 0.18f, 0.30f),
+                skinRgb = floatArrayOf(0.72f, 0.57f, 0.46f),
+                patchColorRgb = floatArrayOf(0.94f, 0.80f, 0.26f),
+                hasEpaulets = true,
+                hasHighVisBand = true,
+                headgearStyle = HEADGEAR_BERET,
+                rankStarCount = 2
+            )
+            SoldierAppearance.UNIT_BALLISTIC -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.34f, 0.36f, 0.40f),
+                vestRgb = floatArrayOf(0.34f, 0.16f, 0.18f),
+                pantsRgb = floatArrayOf(0.30f, 0.32f, 0.36f),
+                headgearRgb = floatArrayOf(0.48f, 0.16f, 0.18f),
+                skinRgb = floatArrayOf(0.74f, 0.59f, 0.48f),
+                patchColorRgb = floatArrayOf(0.90f, 0.34f, 0.18f),
+                hasEpaulets = false,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_BERET
+            )
+            SoldierAppearance.UNIT_BALLISTIC_CMD -> HumanoidUniformProfile(
+                appearance = appearance,
+                shirtRgb = floatArrayOf(0.34f, 0.36f, 0.40f),
+                vestRgb = floatArrayOf(0.34f, 0.16f, 0.18f),
+                pantsRgb = floatArrayOf(0.30f, 0.32f, 0.36f),
+                headgearRgb = floatArrayOf(0.38f, 0.14f, 0.16f),
+                skinRgb = floatArrayOf(0.74f, 0.59f, 0.48f),
+                patchColorRgb = floatArrayOf(0.90f, 0.34f, 0.18f),
+                hasEpaulets = true,
+                hasHighVisBand = false,
+                headgearStyle = HEADGEAR_GARRISON_CAP,
+                rankStarCount = 2
+            )
         }
     }
 
@@ -330,11 +602,11 @@ object DynamicPropsBuilder {
         val headgearStyle = profile.headgearStyle
 
         val isCommander = (appearance == SoldierAppearance.PLAYER_COMMANDER)
-        val isLeader = (appearance == SoldierAppearance.LEADER_OFFICER)
-        val isGuard = (appearance == SoldierAppearance.GUARD_HEAVY)
-        val isChef = (appearance == SoldierAppearance.CHEF_WHITE)
-        val isDoctor = (appearance == SoldierAppearance.MEDICAL_DOCTOR)
-        val isNurse = (appearance == SoldierAppearance.MEDICAL_NURSE)
+        val isLeader = (appearance == SoldierAppearance.LEADER_OFFICER) || profile.hasEpaulets
+        val isGuard = (appearance == SoldierAppearance.GUARD_HEAVY || appearance == SoldierAppearance.UNIT_NIGHT_SECURITY || appearance == SoldierAppearance.UNIT_NIGHT_SECURITY_CMD)
+        val isChef = (appearance == SoldierAppearance.CHEF_WHITE || appearance == SoldierAppearance.UNIT_KITCHEN || appearance == SoldierAppearance.UNIT_KITCHEN_CMD)
+        val isDoctor = (appearance == SoldierAppearance.MEDICAL_DOCTOR || appearance == SoldierAppearance.UNIT_MEDICAL_CMD)
+        val isNurse = (appearance == SoldierAppearance.MEDICAL_NURSE || appearance == SoldierAppearance.UNIT_MEDICAL)
         val isPatient = (appearance == SoldierAppearance.MEDICAL_PATIENT)
         val isCivilianStaff = isChef || isDoctor || isNurse || isPatient
 
@@ -361,6 +633,11 @@ object DynamicPropsBuilder {
                 else -> {
                     torsoMb.addBox(0f, 0.50f, 0.13f, 0.24f, 0.06f, 0.02f, MaterialType.CONCRETE, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], 0f, 1f)
                 }
+            }
+            if (hasEpaulets) {
+                torsoMb.addBox(-0.21f, 0.55f, 0f, 0.11f, 0.042f, 0.12f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                torsoMb.addBox(0.21f, 0.55f, 0f, 0.11f, 0.042f, 0.12f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
+                torsoMb.addBox(0f, 0.44f, 0.145f, 0.18f, 0.045f, 0.024f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f)
             }
         } else if (isCommander) {
             // Update 14 Part 3 §5: Unmistakable Military Base Commander Outfit

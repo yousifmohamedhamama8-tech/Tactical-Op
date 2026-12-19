@@ -156,6 +156,45 @@ class MilitaryBaseRenderer(
         enqueueSimulationAction { maintenanceEvents.eventFrequency = freq }
     }
 
+    /**
+     * Update 16: Captures current centralized daily schedule & formation state for persistent save/load.
+     */
+    fun captureScheduleSnapshot(): ScheduleSaveSnapshot {
+        val mf = npcManager.morningFormation
+        return ScheduleSaveSnapshot(
+            sequenceStateName = mf.sequentialState.name,
+            dayIndex = mf.activeDayIndex,
+            morningCompleted = mf.isMorningCompletedForCurrentDay,
+            summonedUnitNames = mf.getActiveSummonedUnits().map { it.name }.toSet()
+        )
+    }
+
+    /**
+     * Update 16: Restores saved daily schedule & summoned unit state on the GL simulation thread
+     * WITHOUT duplicating any of the 160 existing characters.
+     */
+    fun restoreScheduleSnapshotAsync(snapshot: ScheduleSaveSnapshot) {
+        enqueueSimulationAction {
+            val parsedState = com.example.world.SequentialFormationState.entries
+                .firstOrNull { it.name == snapshot.sequenceStateName }
+                ?: com.example.world.SequentialFormationState.INACTIVE
+            npcManager.morningFormation.restoreScheduleSnapshot(
+                dayIndex = snapshot.dayIndex,
+                savedState = parsedState,
+                morningCompleted = snapshot.morningCompleted,
+                summonedUnitNames = snapshot.summonedUnitNames,
+                soldiers = npcManager.soldiers
+            )
+        }
+    }
+
+    data class ScheduleSaveSnapshot(
+        val sequenceStateName: String,
+        val dayIndex: Int,
+        val morningCompleted: Boolean,
+        val summonedUnitNames: Set<String>
+    )
+
     // Sky fullscreen triangle VAO
     private var skyVao = 0
     private var skyVbo = 0

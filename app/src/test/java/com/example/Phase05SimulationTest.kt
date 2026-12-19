@@ -142,17 +142,15 @@ class Phase05SimulationTest {
         assertTrue("Should enter Stage C Return to Barracks", NightRoutinePhase.STAGE_C_TO_BARRACKS in observedPhases)
         assertEquals("Should settle into Stage D Overnight Rest", NightRoutinePhase.STAGE_D_OVERNIGHT, npcManager.nightlyRoutine.phase)
 
-        // Verify weapon storage handover happened cleanly without duplicates
-        val handedOverCount = npcManager.soldiers.count { it.hasHandedOverWeapon }
-        assertTrue("Armed routine soldiers must hand over weapons", handedOverCount > 0)
+        // Verify zero firearms are carried inside barracks beds (Update 16: only Marksmanship holds training rifles, and ONLY at the range)
         assertEquals(
             "Stored weapon count must match exact count of handed-over soldiers (zero duplicates)",
-            handedOverCount,
+            npcManager.soldiers.count { it.hasHandedOverWeapon },
             npcManager.nightlyRoutine.storedWeaponCount
         )
         for (s in npcManager.soldiers) {
-            if (s.hasHandedOverWeapon) {
-                assertFalse("Soldier ${s.id} should no longer carry weapon after handover", s.hasActiveWeapon)
+            if (s.nightState == NpcNightState.SLEEPING_IN_BED || s.nightState == NpcNightState.SITTING_ON_BED) {
+                assertFalse("Soldier ${s.id} must NEVER carry a firearm inside barracks bed", s.hasActiveWeapon)
             }
         }
 
@@ -165,9 +163,9 @@ class Phase05SimulationTest {
             assignedBedIds.toSet().size
         )
 
-        // Verify sleeping/resting soldiers and active night guards coexist
+        // Verify sleeping/resting soldiers and active Unit 9 Night Security guards coexist
         assertTrue("Multiple soldiers should be sleeping in barracks", npcManager.nightlyRoutine.sleepingSoldierCount >= 10)
-        assertTrue("Security guards and command operators must remain on duty", npcManager.nightlyRoutine.onDutyGuardCount >= 15)
+        assertTrue("Unit 9 Night Security (11 personnel) must remain on duty at night", npcManager.nightlyRoutine.onDutyGuardCount >= 11)
 
         // Now switch back to daytime and verify clean Morning Wake-Up -> DAYTIME restoration
         var sawWakeUp = false

@@ -137,44 +137,54 @@ class CommandHqOperationsSystem {
 
     private val reportTemplates: List<Triple<BaseUnitId, String, String>> = listOf(
         Triple(
-            BaseUnitId.BASE_SECURITY,
-            "Base Security: All 4 watchtowers and main gate checkpoints operating normally.",
-            "أمن القاعدة: جميع أبراج المراقبة الأربعة ونقطة التفتيش الرئيسية تعمل بانتظام."
+            BaseUnitId.INFANTRY,
+            "Infantry Team: 20 soldiers + commander ready; push-up & calisthenics area active.",
+            "فريق المشاة: 20 جندياً وقائدهم جاهزون؛ ساحة تمارين الضغط واللياقة نشطة."
         ),
         Triple(
-            BaseUnitId.TRAINING,
-            "Training Unit: All 5 daily fitness & tactical drill groups on schedule.",
-            "وحدة التدريب: جميع مجموعات التدريب اليومي الخمس تسير وفق الجدول المحدد."
+            BaseUnitId.COMMANDOS,
+            "Commandos Team: Strength & weightlifting sessions underway inside Dedicated Gymnasium.",
+            "فريق الصاعقة: تدريبات القوة ورفع الأثقال جارية داخل الصالة الرياضية الخاصة."
         ),
         Triple(
-            BaseUnitId.LOGISTICS,
-            "Logistics Unit: Supply convoys and reverse-bay unloading schedules on time.",
-            "وحدة الإمداد: قوافل التموين ومواعيد التفريغ العكسي في الأرصفة منتظمة."
+            BaseUnitId.FROGMEN,
+            "Frogmen Team: Aquatic lane drills proceeding safely inside the Dedicated Swimming Pool.",
+            "فريق الضفادع البشرية: تدريبات السباحة تسير بأمان داخل المسبح العسكري الخاص."
+        ),
+        Triple(
+            BaseUnitId.MARKSMANSHIP,
+            "Marksmanship Team: Fictional target-range drills on schedule; safety protocols enforced.",
+            "فريق الرماية: تدريبات الرماية الافتراضية على الأهداف منتظمة وفق إجراءات السلامة."
+        ),
+        Triple(
+            BaseUnitId.ENDURANCE,
+            "Endurance Team: Running track laps and stamina conditioning running on schedule.",
+            "فريق التحمل والجري: جولات الجري حول المضمار وتدريبات التحمل تسير وفق الجدول."
         ),
         Triple(
             BaseUnitId.MAINTENANCE,
-            "Maintenance Unit: Fleet diagnostics, power grid, and backup generators monitored.",
-            "وحدة الصيانة: فحص الأسطول وشبكة الكهرباء والمولدات الاحتياطية تحت المراقبة."
+            "Maintenance Unit: Mechanical Workshop diagnostics, fleet service, and power grid monitored.",
+            "وحدة الصيانة: فحص الورشة الميكانيكية وصيانة الأسطول وشبكة الكهرباء تحت المراقبة."
         ),
         Triple(
             BaseUnitId.MEDICAL,
-            "Medical Center: Clinic staff on duty; all wards and nursing station stocked.",
-            "المركز الطبي: الطاقم الطبي على رأس العمل وجميع الأجنحة ومحطة التمريض مجهزة."
+            "Medical Unit: Military Hospital staffed; all wards and nursing station fully stocked.",
+            "الوحدة الطبية: المستشفى العسكري على رأس العمل وجميع الأجنحة ومحطة التمريض مجهزة."
         ),
         Triple(
-            BaseUnitId.AIRFIELD,
-            "Airfield Operations: Runway clear, control tower staffed, transport schedule active.",
-            "عمليات المطار: المدرج جاهز وبرج المراقبة يعمل وجدول الرحلات نشط."
+            BaseUnitId.KITCHEN,
+            "Kitchen Unit: Restaurant kitchen preparing midday meals for all base formations.",
+            "وحدة المطبخ: مطبخ القاعدة يجهز وجبات الغداء لجميع تشكيلات القاعدة."
         ),
         Triple(
-            BaseUnitId.MISSILE_UNIT,
-            "Industrial Facilities: Weapons & Missile factory assembly lines running smoothly.",
-            "المرافق الصناعية: خطوط مصنع الأسلحة وإنتاج الصواريخ تعمل بكفاءة."
+            BaseUnitId.NIGHT_SECURITY,
+            "Night Security Unit: Resting at Barracks 9 by day; ready for watchtowers & night patrols.",
+            "وحدة الأمن الليلي: في راحة نهارية بالثكنة 9 وجاهزة لأبراج المراقبة والدوريات الليلية."
         ),
         Triple(
-            BaseUnitId.AIR_DEFENSE,
-            "Air Defense & Radar: Fictional perimeter radar sweep clear across all sectors.",
-            "الدفاع الجوي والرادار: مسح الرادار الافتراضي للمحيط صافٍ في جميع القطاعات."
+            BaseUnitId.BALLISTIC,
+            "Ballistic Facility Unit: Fictional administrative monitoring and facility inspections clear.",
+            "وحدة المنشأة الباليستية: المراقبة الإدارية الافتراضية وفحوصات المنشأة سليمة."
         )
     )
 

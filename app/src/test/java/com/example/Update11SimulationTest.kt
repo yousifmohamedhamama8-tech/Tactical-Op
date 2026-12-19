@@ -198,24 +198,24 @@ class Update11SimulationTest {
         val fleet = DrivableVehicleManager().apply { populateFleet() }
         val formation = MorningFormationCoordinator()
 
-        // Verify all 9 BaseUnitId values are populated across base personnel
+        // Verify all 10 BaseUnitId values are populated across base personnel
         val populatedUnits = npcMgr.soldiers.map { it.unitId }.toSet()
-        assertEquals("All 9 BaseUnitId units must have personnel assigned", BaseUnitId.entries.size, populatedUnits.size)
+        assertEquals("All 10 BaseUnitId units must have personnel assigned", BaseUnitId.entries.size, populatedUnits.size)
 
         // 1. Summon two specific units while commander stands on the Parade Platform (0, 6.2)
-        formation.summonUnits(listOf(BaseUnitId.BASE_SECURITY, BaseUnitId.AIR_DEFENSE), npcMgr.soldiers)
+        formation.summonUnits(listOf(BaseUnitId.INFANTRY, BaseUnitId.COMMANDOS), npcMgr.soldiers)
         val summariesAfterOrder = formation.getUnitSummariesSnapshot(npcMgr.soldiers)
-        val secSummary = summariesAfterOrder.first { it.unit == BaseUnitId.BASE_SECURITY }
-        val adfSummary = summariesAfterOrder.first { it.unit == BaseUnitId.AIR_DEFENSE }
+        val secSummary = summariesAfterOrder.first { it.unit == BaseUnitId.INFANTRY }
+        val adfSummary = summariesAfterOrder.first { it.unit == BaseUnitId.COMMANDOS }
         val medSummary = summariesAfterOrder.first { it.unit == BaseUnitId.MEDICAL }
 
         assertTrue(secSummary.status == UnitSummonStatus.ORDERED || secSummary.status == UnitSummonStatus.FORMING)
         assertTrue(adfSummary.status == UnitSummonStatus.ORDERED || adfSummary.status == UnitSummonStatus.FORMING)
         assertEquals(UnitSummonStatus.IDLE, medSummary.status)
 
-        // Simulate 90s of real marching time (dt = 0.1f avoids the 0.12f frame-spike clamp) so distant Air Defense arrives
+        // Simulate real marching time so both summoned units arrive sequentially
         var wt = 0f
-        repeat(900) {
+        repeat(1500) {
             wt += 0.1f
             formation.update(
                 dt = 0.1f,
@@ -231,15 +231,15 @@ class Update11SimulationTest {
             )
         }
 
-        // Verify zero mixing: Base Security and Air Defense slots must occupy disjoint X/Z blocks
+        // Verify zero mixing: Infantry and Commandos slots must occupy disjoint X/Z blocks
         val secSoldiers = npcMgr.soldiers.filter {
-            it.unitId == BaseUnitId.BASE_SECURITY && it.formationState == NpcFormationState.STANDING_FORMATION
+            it.unitId == BaseUnitId.INFANTRY && it.formationState == NpcFormationState.STANDING_FORMATION
         }
         val adfSoldiers = npcMgr.soldiers.filter {
-            it.unitId == BaseUnitId.AIR_DEFENSE && it.formationState == NpcFormationState.STANDING_FORMATION
+            it.unitId == BaseUnitId.COMMANDOS && it.formationState == NpcFormationState.STANDING_FORMATION
         }
-        assertTrue("Base Security must have soldiers standing in formation", secSoldiers.isNotEmpty())
-        assertTrue("Air Defense must have soldiers standing in formation", adfSoldiers.isNotEmpty())
+        assertTrue("Infantry must have soldiers standing in formation", secSoldiers.isNotEmpty())
+        assertTrue("Commandos must have soldiers standing in formation", adfSoldiers.isNotEmpty())
 
         for (s1 in secSoldiers) {
             for (s2 in adfSoldiers) {
@@ -255,7 +255,7 @@ class Update11SimulationTest {
         }
         assertFalse("Auto-dismiss timer must NOT run while commander is on Parade Ground", formation.isAutoDismissCountdownRunning)
         val secStillInFormation = npcMgr.soldiers.count {
-            it.unitId == BaseUnitId.BASE_SECURITY && it.formationState == NpcFormationState.STANDING_FORMATION
+            it.unitId == BaseUnitId.INFANTRY && it.formationState == NpcFormationState.STANDING_FORMATION
         }
         assertTrue(
             "Summoned units must hold formation indefinitely while commander stays (before=${secSoldiers.size}, after=$secStillInFormation)",
@@ -284,7 +284,7 @@ class Update11SimulationTest {
         }
         assertFalse("Auto-dismiss timer completes after 180s", formation.isAutoDismissCountdownRunning)
         val returningCount = npcMgr.soldiers.count {
-            it.unitId == BaseUnitId.BASE_SECURITY &&
+            it.unitId == BaseUnitId.INFANTRY &&
                 (it.formationState == NpcFormationState.RETURNING_TO_DUTY || it.formationState == NpcFormationState.NORMAL_DUTY)
         }
         assertTrue("Dismissed units must transition to returning/normal duty", returningCount >= secSoldiers.size)
@@ -419,12 +419,13 @@ class Update11SimulationTest {
         // 3. Part 3 Industrial & Radio Tower constants present
         assertTrue("Weapons factory must have >= 2 animated robotic arm anchors", IndustrialAndAirfieldExpansionBuilder.WEAPONS_ROBOT_ANCHORS.size >= 2)
 
-        // 4. 16 Distinct SoldierAppearance uniform rigs + Part 3 staff roles
-        assertEquals(16, SoldierAppearance.entries.size)
+        // 4. 36 Distinct SoldierAppearance uniform rigs (16 legacy + 20 Update 16 unit/commander rigs) + 160 exact roster
+        assertEquals(36, SoldierAppearance.entries.size)
         val npcMgr = NpcSoldierManager().apply { populateBaseSoldiers() }
-        assertTrue(npcMgr.soldiers.any { it.role == NpcRole.FACTORY_WORKER })
-        assertTrue(npcMgr.soldiers.any { it.role == NpcRole.FACTORY_SUPERVISOR })
-        assertTrue(npcMgr.soldiers.any { it.role == NpcRole.AIRFIELD_TOWER_CONTROLLER })
+        assertEquals(160, npcMgr.soldiers.size)
+        assertTrue(npcMgr.soldiers.any { it.unitId == BaseUnitId.MAINTENANCE })
+        assertTrue(npcMgr.soldiers.any { it.unitId == BaseUnitId.MEDICAL })
+        assertTrue(npcMgr.soldiers.any { it.unitId == BaseUnitId.BALLISTIC })
 
         // 5. Navigation graph includes new Part 3 facility nodes
         val nodeIds = BaseNavigationGraph.allNodeIds()

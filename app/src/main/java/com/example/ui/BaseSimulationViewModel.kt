@@ -87,7 +87,7 @@ data class BaseHudUiState(
         maintRepairActive = false,
         maintRepairProgress = 0f,
         maintConditionPercent = 100,
-        activeNpcCount = 66,
+        activeNpcCount = 160,
         visibleNpcCount = 0,
         interactiveDoorCount = 9,
         fps = 60,
@@ -147,6 +147,17 @@ class BaseSimulationViewModel : ViewModel() {
     var onDispatchRepair: ((String) -> Unit)? = null
     var onSetMaintenanceAuto: ((Boolean) -> Unit)? = null
     var onSetMaintenanceFreq: ((MaintenanceEventFrequency) -> Unit)? = null
+    var onCaptureScheduleSnapshot: (() -> com.example.engine.MilitaryBaseRenderer.ScheduleSaveSnapshot)? = null
+    var onRestoreScheduleSnapshot: ((com.example.engine.MilitaryBaseRenderer.ScheduleSaveSnapshot) -> Unit)? = null
+
+    private var pendingScheduleRestore: com.example.engine.MilitaryBaseRenderer.ScheduleSaveSnapshot? = null
+
+    fun applyPendingScheduleRestoreIfReady() {
+        val pending = pendingScheduleRestore ?: return
+        val restoreFn = onRestoreScheduleSnapshot ?: return
+        pendingScheduleRestore = null
+        restoreFn(pending)
+    }
 
     fun initGameProgress(progress: SavedGameProgress) {
         if (!progressInitialized) {
@@ -159,6 +170,13 @@ class BaseSimulationViewModel : ViewModel() {
                     z = progress.playerZ,
                     yawDeg = progress.playerYawDeg
                 )
+                pendingScheduleRestore = com.example.engine.MilitaryBaseRenderer.ScheduleSaveSnapshot(
+                    sequenceStateName = progress.savedSequenceState,
+                    dayIndex = progress.savedDayIndex,
+                    morningCompleted = progress.savedMorningCompleted,
+                    summonedUnitNames = progress.savedSummonedUnits
+                )
+                applyPendingScheduleRestoreIfReady()
             }
             val startMode = if (progress.shouldPlayIntroOnLaunch()) {
                 tpsController.enterIntroCinematicMode()
@@ -384,6 +402,7 @@ class BaseSimulationViewModel : ViewModel() {
     fun snapshotSavedProgress(): SavedGameProgress {
         val st = _uiState.value
         val sector = BaseSectorsMetadata.detectSectorForPosition(tpsController.playerX, tpsController.playerZ)
+        val sched = onCaptureScheduleSnapshot?.invoke()
         return SavedGameProgress(
             hasSavedSession = st.hasSavedSession || st.screenMode == AppScreenMode.GAMEPLAY,
             playerX = tpsController.playerX,
@@ -394,7 +413,11 @@ class BaseSimulationViewModel : ViewModel() {
             graphicsQuality = st.graphicsQuality,
             isAudioMuted = st.isAudioMuted,
             introCinematicEnabled = st.introCinematicEnabled,
-            introPlayMode = st.introPlayMode
+            introPlayMode = st.introPlayMode,
+            savedSequenceState = sched?.sequenceStateName ?: "INACTIVE",
+            savedDayIndex = sched?.dayIndex ?: 1,
+            savedMorningCompleted = sched?.morningCompleted ?: false,
+            savedSummonedUnits = sched?.summonedUnitNames ?: emptySet()
         )
     }
 

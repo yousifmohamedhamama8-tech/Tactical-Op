@@ -68,14 +68,15 @@ object BaseSpecializedZonesBuilder {
             )
         }
 
-        // Update 13 Part 1 §6: Dedicated Unit Barracks Annexes (barracks_5..barracks_9) so EVERY one of the 9 military units
+        // Update 16: Dedicated Unit Barracks Annexes (barracks_5..barracks_10) so EVERY one of the 10 military & support units
         // has its own dedicated enterable barracks building, doorway exit, assembly apron, and nightly bunk room.
         val dedicatedUnitAnnexes = listOf(
-            Triple(-105f, -31.5f, 0f) to Triple("barracks_5", "LOGISTICS BARRACKS", Palette.MARKING_YELLOW),
+            Triple(-105f, -31.5f, 0f) to Triple("barracks_5", "ENDURANCE BARRACKS", Palette.OLIVE_DRAB),
             Triple(-67f, -31.5f, 0f) to Triple("barracks_6", "MAINTENANCE BARRACKS", Palette.STEEL_GALV),
             Triple(-105f, 36.5f, 180f) to Triple("barracks_7", "MEDICAL BARRACKS", Palette.CONCRETE_LIGHT),
-            Triple(-67f, 36.5f, 180f) to Triple("barracks_8", "AIRFIELD BARRACKS", Palette.STEEL_GALV),
-            Triple(-126.5f, 3.5f, 90f) to Triple("barracks_9", "HQ STAFF BARRACKS", Palette.OLIVE_DARK)
+            Triple(-67f, 36.5f, 180f) to Triple("barracks_8", "KITCHEN BARRACKS", Palette.MARKING_YELLOW),
+            Triple(-126.5f, 3.5f, 90f) to Triple("barracks_9", "NIGHT SECURITY BARRACKS", Palette.OLIVE_DARK),
+            Triple(-126.5f, -19.0f, 90f) to Triple("barracks_10", "BALLISTIC UNIT BARRACKS", Palette.HAZARD_RED)
         )
         for ((pose, meta) in dedicatedUnitAnnexes) {
             val (bx, bz, yaw) = pose

@@ -96,8 +96,8 @@ class Update15SimulationTest {
 
         var simTime = 0f
         val dt = 0.2f
-        // Simulate up to 960 seconds (simultaneous barracks assembly + 1-by-1 sequential march + 180s speech + stair descent + sequential dismissal)
-        while (simTime < 960f) {
+        // Simulate up to 2600 seconds (10-unit simultaneous barracks assembly + 1-by-1 sequential march + 180s speech + stair descent + 10-unit sequential dismissal)
+        while (simTime < 2600f) {
             formation.update(
                 dt = dt,
                 worldTime = simTime,
@@ -112,30 +112,32 @@ class Update15SimulationTest {
             )
             simTime += dt
 
+            if (formation.subordinateCommanderState == SubordinateCommanderState.DESCENDING_STAIRS ||
+                (sawSubordinateSpeech && formation.subordinateCommanderState == SubordinateCommanderState.AT_GROUND_LEVEL)
+            ) {
+                sawSubordinateDescent = true
+            }
+
             when (formation.sequentialState) {
                 SequentialFormationState.ASSEMBLING_AT_BARRACKS,
-                SequentialFormationState.WAITING_FOR_ALL_UNITS -> sawSimultaneousAssembly = true
-                SequentialFormationState.UNIT_MARCHING,
-                SequentialFormationState.UNIT_ALIGNING,
-                SequentialFormationState.UNIT_READY,
-                SequentialFormationState.NEXT_UNIT_RELEASED -> {
+                SequentialFormationState.ASSEMBLY_VALIDATION,
+                SequentialFormationState.WAITING_FOR_PREVIOUS_UNIT -> sawSimultaneousAssembly = true
+                SequentialFormationState.MARCHING_TO_PARADE,
+                SequentialFormationState.ALIGNING_AT_PARADE,
+                SequentialFormationState.FORMATION_VALIDATION -> {
                     sawSequentialMarch = true
                     val marchingNow = formation.marchingUnitsCount(npcManager.soldiers)
                     if (marchingNow > maxConcurrentMarchingUnits) maxConcurrentMarchingUnits = marchingNow
                 }
-                SequentialFormationState.COMMANDER_SPEECH -> {
+                SequentialFormationState.FORMATION_COMPLETE -> {
                     if (formation.subordinateCommanderState == SubordinateCommanderState.DELIVERING_SPEECH) {
                         sawSubordinateSpeech = true
-                        // Subordinate commander stands cleanly on raised platform (y == 1.05m)
                         assertEquals(MorningFormationCoordinator.PLATFORM_TOP_Y, formation.subordinateCommanderNpc.y, 0.05f)
                     }
-                    if (formation.subordinateCommanderState == SubordinateCommanderState.DESCENDING_STAIRS ||
-                        formation.subordinateCommanderState == SubordinateCommanderState.AT_GROUND_LEVEL
-                    ) {
-                        sawSubordinateDescent = true
-                    }
                 }
-                SequentialFormationState.DISMISSAL_SEQUENCE -> sawSequentialDismissal = true
+                SequentialFormationState.WAITING_FOR_DEPARTURE,
+                SequentialFormationState.MARCHING_TO_TRAINING,
+                SequentialFormationState.ARRIVAL_VALIDATION -> sawSequentialDismissal = true
                 else -> Unit
             }
 
@@ -244,8 +246,8 @@ class Update15SimulationTest {
             canteenSeats.map { it.seatId }.toSet().size
         )
         assertEquals(
-            "Central Soldier Rest Facility must provide 36 unique seating positions",
-            36,
+            "Central Soldier Rest Facility must provide 60 unique seating positions (Update 16 expanded)",
+            60,
             BaseExpansionAndMosqueBuilder.REST_HALL_SEAT_SLOTS.size
         )
 
@@ -380,12 +382,12 @@ class Update15SimulationTest {
             npcManager.soldiers.filter { npcManager.nightlyRoutine.isRoutineParticipant(it) }
                 .all { it.nightState == NpcNightState.SLEEPING_IN_BED || it.nightState == NpcNightState.SITTING_ON_BED }
         )
-        // Verify fixed Warehouse A entrance guards were relocated clear of the white loading bays (Z: 69.3..78.3, X: 160.7..175.3)
-        val logGuards = npcManager.fixedEntranceGuards().filter { it.id.startsWith("guard_logistics") }
-        assertEquals(2, logGuards.size)
+        // Verify Unit 9 Night Security (11 personnel) deploys cleanly at night and stays clear of Warehouse A white loading bays
+        val nightSecurity = npcManager.soldiers.filter { it.unitId == BaseUnitId.NIGHT_SECURITY }
+        assertEquals(11, nightSecurity.size)
         assertTrue(
-            "Logistics entrance guards must flank outside white loading bays",
-            logGuards.all { it.x < 158f || it.x > 178f }
+            "Night Security personnel must stay clear of Warehouse A white loading bays",
+            nightSecurity.none { it.x in 160.7f..175.3f && it.z in 69.3f..78.3f }
         )
     }
 

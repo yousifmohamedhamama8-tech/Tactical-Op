@@ -69,32 +69,32 @@ object TrainingZoneRegistry {
     val FACILITIES: List<TrainingFacilityBounds> = listOf(
         TrainingFacilityBounds(
             kind = TrainingFacilityKind.FITNESS_AND_PUSHUPS,
-            labelEn = "Physical Fitness & Strength Area",
-            labelAr = "ساحة اللياقة البدنية والأثقال",
-            minX = -59.5f, maxX = -47.5f, minZ = 80.5f, maxZ = 99.5f
+            labelEn = "Infantry Push-Up Training Area",
+            labelAr = "ساحة تمارين الضغط للمشاة",
+            minX = -57.5f, maxX = -45.5f, minZ = 80.5f, maxZ = 100.5f
         ),
         TrainingFacilityBounds(
             kind = TrainingFacilityKind.RUNNING_TRACK,
-            labelEn = "Running & Endurance Track",
+            labelEn = "Endurance Running Track",
             labelAr = "مضمار الجري والتحمل",
             minX = -107.5f, maxX = -60.5f, minZ = 78.5f, maxZ = 101.5f
         ),
         TrainingFacilityBounds(
             kind = TrainingFacilityKind.GENERAL_DRILL_OBSTACLES,
-            labelEn = "Obstacle Course & Drill Field",
-            labelAr = "ميدان الحواجز والتدريب العام",
-            minX = -118.0f, maxX = -48.0f, minZ = 58.0f, maxZ = 73.5f
+            labelEn = "Commandos Dedicated Gymnasium",
+            labelAr = "صالة الصاعقة الرياضية",
+            minX = -108.0f, maxX = -64.0f, minZ = 56.0f, maxZ = 72.5f
         ),
         TrainingFacilityBounds(
             kind = TrainingFacilityKind.FICTIONAL_TARGET_RANGE,
-            labelEn = "Target Practice Range",
+            labelEn = "Marksmanship Shooting-Training Facility",
             labelAr = "ميدان الرماية التدريبي",
             minX = -129.0f, maxX = -112.0f, minZ = 75.5f, maxZ = 104.5f
         ),
         TrainingFacilityBounds(
             kind = TrainingFacilityKind.DEEP_SWIMMING_POOL,
-            labelEn = "Aquatic Training Pool Complex",
-            labelAr = "مجمع مسبح التدريب العسكري",
+            labelEn = "Frogmen Aquatic Swimming Pool",
+            labelAr = "مسبح فريق الضفادع البشرية",
             minX = -183.0f, maxX = -151.0f, minZ = 74.0f, maxZ = 94.0f
         )
     )
@@ -156,9 +156,9 @@ object WorldExpansionTownsBuilder {
     const val WORLD_MIN_Z = -480f
     const val WORLD_MAX_Z = 620f
 
-    // Update 15 Part 1: Weightlifting Pad cleanly inside Facility A (East of Running Track, zero overlap!)
-    const val WEIGHTLIFTING_PAD_X = -53.5f
-    const val WEIGHTLIFTING_PAD_Z = 94.0f
+    // Update 16: Dedicated Commandos Gymnasium Pavilion centered at (-86.0, 64.5) — 100% separated from Push-Ups & Track!
+    const val WEIGHTLIFTING_PAD_X = -86.0f
+    const val WEIGHTLIFTING_PAD_Z = 64.5f
 
     // Update 15 Part 1: Recessed Deep Swimming Pool relocated into its own Enclosed Aquatic Complex
     // in West Annex South (-168, 84) — 100% separated from the Running Track!
@@ -492,31 +492,46 @@ object WorldExpansionTownsBuilder {
         ArchitecturalModules.addStreetlight(mb, fMaxX - 1.2f, fMaxZ - 1.2f, -135f, height = 7.4f)
 
         // =========================================================================
-        // 2. SEPARATED WEIGHTLIFTING & STRENGTH PAD (INSIDE FACILITY A AT -53.5, 94.0)
+        // 2. UPDATE 16: DEDICATED COMMANDOS GYMNASIUM PAVILION (-86.0, 64.5)
+        //    Equipped with rubber gym floor, weightlifting racks, benches & shade canopy,
+        //    completely separated from Infantry Push-Up Area (-51.5, 90.5) & Running Track (-84, 90).
         // =========================================================================
         val gx = WEIGHTLIFTING_PAD_X
         val gz = WEIGHTLIFTING_PAD_Z
-        mb.addGroundQuad(gx, 0.04f, gz, 11.2f, 9.6f, MaterialType.CONCRETE_PAVED, 0.56f, 0.56f, 0.54f, 0f, 3f)
-        mb.addGroundQuad(gx, 0.065f, gz, 9.8f, 8.2f, MaterialType.ASPHALT, 0.18f, 0.19f, 0.21f, 0f, 2f)
-        val rackOffsets = arrayOf(-3.0f to -1.8f, 0f to -1.8f, 3.0f to -1.8f, -1.8f to 2.0f, 1.8f to 2.0f)
-        for ((ox, oz) in rackOffsets) {
-            val rx = gx + ox
-            val rz = gz + oz
-            mb.addBox(rx - 0.65f, 0.06f, rz, 0.12f, 1.72f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
-            mb.addBox(rx + 0.65f, 0.06f, rz, 0.12f, 1.72f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
-            mb.addBox(rx, 1.24f, rz, 1.95f, 0.06f, 0.06f, MaterialType.METAL_PAINTED, 0.78f, 0.80f, 0.82f, 0f, 1f, LodTier.DETAIL)
-            mb.addBox(rx - 0.82f, 1.06f, rz, 0.16f, 0.40f, 0.40f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
-            mb.addBox(rx + 0.82f, 1.06f, rz, 0.16f, 0.40f, 0.40f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
-            mb.addBox(rx, 0.44f, rz + 0.52f, 0.46f, 0.14f, 1.20f, MaterialType.METAL_PAINTED, 0.28f, 0.30f, 0.32f, 0f, 1f, LodTier.DETAIL)
-            colliders.add(AABB(rx - 0.90f, 0f, rz - 0.26f, rx + 0.90f, 1.82f, rz + 0.26f))
-        }
-        // Overhead steel-frame desert sun-shade canopy (4 corner posts + camo roof)
-        for (px in floatArrayOf(gx - 5.2f, gx + 5.2f)) {
-            for (pz in floatArrayOf(gz - 4.4f, gz + 4.4f)) {
-                mb.addCylinderY(px, 0.04f, pz, 0.13f, 0.13f, 3.60f, 6, MaterialType.METAL_PAINTED, 0.34f, 0.36f, 0.34f, LodTier.DETAIL)
+        mb.addGroundQuad(gx, 0.04f, gz, 38.0f, 14.0f, MaterialType.CONCRETE_PAVED, 0.56f, 0.56f, 0.54f, 0f, 5f)
+        mb.addGroundQuad(gx, 0.065f, gz, 34.5f, 11.5f, MaterialType.ASPHALT, 0.17f, 0.19f, 0.21f, 0f, 4f)
+        val rackCols = floatArrayOf(-14.0f, -8.4f, -2.8f, 2.8f, 8.4f, 14.0f)
+        val rackRows = floatArrayOf(-3.2f, 2.8f)
+        for (ox in rackCols) {
+            for (oz in rackRows) {
+                val rx = gx + ox
+                val rz = gz + oz
+                mb.addBox(rx - 0.65f, 0.06f, rz, 0.12f, 1.72f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(rx + 0.65f, 0.06f, rz, 0.12f, 1.72f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(rx, 1.24f, rz, 1.95f, 0.06f, 0.06f, MaterialType.METAL_PAINTED, 0.78f, 0.80f, 0.82f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(rx - 0.82f, 1.06f, rz, 0.16f, 0.40f, 0.40f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(rx + 0.82f, 1.06f, rz, 0.16f, 0.40f, 0.40f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(rx, 0.44f, rz + 0.56f, 0.46f, 0.14f, 1.20f, MaterialType.METAL_PAINTED, 0.28f, 0.30f, 0.32f, 0f, 1f, LodTier.DETAIL)
+                colliders.add(AABB(rx - 0.85f, 0f, rz - 0.26f, rx + 0.85f, 1.82f, rz + 0.26f))
             }
         }
-        mb.addBox(gx, 3.62f, gz, 11.0f, 0.16f, 9.4f, MaterialType.METAL_CORRUGATED, 0.46f, 0.48f, 0.36f, 0f, 3f)
+        // Overhead steel-frame Commandos Gym Pavilion Canopy (6 posts + insulated roof)
+        for (px in floatArrayOf(gx - 17.5f, gx, gx + 17.5f)) {
+            for (pz in floatArrayOf(gz - 6.2f, gz + 6.2f)) {
+                mb.addCylinderY(px, 0.04f, pz, 0.15f, 0.15f, 3.85f, 6, MaterialType.METAL_PAINTED, 0.28f, 0.30f, 0.32f, LodTier.DETAIL)
+            }
+        }
+        mb.addBox(gx, 3.88f, gz, 36.5f, 0.18f, 13.4f, MaterialType.METAL_CORRUGATED, 0.34f, 0.36f, 0.34f, 0f, 4f)
+
+        // 3. Dedicated Infantry Push-Up Mat Pad (-51.5, 90.5, strictly East of Running Track)
+        mb.addGroundQuad(-51.5f, 0.045f, 90.5f, 11.4f, 19.0f, MaterialType.CONCRETE_PAVED, 0.54f, 0.53f, 0.49f, 0f, 3f)
+        for (row in 0 until 5) {
+            for (col in 0 until 4) {
+                val mx = -55.4f + col * 2.55f
+                val mz = 83.2f + row * 3.55f
+                mb.addGroundQuad(mx, 0.068f, mz, 1.15f, 2.05f, MaterialType.ASPHALT, 0.18f, 0.26f, 0.20f, 0f, 1f, LodTier.DETAIL)
+            }
+        }
 
         return mb.buildAndUpload()
     }
