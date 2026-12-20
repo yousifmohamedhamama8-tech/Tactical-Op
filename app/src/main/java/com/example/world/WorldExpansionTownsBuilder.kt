@@ -99,12 +99,21 @@ object TrainingZoneRegistry {
         )
     )
 
+    /** Relocated Obstacle Course footprint in West Annex South-Central (strictly separated from all 5 team zones). */
+    val OBSTACLE_COURSE_BOUNDS = TrainingFacilityBounds(
+        kind = TrainingFacilityKind.GENERAL_DRILL_OBSTACLES,
+        labelEn = "Relocated Military Obstacle Course",
+        labelAr = "ميدان الحواجز العسكري",
+        minX = -187.0f, maxX = -147.0f, minZ = 57.5f, maxZ = 71.5f
+    )
+
     fun validateTrainingZoneSeparation(): Boolean {
         if (FACILITIES.size != TrainingFacilityKind.entries.size) return false
         for (i in FACILITIES.indices) {
             for (j in i + 1 until FACILITIES.size) {
                 if (FACILITIES[i].overlaps(FACILITIES[j])) return false
             }
+            if (FACILITIES[i].overlaps(OBSTACLE_COURSE_BOUNDS)) return false
         }
         return true
     }
@@ -501,17 +510,18 @@ object WorldExpansionTownsBuilder {
         mb.addGroundQuad(gx, 0.04f, gz, 38.0f, 14.0f, MaterialType.CONCRETE_PAVED, 0.56f, 0.56f, 0.54f, 0f, 5f)
         mb.addGroundQuad(gx, 0.065f, gz, 34.5f, 11.5f, MaterialType.ASPHALT, 0.17f, 0.19f, 0.21f, 0f, 4f)
         val rackCols = floatArrayOf(-14.0f, -8.4f, -2.8f, 2.8f, 8.4f, 14.0f)
-        val rackRows = floatArrayOf(-3.2f, 2.8f)
+        val rackRows = floatArrayOf(-3.2f, 3.4f)
         for (ox in rackCols) {
             for (oz in rackRows) {
                 val rx = gx + ox
                 val rz = gz + oz
+                val benchOff = if (oz < 0f) 0.56f else -0.56f
                 mb.addBox(rx - 0.65f, 0.06f, rz, 0.12f, 1.72f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
                 mb.addBox(rx + 0.65f, 0.06f, rz, 0.12f, 1.72f, 0.12f, MaterialType.METAL_PAINTED, 0.22f, 0.24f, 0.26f, 0f, 1f, LodTier.DETAIL)
                 mb.addBox(rx, 1.24f, rz, 1.95f, 0.06f, 0.06f, MaterialType.METAL_PAINTED, 0.78f, 0.80f, 0.82f, 0f, 1f, LodTier.DETAIL)
                 mb.addBox(rx - 0.82f, 1.06f, rz, 0.16f, 0.40f, 0.40f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
                 mb.addBox(rx + 0.82f, 1.06f, rz, 0.16f, 0.40f, 0.40f, MaterialType.METAL_PAINTED, 0.16f, 0.18f, 0.20f, 0f, 1f, LodTier.DETAIL)
-                mb.addBox(rx, 0.44f, rz + 0.56f, 0.46f, 0.14f, 1.20f, MaterialType.METAL_PAINTED, 0.28f, 0.30f, 0.32f, 0f, 1f, LodTier.DETAIL)
+                mb.addBox(rx, 0.44f, rz + benchOff, 0.46f, 0.14f, 1.10f, MaterialType.METAL_PAINTED, 0.28f, 0.30f, 0.32f, 0f, 1f, LodTier.DETAIL)
                 colliders.add(AABB(rx - 0.85f, 0f, rz - 0.26f, rx + 0.85f, 1.82f, rz + 0.26f))
             }
         }
@@ -523,12 +533,12 @@ object WorldExpansionTownsBuilder {
         }
         mb.addBox(gx, 3.88f, gz, 36.5f, 0.18f, 13.4f, MaterialType.METAL_CORRUGATED, 0.34f, 0.36f, 0.34f, 0f, 4f)
 
-        // 3. Dedicated Infantry Push-Up Mat Pad (-51.5, 90.5, strictly East of Running Track)
+        // 3. Dedicated Infantry Push-Up Mat Pad (-51.5, 90.5, strictly East of Running Track — single unified slab!)
         mb.addGroundQuad(-51.5f, 0.045f, 90.5f, 11.4f, 19.0f, MaterialType.CONCRETE_PAVED, 0.54f, 0.53f, 0.49f, 0f, 3f)
         for (row in 0 until 5) {
             for (col in 0 until 4) {
                 val mx = -55.4f + col * 2.55f
-                val mz = 83.2f + row * 3.55f
+                val mz = 84.2f + row * 3.10f
                 mb.addGroundQuad(mx, 0.068f, mz, 1.15f, 2.05f, MaterialType.ASPHALT, 0.18f, 0.26f, 0.20f, 0f, 1f, LodTier.DETAIL)
             }
         }

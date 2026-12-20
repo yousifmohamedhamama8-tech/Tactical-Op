@@ -503,7 +503,6 @@ class MilitaryBaseRenderer(
             staticColliders = worldColliders
         )
         nightSecurity.update(dt, lighting.nightFactor, worldTimeController.worldTimeHours)
-        dailyLife.update(dt, worldTimeController.worldTimeHours, npcManager.soldiers, worldColliders, interactiveDoors)
         commandHqOps.update(dt, npcManager.soldiers, clockLabel)
         maintenanceEvents.update(dt, clockLabel)
         gateTraffic.update(
@@ -618,6 +617,14 @@ class MilitaryBaseRenderer(
             focusCamX = controller.camTargetX,
             focusCamZ = controller.camTargetZ,
             onSaluteSound = { audioEngine.playSaluteSnap() }
+        )
+        dailyLife.update(
+            dt = dt,
+            worldTimeHours = worldTimeController.worldTimeHours,
+            soldiers = npcManager.soldiers,
+            staticColliders = worldColliders,
+            doors = interactiveDoors,
+            vehicles = vehicleManager.vehicles
         )
 
         // Positional ambient audio factors: calm outdoor base breeze/crickets in Main Menu; full positional audio in Gameplay

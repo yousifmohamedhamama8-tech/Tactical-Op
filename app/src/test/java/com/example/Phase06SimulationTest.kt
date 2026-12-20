@@ -307,10 +307,12 @@ class Phase06SimulationTest {
         assertEquals("Update 16 Medical Unit must have exact 11 personnel (10 medical staff + 1 commander)", 11, hospitalStaff.size)
         assertEquals("Total organized base population must be exact 160 characters", 160, npcManager.soldiers.size)
 
-        // Verify Kitchen & Medical personnel stay on duty during Lunch (Kitchen serves meals, Medical staffs hospital)
+        // Verify Kitchen & Medical personnel participate in Wave 3 of the 10-unit lunch schedule (never omitted!)
         for (staff in kitchenStaff + hospitalStaff) {
-            assertFalse("Kitchen/Medical NPC ${staff.id} must not leave facility for dining lunch routine", npcManager.lunchRoutine.isLunchParticipant(staff))
+            assertTrue("Kitchen/Medical NPC ${staff.id} must be included in the 10-unit lunch routine", npcManager.lunchRoutine.isLunchParticipant(staff))
         }
+        assertEquals(3, npcManager.lunchRoutine.diningWaveForUnit(BaseUnitId.KITCHEN))
+        assertEquals(3, npcManager.lunchRoutine.diningWaveForUnit(BaseUnitId.MEDICAL))
         for (staff in kitchenStaff) {
             assertTrue("Kitchen NPC ${staff.id} must return to own barracks bed at night", npcManager.nightlyRoutine.isRoutineParticipant(staff))
         }

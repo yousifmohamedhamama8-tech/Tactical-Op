@@ -402,14 +402,14 @@ class Update16SimulationTest {
         val lunch = DailyLunchRoutineCoordinator()
         val night = NightlyBaseRoutineCoordinator()
 
-        // Check 27: Midday Lunch participants = all 5 Primary Teams + Maintenance + Ballistic;
-        // Kitchen, Medical, and resting Night Security stay on their assigned duties!
-        for (unit in BaseUnitId.entries.filter { it.isPrimaryTeam }) {
-            assertTrue("Primary team $unit must dine", mgr.soldiers.filter { it.unitId == unit }.all { lunch.isLunchParticipant(it) })
+        // Check 27: ALL 10 units (160 NPCs) participate in the 4-wave midday lunch schedule;
+        // Kitchen, Medical, and Night Security dine in Wave 3 (never omitted!) while staying <= 48 chairs/wave.
+        for (unit in BaseUnitId.entries) {
+            assertTrue("Unit $unit must participate in the 10-unit lunch schedule", mgr.soldiers.filter { it.unitId == unit }.all { lunch.isLunchParticipant(it) })
         }
-        assertTrue("Kitchen Unit stays cooking/serving", mgr.soldiers.filter { it.unitId == BaseUnitId.KITCHEN }.none { lunch.isLunchParticipant(it) })
-        assertTrue("Medical Unit stays staffed", mgr.soldiers.filter { it.unitId == BaseUnitId.MEDICAL }.none { lunch.isLunchParticipant(it) })
-        assertTrue("Night Security stays resting at Barracks 9", mgr.soldiers.filter { it.unitId == BaseUnitId.NIGHT_SECURITY }.none { lunch.isLunchParticipant(it) })
+        assertEquals("Kitchen Unit dines in Wave 3 after serving Waves 0..2", 3, lunch.diningWaveForUnit(BaseUnitId.KITCHEN))
+        assertEquals("Medical Unit dines in Wave 3", 3, lunch.diningWaveForUnit(BaseUnitId.MEDICAL))
+        assertEquals("Night Security Unit dines in Wave 3", 3, lunch.diningWaveForUnit(BaseUnitId.NIGHT_SECURITY))
 
         // Check 28: Rest Hall expanded to 60 unique seats with zero duplicates
         assertEquals("Rest Hall must offer 60 unique seats", 60, BaseExpansionAndMosqueBuilder.REST_HALL_SEAT_SLOTS.size)

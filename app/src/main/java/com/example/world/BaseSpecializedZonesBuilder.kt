@@ -514,36 +514,37 @@ object BaseSpecializedZonesBuilder {
         //    100% separated from Swimming Pool, Fitness Pad, and Target Range!
         addOvalRunningTrack(mb, cx = -84f, cz = 90f, straightHalf = 12f, innerR = 7.0f, outerR = 11.5f)
 
-        // 2. FACILITY C — General Military Training / Obstacle Course (North band: X = -118..-65, Z = 58..73)
-        mb.addGroundQuad(-91f, 0.05f, 64.5f, 52f, 13f, MaterialType.TERRAIN_GROUND, 0.69f, 0.61f, 0.45f, 0f, 5f)
+        // 2. Relocated Military Obstacle Course (moved cleanly out of Commandos Gym footprint into unobstructed
+        //    West Annex South-Central zone X: -187..-147, Z: 57.5..71.5 — zero overlap with Gym, Pool, or Roads!)
+        mb.addGroundQuad(-167f, 0.05f, 64.5f, 40f, 13.5f, MaterialType.TERRAIN_GROUND, 0.69f, 0.61f, 0.45f, 0f, 5f)
 
         // Scaling Walls (3 wooden plank military climbing walls with steel braces)
         for (i in 0..2) {
-            val wx = -114f + i * 5.2f
-            mb.addBox(wx, 0f, 61f, 3.8f, 2.5f, 0.24f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 2f)
-            mb.addBox(wx - 1.7f, 0f, 61.3f, 0.22f, 2.6f, 0.65f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
-            mb.addBox(wx + 1.7f, 0f, 61.3f, 0.22f, 2.6f, 0.65f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
-            colliders.add(AABB(wx - 2.0f, 0f, 60.5f, wx + 2.0f, 2.6f, 61.7f, blocksCamera = false))
+            val wx = -183f + i * 4.8f
+            mb.addBox(wx, 0f, 61.2f, 3.6f, 2.5f, 0.24f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 2f)
+            mb.addBox(wx - 1.6f, 0f, 61.5f, 0.22f, 2.6f, 0.65f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(wx + 1.6f, 0f, 61.5f, 0.22f, 2.6f, 0.65f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+            colliders.add(AABB(wx - 1.9f, 0f, 60.7f, wx + 1.9f, 2.6f, 61.9f, blocksCamera = false))
         }
 
         // Hurdle Rows (4 low timber vault hurdles)
         for (i in 0..3) {
-            val hx = -95f + i * 3.4f
-            mb.addBox(hx, 0.95f, 61.5f, 0.16f, 0.20f, 4.2f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
-            mb.addBox(hx, 0f, 59.6f, 0.18f, 1.15f, 0.18f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1f, LodTier.DETAIL)
-            mb.addBox(hx, 0f, 63.4f, 0.18f, 1.15f, 0.18f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1f, LodTier.DETAIL)
+            val hx = -167f + i * 3.2f
+            mb.addBox(hx, 0.95f, 61.5f, 0.16f, 0.20f, 4.0f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+            mb.addBox(hx, 0f, 59.7f, 0.18f, 1.15f, 0.18f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(hx, 0f, 63.3f, 0.18f, 1.15f, 0.18f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1f, LodTier.DETAIL)
         }
 
         // Elevated Timber Balance Beams
-        for (bz in floatArrayOf(66.5f, 68.5f)) {
-            mb.addBox(-106f, 0.65f, bz, 12.5f, 0.22f, 0.28f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 2f, LodTier.DETAIL)
-            for (sx in floatArrayOf(-111.5f, -106f, -100.5f)) {
+        for (bz in floatArrayOf(66.8f, 68.8f)) {
+            mb.addBox(-176f, 0.65f, bz, 11.5f, 0.22f, 0.28f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 2f, LodTier.DETAIL)
+            for (sx in floatArrayOf(-181.0f, -176f, -171.0f)) {
                 mb.addBox(sx, 0f, bz, 0.24f, 0.65f, 0.34f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 1f, LodTier.DETAIL)
             }
         }
 
-        // Tall Cargo-Net A-Frame Climbing Tower
-        val tx = -76f; val tz = 64f
+        // Tall Cargo-Net A-Frame Climbing Tower (relocated to -152.5, 65.0 — clear of Gym, Pool & West Wall!)
+        val tx = -152.5f; val tz = 65.0f
         for (sz in floatArrayOf(-2.2f, 2.2f)) {
             mb.addCylinderY(tx - 1.4f, 0f, tz + sz, 0.16f, 0.14f, 5.8f, 8, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], LodTier.DETAIL)
             mb.addCylinderY(tx + 1.4f, 0f, tz + sz, 0.16f, 0.14f, 5.8f, 8, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], LodTier.DETAIL)
@@ -555,39 +556,35 @@ object BaseSpecializedZonesBuilder {
         }
         colliders.add(AABB(tx - 1.8f, 0f, tz - 2.5f, tx + 1.8f, 5.8f, tz + 2.5f))
 
-        // 3. FACILITY A — Physical Fitness / Push-ups & Pull-Up Bar Pad (X: -59.0..-48.0, Z: 80.5..89.0)
-        //    Strictly East of Running Track (-60.5) and North of Weightlifting Pad (-53.5, 94.0)!
-        mb.addGroundQuad(-53.5f, 0.055f, 84.8f, 11.0f, 8.2f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 4f)
-        // Individual dark rubberized push-up & calisthenics mats
-        for (mx in floatArrayOf(-56.5f, -53.5f, -50.5f)) {
-            for (mz in floatArrayOf(85.0f, 87.4f)) {
-                mb.addGroundQuad(mx, 0.072f, mz, 2.1f, 1.25f, MaterialType.ASPHALT, 0.18f, 0.24f, 0.22f, 0f, 1f, LodTier.DETAIL)
-            }
+        // 3. FACILITY A North Calisthenics Pull-Up Bar Rig (positioned cleanly at Z = 78.6, strictly north of
+        //    the single unified Infantry Push-Up concrete pad at Z: 81.0..100.0 with zero slab/mat duplication!)
+        for (px in floatArrayOf(-55.5f, -51.5f, -47.5f)) {
+            mb.addCylinderY(px, 0f, 78.6f, 0.07f, 0.07f, 2.65f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+            colliders.add(AABB(px - 0.14f, 0f, 78.46f, px + 0.14f, 2.65f, 78.74f, blocksCamera = false))
         }
-        // Pull-up bar rig along North edge of Fitness Pad (Z = 81.8)
-        for (px in floatArrayOf(-57.0f, -53.5f, -50.0f)) {
-            mb.addCylinderY(px, 0f, 81.8f, 0.07f, 0.07f, 2.65f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
-        }
-        mb.addBox(-53.5f, 2.55f, 81.8f, 7.2f, 0.09f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(-51.5f, 2.55f, 78.6f, 8.2f, 0.09f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 2f, LodTier.DETAIL)
 
         // 4. FACILITY D — Fictional Target-Practice Range (X: -129.0..-112.0, Z: 76.0..103.5)
-        //    Cleanly West of Running Track (-107.5) with earth backstop, safety perimeter fence & visual targets!
+        //    10 full target lanes (Z: 79.4..100.55) with yellow firing line at X=-116.2 and both firing rows behind it!
         mb.addBox(-127.6f, 0f, 90.0f, 2.0f, 2.8f, 24f, MaterialType.TERRAIN_GROUND, Palette.EARTH_DARK[0], Palette.EARTH_DARK[1], Palette.EARTH_DARK[2], 0f, 4f)
         colliders.add(AABB(-128.8f, 0f, 78.0f, -126.4f, 2.9f, 102.0f))
         // Safety perimeter side fences framing North & South sides of Target Range
         ArchitecturalModules.addSecurityFence(mb, colliders, -128.5f, 77.5f, -112.5f, 77.5f, height = 2.0f)
         ArchitecturalModules.addSecurityFence(mb, colliders, -128.5f, 102.5f, -112.5f, 102.5f, height = 2.0f)
-        // Painted range stance line + wooden lane stall benches at X = -114.6, facing West toward visual targets
-        mb.addGroundQuad(-114.4f, 0.075f, 90.0f, 2.8f, 21f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
-        mb.addGroundQuad(-115.7f, 0.085f, 90.0f, 0.22f, 20.5f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
-        for (laneZ in floatArrayOf(82.5f, 87.5f, 92.5f, 97.5f)) {
-            // Strictly non-operational visual target stand at X = -125.0
+        // Concrete firing apron (X: -116.2..-112.4) + painted yellow firing line at X = -116.2
+        mb.addGroundQuad(-114.3f, 0.075f, 90.0f, 3.8f, 23.0f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        mb.addGroundQuad(-116.2f, 0.085f, 90.0f, 0.22f, 22.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        for (lane in 0 until 10) {
+            val laneZ = 79.4f + lane * 2.35f
+            // Strictly non-operational visual target stand at X = -125.0 matching all 10 Marksmanship lanes
             mb.addBox(-125.0f, 0f, laneZ, 0.14f, 1.75f, 0.85f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
             mb.addBox(-124.9f, 0.85f, laneZ, 0.08f, 0.78f, 0.68f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 1f, LodTier.DETAIL)
             mb.addBox(-124.85f, 1.05f, laneZ, 0.06f, 0.36f, 0.36f, MaterialType.MARKING_PAINT, Palette.HAZARD_RED[0], Palette.HAZARD_RED[1], Palette.HAZARD_RED[2], 0f, 1f, LodTier.DETAIL)
-            // Lane bench divider post
-            mb.addBox(-115.0f, 0f, laneZ - 2.3f, 1.2f, 1.15f, 0.12f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+            // Lane bench divider rail strictly between lanes (clear of shooter positions at X = -115.0 & -113.4)
+            val dividerZ = laneZ - 1.175f
+            mb.addBox(-115.65f, 0f, dividerZ, 0.95f, 1.05f, 0.10f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
         }
+        mb.addBox(-115.65f, 0f, 79.4f + 9 * 2.35f + 1.175f, 0.95f, 1.05f, 0.10f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
 
         // 5. Training Drill Hall / Classroom Building (Enterable Training Classroom Interior!)
         ArchitecturalModules.addDetailedBuilding(

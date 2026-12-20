@@ -11,12 +11,12 @@ import kotlin.math.sqrt
  */
 enum class WorldTimePeriod(val labelEn: String, val labelAr: String) {
     EARLY_MORNING("Early Morning", "الصباح الباكر"),
-    MORNING("Morning", "الصباح"),
-    NOON("Noon", "الظهيرة"),
-    AFTERNOON("Afternoon", "بعد الظهر"),
-    SUNSET("Sunset", "الغروب"),
+    MORNING("Early Morning", "الصباح الباكر"),
+    NOON("Noon", "الظهر"),
+    AFTERNOON("Afternoon", "العصر"),
+    SUNSET("Evening", "المساء"),
     EVENING("Evening", "المساء"),
-    NIGHT("Night", "الليل")
+    NIGHT("Evening", "المساء")
 }
 
 /**

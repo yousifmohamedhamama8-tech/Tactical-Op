@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -355,6 +356,26 @@ fun TacticalHudOverlay(
                     alpha = cameraCfg.alpha,
                     onClick = onToggleCameraMode
                 )
+                if (uiState.cameraMode == CameraMode.AERIAL_RECON) {
+                    Surface(
+                        color = Color(0xE0111A17).copy(alpha = cameraCfg.alpha),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.2.dp, TacticalCyan.copy(alpha = 0.85f)),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        IconButton(
+                            onClick = onResetCamera,
+                            modifier = Modifier.testTag("reset_camera_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.RestartAlt,
+                                contentDescription = strings.cdResetView,
+                                tint = TacticalCyan,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
                 HudActionPill(
                     icon = Icons.Filled.Tune,
                     label = strings.btnSettings,
@@ -465,7 +486,7 @@ fun TacticalHudOverlay(
                             isArabic = strings.language == AppLanguage.ARABIC,
                             onApprove = onApproveGate,
                             onDeny = onDenyGate,
-                            modifier = Modifier.width(340.dp)
+                            modifier = Modifier.widthIn(max = 340.dp)
                         )
                     }
                 }
@@ -545,9 +566,13 @@ fun TacticalHudOverlay(
                     CompactFloatingMinimapPanel(
                         snapshot = snap,
                         onCollapse = { isMinimapExpanded = false },
-                        onSelectSector = { sector ->
+                        onOpenSectors = {
                             isMinimapExpanded = false
-                            onSelectSector(sector)
+                            onTogglePanel(HudPanel.SECTORS)
+                        },
+                        onOpenFullMap = {
+                            isMinimapExpanded = false
+                            onTogglePanel(HudPanel.TACTICAL_MAP)
                         },
                         modifier = Modifier
                             .alpha(minimapCfg.alpha)
@@ -700,7 +725,11 @@ fun TacticalHudOverlay(
                 onReturnToMainMenu = onReturnToMainMenu,
                 onExitApp = onExitApp,
                 onOpenCommanderOps = { onTogglePanel(HudPanel.COMMANDER) },
-                onToggleAudioMute = onToggleAudioMute
+                onToggleAudioMute = onToggleAudioMute,
+                onResetCamera = onResetCamera,
+                onToggleHud = onToggleHud,
+                onOpenSectors = { onTogglePanel(HudPanel.SECTORS) },
+                onOpenTacticalMap = { onTogglePanel(HudPanel.TACTICAL_MAP) }
             )
         }
 
@@ -757,7 +786,7 @@ private fun TopLeftTelemetryCard(
             color = TacticalSurface,
             shape = RoundedCornerShape(10.dp),
             border = BorderStroke(1.dp, TacticalBorder),
-            modifier = modifier
+            modifier = modifier.widthIn(max = 356.dp)
         ) {
             Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)) {
                 Row(
@@ -773,18 +802,22 @@ private fun TopLeftTelemetryCard(
                     Text(
                         text = strings.baseDesignation,
                         style = MaterialTheme.typography.labelMedium,
-                        color = DesertGold
+                        color = DesertGold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "| ${snapshot.worldClockFormatted} ${strings.translateWorldTimePeriod(snapshot.worldTimePeriod)}",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Bold,
-                        color = TacticalCyan
+                        color = TacticalCyan,
+                        maxLines = 1
                     )
                     Text(
                         text = "| ${snapshot.fps} ${strings.fpsUnit}",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TacticalTextSecondary
+                        color = TacticalTextSecondary,
+                        maxLines = 1
                     )
                 }
                 Spacer(modifier = Modifier.height(2.dp))
@@ -799,7 +832,9 @@ private fun TopLeftTelemetryCard(
                             "${snapshot.currentSector.code}  ${strings.sectorName(snapshot.currentSector.id)}"
                     },
                     style = MaterialTheme.typography.titleSmall,
-                    color = if (snapshot.insideBuildingName != null || townName != null) TacticalCyan else TacticalTextPrimary
+                    color = if (snapshot.insideBuildingName != null || townName != null) TacticalCyan else TacticalTextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -1124,7 +1159,8 @@ private fun TacticalMinimap(
 private fun CompactFloatingMinimapPanel(
     snapshot: SimulationSnapshot,
     onCollapse: () -> Unit,
-    onSelectSector: (SectorZoneInfo) -> Unit,
+    onOpenSectors: () -> Unit,
+    onOpenFullMap: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val strings = LocalAppStrings.current
@@ -1135,7 +1171,7 @@ private fun CompactFloatingMinimapPanel(
         border = BorderStroke(1.6.dp, DesertGold.copy(alpha = 0.90f)),
         shadowElevation = 8.dp,
         modifier = modifier
-            .size(width = 304.dp, height = 216.dp)
+            .size(width = 308.dp, height = 256.dp)
             .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onCollapse)
     ) {
@@ -1291,6 +1327,78 @@ private fun CompactFloatingMinimapPanel(
                     style = MaterialTheme.typography.labelSmall,
                     color = DesertGold
                 )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Surface(
+                    color = TacticalSurfaceElevated,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, TacticalCyan.copy(alpha = 0.8f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenSectors)
+                        .testTag("sectors_panel_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Explore,
+                            contentDescription = strings.cdSectors,
+                            tint = TacticalCyan,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.btnSectors,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = TacticalTextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+                Surface(
+                    color = TacticalSurfaceElevated,
+                    shape = RoundedCornerShape(8.dp),
+                    border = BorderStroke(1.dp, DesertGold.copy(alpha = 0.85f)),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onOpenFullMap)
+                        .testTag("full_tactical_map_button")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                        modifier = Modifier.fillMaxSize().padding(horizontal = 8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Map,
+                            contentDescription = strings.u11.cdMap,
+                            tint = DesertGold,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = strings.u11.btnMap,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = DesertGold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
         }
     }

@@ -186,12 +186,14 @@ class DailySoldierLifeCoordinator {
     private var elapsedSec: Float = 0f
     private var lastObservedHour: Float = -1f
 
+    private val npcNavTargets = HashMap<String, Pair<Float, Float>>()
+
     fun phaseForHour(worldTimeHours: Float): DailyRoutinePhase {
         val h = ((worldTimeHours % 24f) + 24f) % 24f
         return when {
             h >= 6.0f && h < 9.0f -> DailyRoutinePhase.MORNING_PARADE
-            h >= 9.0f && h < 13.0f -> DailyRoutinePhase.MIDDAY_TRAINING
-            h >= 13.0f && h < 16.0f -> DailyRoutinePhase.AFTERNOON_MEALS_AND_REST
+            h >= 9.0f && h < 11.75f -> DailyRoutinePhase.MIDDAY_TRAINING
+            h >= 11.75f && h < 16.0f -> DailyRoutinePhase.AFTERNOON_MEALS_AND_REST
             h >= 16.0f && h < 18.0f -> DailyRoutinePhase.EVENING_PRAYER
             h >= 18.0f && h < 21.0f -> DailyRoutinePhase.EVENING_DUTIES
             else -> DailyRoutinePhase.NIGHT_BARRACKS
@@ -215,7 +217,8 @@ class DailySoldierLifeCoordinator {
         worldTimeHours: Float,
         soldiers: List<NpcSoldier>,
         staticColliders: List<AABB>,
-        doors: List<InteractiveDoor> = emptyList()
+        doors: List<InteractiveDoor> = emptyList(),
+        vehicles: List<DrivableVehicle> = emptyList()
     ) {
         val stepDt = dt.coerceIn(0f, 0.25f)
         elapsedSec += stepDt
@@ -256,8 +259,8 @@ class DailySoldierLifeCoordinator {
         // Capacity-aware multi-group interior prayer at Base Mosque (16:00..18:00)
         if (newPhase == DailyRoutinePhase.EVENING_PRAYER) {
             activeRestingSoldiersCount = 0
-            updateEveningPrayerRoutine(stepDt, normHour, soldiers, staticColliders, doors)
-            updateDaytimeNightSecurityRest(stepDt, soldiers)
+            updateEveningPrayerRoutine(stepDt, normHour, soldiers, staticColliders, doors, vehicles)
+            updateDaytimeNightSecurityRest(stepDt, soldiers, staticColliders, doors, vehicles)
             return
         } else {
             activePrayerParticipantsCount = 0
@@ -266,15 +269,25 @@ class DailySoldierLifeCoordinator {
                     val targetX = BaseExpansionAndMosqueBuilder.MOSQUE_APPROACH_X
                     val targetZ = BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z
                     doors.firstOrNull { it.id == "door_base_mosque" }?.isOpen = true
-                    walkGroundedStep(s, targetX, targetZ, 2.35f, stepDt, allowMosqueDoor = true)
+                    walkWithPedestrianRouteAndCollision(
+                        s = s, targetX = targetX, targetZ = targetZ, moveSpeed = 2.35f, dt = stepDt,
+                        soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                        allowMosqueDoor = true
+                    )
                 }
             }
         }
 
-        // Post-Lunch Central Soldier Rest Facility (14:00..16:00)
-        if (newPhase == DailyRoutinePhase.AFTERNOON_MEALS_AND_REST && normHour >= 14.0f) {
-            updateAfternoonRestRoutine(stepDt, soldiers, staticColliders, doors)
-            updateDaytimeNightSecurityRest(stepDt, soldiers)
+        // Lunch Waves (11:45..13:45) + Seamless Afternoon Rest (13:30..16:00) — zero dead gap!
+        if (newPhase == DailyRoutinePhase.AFTERNOON_MEALS_AND_REST) {
+            if (normHour >= 13.5f) {
+                updateAfternoonRestRoutine(stepDt, soldiers, staticColliders, doors, vehicles)
+                updateDaytimeNightSecurityRest(stepDt, soldiers, staticColliders, doors, vehicles)
+            } else {
+                // While lunch waves rotate (11:45..13:30), keep support units not currently dining active at posts
+                activeRestingSoldiersCount = 0
+                updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true)
+            }
             return
         } else {
             activeRestingSoldiersCount = 0
@@ -283,12 +296,12 @@ class DailySoldierLifeCoordinator {
         if (newPhase != DailyRoutinePhase.MIDDAY_TRAINING) {
             // During evening duties (18:00..21:00) keep support staff smoothly at their workplaces
             if (newPhase == DailyRoutinePhase.EVENING_DUTIES) {
-                updateSupportWorkplaces(stepDt, soldiers, allowNightSecurityRest = false)
+                updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = false)
             }
             return
         }
 
-        // MIDDAY_TRAINING (09:00..13:00):
+        // MIDDAY_TRAINING (09:00..11:45):
         // 1. Primary Teams 1..5 train exclusively in their dedicated facility once released from parade departure.
         // 2. Support Units 6..10 operate their assigned existing workplaces (and Unit 9 rests at Barracks 9!).
         var inTraining = 0
@@ -313,37 +326,42 @@ class DailySoldierLifeCoordinator {
             val p = WorldExpansionTownsBuilder.SWIMMING_POOL
 
             if (group == TrainingGroupType.SWIMMING_POOL && !isLeader) {
-                // Controlled aquatic entry: approach via East gate/stairs (-152.5, 84) before entering recessed pool water
+                // Controlled aquatic entry: route collision-safely via East approach (-152.0, laneZ) -> East stairs -> deck -> water
                 val inWater = p.isInsideWater(s.x, s.z)
                 val onDeck = p.isInsideDeck(s.x, s.z)
+                val stairZ = (p.centerZ + ((slotIdx % 5) - 2) * 0.85f).coerceIn(p.waterMinZ + 0.8f, p.waterMaxZ - 0.8f)
                 if (!inWater && !onDeck) {
-                    val gateX = p.deckMaxX - 0.6f
-                    val gateZ = p.centerZ
-                    val dGate = hypot(gateX - s.x, gateZ - s.z)
-                    if (dGate > 0.65f) {
-                        walkGroundedStep(s, gateX, gateZ, 2.35f, stepDt, allowSwimmingPool = false)
+                    val gateX = -151.8f
+                    val dGate = hypot(gateX - s.x, stairZ - s.z)
+                    if (s.x > gateX + 0.6f && dGate > 1.4f) {
+                        walkWithPedestrianRouteAndCollision(
+                            s = s, targetX = gateX, targetZ = stairZ, moveSpeed = 2.65f, dt = stepDt,
+                            soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                            allowSwimmingPool = false, doorwayFunnelMode = dGate < 5.5f
+                        )
                         continue
                     }
+                    // Ascend East stairs directly onto East deck (spread across open stair span so swimmers don't block each other)
+                    val deckEntryX = p.deckMaxX - 1.35f
+                    BaseNavigationGraph.moveNpcWithFullCollision(
+                        npc = s, tx = deckEntryX, tz = stairZ, dt = stepDt, speed = 2.35f,
+                        soldiers = soldiers, colliders = staticColliders, doors = doors, vehicles = vehicles,
+                        arrivalRadius = 0.55f, doorwayFunnelMode = true, allowPoolWater = false
+                    )
+                    continue
                 }
                 if (!inWater) {
-                    val entryX = p.waterMaxX - 1.2f
+                    val entryX = p.waterMaxX - 1.35f
                     val entryZ = targetZ
                     val dEntry = hypot(entryX - s.x, entryZ - s.z)
                     if (dEntry > 0.65f) {
-                        val step = (1.95f * stepDt).coerceAtMost(dEntry)
-                        s.x += ((entryX - s.x) / dEntry) * step
-                        s.z += ((entryZ - s.z) / dEntry) * step
-                        s.y = p.deckY
-                        s.yawDeg = lerpAngleDeg(
-                            s.yawDeg,
-                            (atan2((entryX - s.x).toDouble(), (entryZ - s.z).toDouble()) * 180.0 / PI).toFloat(),
-                            1f - exp(-8f * stepDt)
+                        BaseNavigationGraph.moveNpcWithFullCollision(
+                            npc = s, tx = entryX, tz = entryZ, dt = stepDt, speed = 2.25f,
+                            soldiers = soldiers, colliders = staticColliders, doors = doors, vehicles = vehicles,
+                            arrivalRadius = 0.45f, doorwayFunnelMode = true, allowPoolWater = true
                         )
-                        s.walkPhase += step * 2.6f
-                        s.isCurrentlyMoving = true
-                        s.speedMps = 1.95f
+                        s.y = p.deckY
                         s.state = NpcState.WALKING
-                        HumanoidPose.setLocomotion(s.pose, s.walkPhase, 0.55f, isSprinting = false, isCrouching = false, holdingWeapon = false)
                         continue
                     }
                 }
@@ -352,8 +370,8 @@ class DailySoldierLifeCoordinator {
                 val dist = hypot(dx, dz)
                 if (dist > 0.12f) {
                     val step = (1.22f * stepDt).coerceAtMost(dist)
-                    s.x += (dx / dist) * step
-                    s.z += (dz / dist) * step
+                    s.x = (s.x + (dx / dist) * step).coerceIn(p.waterMinX + 0.5f, p.waterMaxX - 0.5f)
+                    s.z = (s.z + (dz / dist) * step).coerceIn(p.waterMinZ + 0.5f, p.waterMaxZ - 0.5f)
                     s.yawDeg = lerpAngleDeg(s.yawDeg, targetYaw, 1f - exp(-7f * stepDt))
                 }
                 s.y = p.waterY - 0.55f
@@ -369,24 +387,34 @@ class DailySoldierLifeCoordinator {
             val dist = hypot(dx, dz)
 
             if (group == TrainingGroupType.RUNNING && !isLeader) {
-                val step = (3.45f * stepDt).coerceAtMost(dist)
-                if (dist > 0.1f) {
-                    s.x += (dx / dist) * step
-                    s.z += (dz / dist) * step
-                    s.yawDeg = (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat()
-                    s.walkPhase += step * 3.0f
-                    s.isCurrentlyMoving = true
-                    s.speedMps = 3.45f
+                // Collision-safe approach to Running Track entrance (-86.0, 80.5) before entering oval sprint loop!
+                val distToTrackCenter = hypot(s.x - (-84.0f), s.z - 90.0f)
+                if (distToTrackCenter > 24.5f) {
+                    walkWithPedestrianRouteAndCollision(
+                        s = s, targetX = -86.0f, targetZ = 80.5f, moveSpeed = 2.65f, dt = stepDt,
+                        soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                        allowSwimmingPool = false
+                    )
+                } else {
+                    BaseNavigationGraph.moveNpcWithFullCollision(
+                        npc = s, tx = targetX, tz = targetZ, dt = stepDt, speed = 3.45f,
+                        soldiers = soldiers, colliders = staticColliders, doors = doors, vehicles = vehicles,
+                        arrivalRadius = 0.15f, allowPoolWater = false
+                    )
+                    s.state = NpcState.TRAINING_PT
+                    applyRunningPose(s.pose, s.walkPhase)
                 }
-                s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
-                s.state = NpcState.TRAINING_PT
-                applyRunningPose(s.pose, s.walkPhase)
-            } else if (dist > 0.45f) {
+            } else if (dist > 0.48f) {
                 s.hasActiveWeapon = false
-                walkGroundedStep(s, targetX, targetZ, 2.35f, stepDt, allowSwimmingPool = (group == TrainingGroupType.SWIMMING_POOL))
+                walkWithPedestrianRouteAndCollision(
+                    s = s, targetX = targetX, targetZ = targetZ, moveSpeed = 2.45f, dt = stepDt,
+                    soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                    allowSwimmingPool = (group == TrainingGroupType.SWIMMING_POOL)
+                )
             } else {
                 s.x = targetX
                 s.z = targetZ
+                s.routeQueue.clear()
                 s.yawDeg = lerpAngleDeg(s.yawDeg, targetYaw, 1f - exp(-7f * stepDt))
                 s.isCurrentlyMoving = false
                 s.speedMps = 0f
@@ -424,7 +452,7 @@ class DailySoldierLifeCoordinator {
         }
 
         // Drive the 5 Support Units at their assigned workplaces (and Unit 9 daytime rest at Barracks 9)
-        updateSupportWorkplaces(stepDt, soldiers, allowNightSecurityRest = true)
+        updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true)
 
         activeTrainingGroupCounts = counts
         totalSoldiersInTraining = inTraining
@@ -433,6 +461,9 @@ class DailySoldierLifeCoordinator {
     private fun updateSupportWorkplaces(
         stepDt: Float,
         soldiers: List<NpcSoldier>,
+        staticColliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        vehicles: List<DrivableVehicle>,
         allowNightSecurityRest: Boolean
     ) {
         for (s in soldiers) {
@@ -448,11 +479,16 @@ class DailySoldierLifeCoordinator {
             s.scheduleState = SequentialFormationState.TRAINING_ACTIVE
 
             val dist = hypot(s.homeX - s.x, s.homeZ - s.z)
-            if (dist > 0.55f) {
-                walkGroundedStep(s, s.homeX, s.homeZ, 2.25f, stepDt, allowSwimmingPool = false)
+            if (dist > 0.58f) {
+                walkWithPedestrianRouteAndCollision(
+                    s = s, targetX = s.homeX, targetZ = s.homeZ, moveSpeed = 2.30f, dt = stepDt,
+                    soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                    allowSwimmingPool = false
+                )
             } else {
                 s.x = s.homeX
                 s.z = s.homeZ
+                s.routeQueue.clear()
                 s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
                 s.yawDeg = lerpAngleDeg(s.yawDeg, s.homeYawDeg, 1f - exp(-7f * stepDt))
                 s.isCurrentlyMoving = false
@@ -500,19 +536,30 @@ class DailySoldierLifeCoordinator {
         }
     }
 
-    private fun updateDaytimeNightSecurityRest(stepDt: Float, soldiers: List<NpcSoldier>) {
+    private fun updateDaytimeNightSecurityRest(
+        stepDt: Float,
+        soldiers: List<NpcSoldier>,
+        staticColliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        vehicles: List<DrivableVehicle>
+    ) {
         for (s in soldiers) {
             if (s.unitId != BaseUnitId.NIGHT_SECURITY) continue
             if (s.formationState != NpcFormationState.NORMAL_DUTY) continue
+            if (s.lunchState != NpcLunchState.NORMAL_DUTY) continue
             if (s.nightState != NpcNightState.DAYTIME_NORMAL) continue
             s.isDrivenByDailyLife = true
             s.hasActiveWeapon = false
             val dist = hypot(s.homeX - s.x, s.homeZ - s.z)
-            if (dist > 0.55f) {
-                walkGroundedStep(s, s.homeX, s.homeZ, 2.2f, stepDt)
+            if (dist > 0.58f) {
+                walkWithPedestrianRouteAndCollision(
+                    s = s, targetX = s.homeX, targetZ = s.homeZ, moveSpeed = 2.25f, dt = stepDt,
+                    soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles
+                )
             } else {
                 s.x = s.homeX
                 s.z = s.homeZ
+                s.routeQueue.clear()
                 s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
                 s.yawDeg = lerpAngleDeg(s.yawDeg, s.homeYawDeg, 1f - exp(-7f * stepDt))
                 s.isCurrentlyMoving = false
@@ -523,42 +570,82 @@ class DailySoldierLifeCoordinator {
         }
     }
 
-    private fun walkGroundedStep(
+    /**
+     * Collision-aware pedestrian navigation used across ALL daily life routines:
+     * - Plans wall-avoiding routes via [BaseNavigationGraph.computePedestrianRoute] when distant or target changes.
+     * - Enforces static building/wall/furniture colliders, closed interactive doors, vehicles, and pool basin.
+     * - Automatically recovers stalled NPCs via non-teleport route recalculation.
+     */
+    private fun walkWithPedestrianRouteAndCollision(
         s: NpcSoldier,
         targetX: Float,
         targetZ: Float,
         moveSpeed: Float,
         dt: Float,
+        soldiers: List<NpcSoldier>,
+        staticColliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        vehicles: List<DrivableVehicle>,
         allowSwimmingPool: Boolean = false,
-        allowMosqueDoor: Boolean = false
+        allowMosqueDoor: Boolean = false,
+        doorwayFunnelMode: Boolean = false
     ) {
-        val dx = targetX - s.x
-        val dz = targetZ - s.z
-        val dist = hypot(dx, dz).coerceAtLeast(0.001f)
-        val step = (moveSpeed * dt).coerceAtMost(dist)
-        val nextX = s.x + (dx / dist) * step
-        val nextZ = s.z + (dz / dist) * step
-        if (!allowSwimmingPool && BaseNavigationGraph.isInsideSwimmingPoolWater(nextX, nextZ)) {
-            s.z += if (s.z < WorldExpansionTownsBuilder.SWIMMING_POOL.centerZ) -step else step
-        } else {
-            s.x = nextX
-            s.z = nextZ
+        val prevTarget = npcNavTargets[s.id]
+        val distToTarget = hypot(targetX - s.x, targetZ - s.z)
+        val targetMoved = prevTarget == null || hypot(prevTarget.first - targetX, prevTarget.second - targetZ) > 1.5f
+        if (targetMoved || (s.routeQueue.isEmpty() && distToTarget > 5.0f)) {
+            npcNavTargets[s.id] = targetX to targetZ
+            s.routeQueue.clear()
+            if (distToTarget > 4.5f) {
+                s.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(s.x, s.z, targetX, targetZ, staticColliders))
+            } else {
+                s.routeQueue.addLast(targetX to targetZ)
+            }
         }
-        s.y = if (allowMosqueDoor && BaseExpansionAndMosqueBuilder.isInsideMosqueHall(s.x, s.z)) {
-            BaseExpansionAndMosqueBuilder.MOSQUE_FLOOR_Y
+
+        BaseNavigationGraph.recalculatePedestrianRouteIfStalled(s, targetX, targetZ, dt, 1.8f, staticColliders)
+        val useFunnel = doorwayFunnelMode || distToTarget < 2.8f
+
+        if (s.routeQueue.isNotEmpty()) {
+            BaseNavigationGraph.followRouteWithFullCollision(
+                npc = s,
+                dt = dt,
+                speed = moveSpeed,
+                soldiers = soldiers,
+                colliders = staticColliders,
+                doors = doors,
+                vehicles = vehicles,
+                arrivalRadius = 0.42f,
+                doorwayFunnelMode = useFunnel,
+                isMarching = false,
+                allowPoolWater = allowSwimmingPool
+            )
         } else {
-            BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
+            BaseNavigationGraph.moveNpcWithFullCollision(
+                npc = s,
+                tx = targetX,
+                tz = targetZ,
+                dt = dt,
+                speed = moveSpeed,
+                soldiers = soldiers,
+                colliders = staticColliders,
+                doors = doors,
+                vehicles = vehicles,
+                arrivalRadius = 0.42f,
+                doorwayFunnelMode = useFunnel,
+                isMarching = false,
+                allowPoolWater = allowSwimmingPool
+            )
         }
-        s.yawDeg = lerpAngleDeg(s.yawDeg, (atan2(dx.toDouble(), dz.toDouble()) * 180.0 / PI).toFloat(), 1f - exp(-8f * dt))
-        s.walkPhase += step * 2.55f
-        s.isCurrentlyMoving = true
-        s.speedMps = moveSpeed
+
+        if (allowMosqueDoor && BaseExpansionAndMosqueBuilder.isInsideMosqueHall(s.x, s.z)) {
+            s.y = BaseExpansionAndMosqueBuilder.MOSQUE_FLOOR_Y
+        }
         s.state = NpcState.WALKING
-        HumanoidPose.setLocomotion(s.pose, s.walkPhase, 0.60f, isSprinting = false, isCrouching = false, holdingWeapon = false)
     }
 
     /**
-     * Update 16: Strict permanent 1-to-1 unit-to-facility ownership for all 5 Primary Teams.
+     * Strict permanent 1-to-1 unit-to-facility ownership for all 5 Primary Teams.
      * - INFANTRY (20+1) -> PUSHUPS
      * - COMMANDOS (20+1) -> WEIGHTLIFTING (Dedicated Gymnasium)
      * - FROGMEN (20+1) -> SWIMMING_POOL
@@ -614,7 +701,8 @@ class DailySoldierLifeCoordinator {
         normHour: Float,
         soldiers: List<NpcSoldier>,
         staticColliders: List<AABB>,
-        doors: List<InteractiveDoor>
+        doors: List<InteractiveDoor>,
+        vehicles: List<DrivableVehicle>
     ) {
         val slots = BaseExpansionAndMosqueBuilder.MOSQUE_PRAYER_SLOTS
         val mosqueDoor = doors.firstOrNull { it.id == "door_base_mosque" }
@@ -642,7 +730,14 @@ class DailySoldierLifeCoordinator {
                 ) {
                     s.isDrivenByDailyLife = true
                     mosqueDoor?.isOpen = true
-                    walkGroundedStep(s, BaseExpansionAndMosqueBuilder.MOSQUE_APPROACH_X + 4.5f, BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z, 2.4f, dt, allowMosqueDoor = true)
+                    walkWithPedestrianRouteAndCollision(
+                        s = s,
+                        targetX = BaseExpansionAndMosqueBuilder.MOSQUE_APPROACH_X + 4.5f,
+                        targetZ = BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z,
+                        moveSpeed = 2.4f, dt = dt,
+                        soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                        allowMosqueDoor = true
+                    )
                 }
                 continue
             }
@@ -653,6 +748,7 @@ class DailySoldierLifeCoordinator {
             if (distToSlot < 0.45f) {
                 s.x = slotX
                 s.z = slotZ
+                s.routeQueue.clear()
                 s.y = BaseExpansionAndMosqueBuilder.MOSQUE_FLOOR_Y
                 s.yawDeg = lerpAngleDeg(s.yawDeg, slotYaw, 1f - exp(-8f * dt))
                 s.isCurrentlyMoving = false
@@ -662,12 +758,11 @@ class DailySoldierLifeCoordinator {
                 prayingNow++
             } else {
                 val insideHall = BaseExpansionAndMosqueBuilder.isInsideMosqueHall(s.x, s.z)
-                val nearDoor = hypot(s.x - BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_X, s.z - BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z) < 5.0f
+                val distDoor = hypot(s.x - BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_X, s.z - BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z)
+                val nearDoor = distDoor < 6.0f
                 if (!insideHall && nearDoor) {
                     mosqueDoor?.isOpen = true
-                    if (mosqueDoor != null && mosqueDoor.openFraction < 0.40f &&
-                        hypot(s.x - BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_X, s.z - BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z) < 1.8f
-                    ) {
+                    if (mosqueDoor != null && mosqueDoor.openFraction < 0.40f && distDoor < 1.8f) {
                         s.isCurrentlyMoving = false
                         s.speedMps = 0f
                         s.state = NpcState.IDLE
@@ -675,9 +770,27 @@ class DailySoldierLifeCoordinator {
                         continue
                     }
                 }
-                val targetX = if (insideHall) slotX else BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_X - 0.65f
-                val targetZ = if (insideHall) slotZ else BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z
-                walkGroundedStep(s, targetX, targetZ, 2.75f, dt, allowMosqueDoor = true)
+                val doorCleared = mosqueDoor == null || !mosqueDoor.blocksMovement()
+                if (insideHall || (distDoor < 2.6f && doorCleared)) {
+                    s.routeQueue.clear()
+                    BaseNavigationGraph.moveNpcWithFullCollision(
+                        npc = s, tx = slotX, tz = slotZ, dt = dt, speed = 2.85f,
+                        soldiers = soldiers, colliders = staticColliders, doors = doors, vehicles = vehicles,
+                        arrivalRadius = 0.40f, doorwayFunnelMode = true, allowPoolWater = false
+                    )
+                    if (BaseExpansionAndMosqueBuilder.isInsideMosqueHall(s.x, s.z)) {
+                        s.y = BaseExpansionAndMosqueBuilder.MOSQUE_FLOOR_Y
+                    }
+                    s.state = NpcState.WALKING
+                } else {
+                    val targetX = BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_X - 1.35f
+                    val targetZ = BaseExpansionAndMosqueBuilder.MOSQUE_DOOR_Z
+                    walkWithPedestrianRouteAndCollision(
+                        s = s, targetX = targetX, targetZ = targetZ, moveSpeed = 3.05f, dt = dt,
+                        soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                        allowMosqueDoor = true, doorwayFunnelMode = nearDoor
+                    )
+                }
             }
         }
         activePrayerParticipantsCount = prayingNow
@@ -687,7 +800,8 @@ class DailySoldierLifeCoordinator {
         dt: Float,
         soldiers: List<NpcSoldier>,
         staticColliders: List<AABB>,
-        doors: List<InteractiveDoor>
+        doors: List<InteractiveDoor>,
+        vehicles: List<DrivableVehicle>
     ) {
         val restSeats = BaseExpansionAndMosqueBuilder.REST_HALL_SEAT_SLOTS
         val restDoor = doors.firstOrNull { it.id == "door_soldier_rest_hall" }
@@ -701,7 +815,7 @@ class DailySoldierLifeCoordinator {
 
             val seatIdx = restSeatAssignments[s.id]
             if (seatIdx == null) {
-                // Overflow primary/support soldiers rest neatly near their own barracks courtyard without blocking doors
+                // Overflow primary soldiers rest neatly near their own barracks courtyard without blocking doors
                 if (s.unitId.isPrimaryTeam) {
                     val b = UnitBarracksRegistry.assignmentFor(s.unitId)
                     val memberOff = (s.id.hashCode() and 7) - 3.5f
@@ -709,10 +823,14 @@ class DailySoldierLifeCoordinator {
                     val restZ = b.assemblyOriginZ
                     s.isDrivenByDailyLife = true
                     if (hypot(restX - s.x, restZ - s.z) > 0.65f) {
-                        walkGroundedStep(s, restX, restZ, 2.25f, dt)
+                        walkWithPedestrianRouteAndCollision(
+                            s = s, targetX = restX, targetZ = restZ, moveSpeed = 2.25f, dt = dt,
+                            soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles
+                        )
                     } else {
                         s.x = restX
                         s.z = restZ
+                        s.routeQueue.clear()
                         s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
                         s.isCurrentlyMoving = false
                         s.speedMps = 0f
@@ -733,6 +851,7 @@ class DailySoldierLifeCoordinator {
             if (distToSeat < 0.52f) {
                 s.x = seatX
                 s.z = seatZ
+                s.routeQueue.clear()
                 s.y = if (seatIsIndoor) BaseExpansionAndMosqueBuilder.REST_HALL_FLOOR_Y else BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
                 s.yawDeg = lerpAngleDeg(s.yawDeg, seatYaw, 1f - exp(-8f * dt))
                 s.isCurrentlyMoving = false
@@ -752,7 +871,10 @@ class DailySoldierLifeCoordinator {
                     targetX = seatX
                     targetZ = seatZ
                 }
-                walkGroundedStep(s, targetX, targetZ, 2.35f, dt)
+                walkWithPedestrianRouteAndCollision(
+                    s = s, targetX = targetX, targetZ = targetZ, moveSpeed = 2.35f, dt = dt,
+                    soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles
+                )
                 if (BaseExpansionAndMosqueBuilder.isInsideRestHall(s.x, s.z)) {
                     s.y = BaseExpansionAndMosqueBuilder.REST_HALL_FLOOR_Y
                 }
@@ -763,7 +885,8 @@ class DailySoldierLifeCoordinator {
 
     /**
      * Computes exact non-overlapping facility training coordinates for all 20 soldiers + 1 commander
-     * inside each of the 5 physically separated exclusive team training facilities.
+     * inside each of the 5 physically separated exclusive team training facilities, 100% aligned
+     * with scene geometry and clear of every equipment collider.
      */
     fun computeTrainingTarget(
         group: TrainingGroupType,
@@ -785,15 +908,15 @@ class DailySoldierLifeCoordinator {
             }
             TrainingGroupType.WEIGHTLIFTING -> {
                 // Exclusive Commandos Dedicated Gymnasium (X: -108..-64, Z: 56..72.5)
-                // 2 rows x 10 stations = 20 spacious weightlifting/gym stations + commander at north center
+                // 2 rows x 10 stations strictly in the clear central aisle between north racks (Z=61.7) & south racks (Z=67.9)!
                 val gx = WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_X // -86.0f
                 val gz = WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_Z // 64.5f
-                if (isLeader) Triple(gx, gz - 6.2f, 0f)
+                if (isLeader) Triple(gx, gz - 5.2f, 0f)
                 else {
                     val row = safeSlot / 10
                     val col = safeSlot % 10
                     val sx = gx - 16.2f + col * 3.6f
-                    val sz = if (row == 0) gz - 2.8f else gz + 3.0f
+                    val sz = if (row == 0) gz - 1.55f else gz + 1.95f
                     Triple(sx, sz, if (row == 0) 180f else 0f)
                 }
             }
@@ -814,13 +937,13 @@ class DailySoldierLifeCoordinator {
             }
             TrainingGroupType.FICTIONAL_TARGET_RANGE -> {
                 // Exclusive Marksmanship Shooting-Training Facility (X: -129..-112, Z: 75.5..104.5)
-                // 2 staggered firing lines (10 lanes each = 20 soldiers) facing West (-90 deg) toward paper/steel targets
-                if (isLeader) Triple(-112.6f, 89.5f, -90f)
+                // 10 aligned target lanes (Z = 79.4 + lane*2.35) with 2 firing rows strictly BEHIND the yellow firing line (X = -116.2)!
+                if (isLeader) Triple(-112.5f, 89.5f, -90f)
                 else {
-                    val line = safeSlot / 10 // 0 = front firing line (-114.2), 1 = rear firing line (-116.2)
+                    val line = safeSlot / 10 // 0 = front firing line (-115.0), 1 = rear firing line (-113.4)
                     val lane = safeSlot % 10
-                    val fx = if (line == 0) -114.2f else -116.2f
-                    val fz = 77.6f + lane * 2.68f
+                    val fx = if (line == 0) -115.0f else -113.4f
+                    val fz = 79.4f + lane * 2.35f
                     Triple(fx, fz, -90f)
                 }
             }

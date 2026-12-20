@@ -23,15 +23,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ExitToApp
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Cloud
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Gamepad
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -92,7 +98,11 @@ fun PauseMenuOverlay(
     onExitApp: () -> Unit,
     modifier: Modifier = Modifier,
     onOpenCommanderOps: () -> Unit = {},
-    onToggleAudioMute: () -> Unit = {}
+    onToggleAudioMute: () -> Unit = {},
+    onResetCamera: () -> Unit = {},
+    onToggleHud: () -> Unit = {},
+    onOpenSectors: () -> Unit = {},
+    onOpenTacticalMap: () -> Unit = {}
 ) {
     val strings = LocalAppStrings.current
     val u12 = remember(strings.language) { Update12Strings.forLanguage(strings.language) }
@@ -327,6 +337,83 @@ fun PauseMenuOverlay(
                                     testTag = "pause_opt_commander",
                                     onClick = onOpenCommanderOps,
                                     modifier = Modifier.weight(0.75f)
+                                )
+                            }
+
+                            HorizontalDivider(color = TacticalBorder.copy(alpha = 0.6f))
+
+                            Text(
+                                text = if (isAr) "أدوات سريعة للتكتيك والواجهة" else "QUICK TACTICAL & HUD TOOLS",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = TacticalCyan
+                            )
+
+                            // Row 5: SECTORS | FULL TACTICAL MAP
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                PauseOptionCard(
+                                    label = strings.btnSectors,
+                                    icon = Icons.Filled.Explore,
+                                    accent = TacticalCyan,
+                                    testTag = "pause_opt_sectors",
+                                    onClick = onOpenSectors,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PauseOptionCard(
+                                    label = strings.u11.mapTitle,
+                                    icon = Icons.Filled.Map,
+                                    accent = DesertGold,
+                                    testTag = "pause_opt_tactical_map",
+                                    onClick = onOpenTacticalMap,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+
+                            // Row 6: RESET CAMERA | HIDE HUD | AUDIO MUTE
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                PauseOptionCard(
+                                    label = if (isAr) "إعادة ضبط الكاميرا" else "Reset Camera",
+                                    icon = Icons.Filled.RestartAlt,
+                                    accent = TacticalCyan,
+                                    testTag = "pause_opt_reset_camera",
+                                    onClick = {
+                                        onResetCamera()
+                                        onContinue()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PauseOptionCard(
+                                    label = if (isAr) "إخفاء الواجهة" else "Hide HUD",
+                                    icon = Icons.Filled.VisibilityOff,
+                                    accent = TacticalTextPrimary,
+                                    testTag = "pause_opt_hide_hud",
+                                    onClick = {
+                                        onContinue()
+                                        onToggleHud()
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                                PauseOptionCard(
+                                    label = if (uiState.isAudioMuted) {
+                                        strings.menu.settingsAudioMuted
+                                    } else {
+                                        strings.menu.settingsAudioOn
+                                    },
+                                    icon = if (uiState.isAudioMuted) {
+                                        Icons.AutoMirrored.Filled.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Filled.VolumeUp
+                                    },
+                                    accent = if (uiState.isAudioMuted) TacticalAlert else TacticalOlive,
+                                    testTag = "pause_opt_audio_mute",
+                                    onClick = onToggleAudioMute,
+                                    modifier = Modifier.weight(1f)
                                 )
                             }
                         }

@@ -131,15 +131,8 @@ object ControlRoomDynamicFeed {
         }
     }
 
-    private fun periodLabel(period: WorldTimePeriod, isAr: Boolean): String = when (period) {
-        WorldTimePeriod.EARLY_MORNING -> if (isAr) "الفجر" else "EARLY MORNING"
-        WorldTimePeriod.MORNING -> if (isAr) "الصباح" else "MORNING"
-        WorldTimePeriod.NOON -> if (isAr) "الظهيرة" else "NOON"
-        WorldTimePeriod.AFTERNOON -> if (isAr) "العصر" else "AFTERNOON"
-        WorldTimePeriod.SUNSET -> if (isAr) "الغروب" else "SUNSET"
-        WorldTimePeriod.EVENING -> if (isAr) "المساء" else "EVENING"
-        WorldTimePeriod.NIGHT -> if (isAr) "الليل" else "NIGHT"
-    }
+    private fun periodLabel(period: WorldTimePeriod, isAr: Boolean): String =
+        if (isAr) period.labelAr else period.labelEn.uppercase(java.util.Locale.US)
 
     /**
      * Update 14 Part 2 §6: Fictional Radar-Style Command HQ Wall Display (animated circular sweep,

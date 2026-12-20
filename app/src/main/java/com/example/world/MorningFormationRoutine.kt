@@ -182,7 +182,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_INFANTRY,
             commanderUniform = SoldierAppearance.UNIT_INFANTRY_CMD,
             activityZoneId = "training_infantry_pushups",
-            dutyDestX = -51.5f, dutyDestZ = 88.0f
+            dutyDestX = -56.5f, dutyDestZ = 84.0f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.COMMANDOS,
@@ -198,7 +198,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_COMMANDOS,
             commanderUniform = SoldierAppearance.UNIT_COMMANDOS_CMD,
             activityZoneId = "training_commandos_gym",
-            dutyDestX = -86.0f, dutyDestZ = 64.5f
+            dutyDestX = -91.0f, dutyDestZ = 56.5f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.FROGMEN,
@@ -214,7 +214,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_FROGMEN,
             commanderUniform = SoldierAppearance.UNIT_FROGMEN_CMD,
             activityZoneId = "training_frogmen_pool",
-            dutyDestX = -156.5f, dutyDestZ = 84.0f
+            dutyDestX = -152.0f, dutyDestZ = 84.0f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.MARKSMANSHIP,
@@ -230,7 +230,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_MARKSMANSHIP,
             commanderUniform = SoldierAppearance.UNIT_MARKSMANSHIP_CMD,
             activityZoneId = "training_marksmanship_range",
-            dutyDestX = -114.6f, dutyDestZ = 89.5f
+            dutyDestX = -111.5f, dutyDestZ = 89.5f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.ENDURANCE,
@@ -246,7 +246,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_ENDURANCE,
             commanderUniform = SoldierAppearance.UNIT_ENDURANCE_CMD,
             activityZoneId = "training_endurance_track",
-            dutyDestX = -84.0f, dutyDestZ = 80.5f
+            dutyDestX = -86.0f, dutyDestZ = 80.5f
         ),
         // === 5 SUPPORT UNITS (10 personnel + 1 commander each = 11) ===
         UnitBarracksAssignment(
@@ -263,7 +263,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_MAINTENANCE,
             commanderUniform = SoldierAppearance.UNIT_MAINTENANCE_CMD,
             activityZoneId = "workplace_mechanical_workshop",
-            dutyDestX = 104.0f, dutyDestZ = 22.0f
+            dutyDestX = 102.0f, dutyDestZ = 22.0f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.MEDICAL,
@@ -279,7 +279,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_MEDICAL,
             commanderUniform = SoldierAppearance.UNIT_MEDICAL_CMD,
             activityZoneId = "workplace_military_hospital",
-            dutyDestX = 64.0f, dutyDestZ = 67.0f
+            dutyDestX = 64.0f, dutyDestZ = 59.5f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.KITCHEN,
@@ -295,7 +295,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_KITCHEN,
             commanderUniform = SoldierAppearance.UNIT_KITCHEN_CMD,
             activityZoneId = "workplace_restaurant_kitchen",
-            dutyDestX = 102.0f, dutyDestZ = 71.0f
+            dutyDestX = 102.0f, dutyDestZ = 60.0f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.NIGHT_SECURITY,
@@ -311,7 +311,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_NIGHT_SECURITY,
             commanderUniform = SoldierAppearance.UNIT_NIGHT_SECURITY_CMD,
             activityZoneId = "workplace_security_barracks_day_rest",
-            dutyDestX = -124.2f, dutyDestZ = 3.5f
+            dutyDestX = -120.8f, dutyDestZ = 3.5f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.BALLISTIC,
@@ -327,7 +327,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_BALLISTIC,
             commanderUniform = SoldierAppearance.UNIT_BALLISTIC_CMD,
             activityZoneId = "workplace_ballistic_facility",
-            dutyDestX = 70.0f, dutyDestZ = -66.0f
+            dutyDestX = 70.0f, dutyDestZ = -56.0f
         )
     ).associateBy { it.unit }
 
@@ -478,8 +478,10 @@ class MorningFormationCoordinator {
     companion object {
         const val AUTO_DISMISS_TIMEOUT_SEC = 180.0f // Exact 3 minutes real elapsed time for manual summon
         const val COMMANDER_SPEECH_DURATION_SEC = 180.0f // Morning Parade briefing duration
-        const val DISCIPLINED_MARCH_SPEED_MPS = 2.05f // Disciplined military march (NOT running!)
-        const val BARRACKS_ASSEMBLY_SPEED_MPS = 1.95f
+        const val INTER_UNIT_RELEASE_DELAY_SEC = 3.0f // Mandatory 3.0s pause after 100% unit arrival & validation
+        const val DISCIPLINED_MARCH_SPEED_MPS = 2.12f // Disciplined military quick-time march (strictly <= 2.15 m/s)
+        const val POST_PARADE_DEPLOY_SPEED_MPS = 2.45f // Brisk post-parade deployment pace to training & workplaces
+        const val BARRACKS_ASSEMBLY_SPEED_MPS = 2.00f
         const val PLATFORM_TOP_Y = 1.05f
         const val PLATFORM_SPEECH_X = 0.0f
         const val PLATFORM_SPEECH_Z = 6.75f
@@ -552,22 +554,23 @@ class MorningFormationCoordinator {
     private val unitValidationResults = HashMap<BaseUnitId, UnitFormationValidationResult>()
     private var activeDismissalUnitIndex: Int = 0
     private var dismissalUnitElapsedSec: Float = 0f
+    private var dismissalReleaseDelayTimerSec: Float = 0f
     private val dismissedCompletedUnits = LinkedHashSet<BaseUnitId>()
     private val arrivalValidatedUnits = LinkedHashSet<BaseUnitId>()
     private val arrivalOrderHistory = ArrayList<BaseUnitId>()
     private val departureOrderHistory = ArrayList<BaseUnitId>()
     private var morningCycleCompletedToday: Boolean = false
 
-    // Manual summon sequential marching state (uses exact same 1..10 sequential rules!)
+    // Manual summon sequential marching state (uses exact same 1..10 sequential rules + 3.0s release delay!)
     private var manualSummonActiveUnitIndex: Int = 0
     private var manualSummonOrderedUnits: List<BaseUnitId> = emptyList()
     private var manualSummonElapsedSec: Float = 0f
+    private var manualSummonDelayTimerSec: Float = 0f
 
     private var manualOverrideTimer: Float = 0f
     private val assignedSlots = HashMap<String, FormationSlot>()
     private val twoColumnTargets = HashMap<String, Pair<Float, Float>>()
     private val targetPose = HumanoidPose()
-    private val pushScratch = FloatArray(2)
 
     init {
         for (u in BaseUnitId.entries) {
@@ -743,6 +746,7 @@ class MorningFormationCoordinator {
             manualSummonOrderedUnits = summonedUnits.sortedBy { UnitBarracksRegistry.assignmentFor(it).marchOrderIndex }
             manualSummonActiveUnitIndex = 0
             manualSummonElapsedSec = 0f
+            manualSummonDelayTimerSec = 0f
         }
         if (phase == FormationPhase.INACTIVE || phase == FormationPhase.DISPERSING) {
             phase = FormationPhase.GATHERING
@@ -987,7 +991,7 @@ class MorningFormationCoordinator {
                     val dest = dutyDestinationFor(npc)
                     val reached = moveNpcSafelyWithRoute(
                         npc, dest.first, dest.second, DISCIPLINED_MARCH_SPEED_MPS,
-                        clampedDt, colliders, doors, vehicles, isMarching = true
+                        clampedDt, soldiers, colliders, doors, vehicles, isMarching = true
                     )
                     if (reached) {
                         npc.formationState = NpcFormationState.NORMAL_DUTY
@@ -1046,7 +1050,7 @@ class MorningFormationCoordinator {
                 if (npc.unitId == activeUnit) activeUnitTotal++
                 val reached = moveNpcSafelyWithRoute(
                     npc, slot.x, slot.z, DISCIPLINED_MARCH_SPEED_MPS,
-                    clampedDt, colliders, doors, vehicles, isMarching = true
+                    clampedDt, soldiers, colliders, doors, vehicles, isMarching = true
                 )
                 if (reached) {
                     npc.formationState = NpcFormationState.STANDING_FORMATION
@@ -1072,24 +1076,35 @@ class MorningFormationCoordinator {
                 }
             }
 
-            if (activeUnit != null && ((activeUnitTotal > 0 && activeUnitArrived >= activeUnitTotal) || manualSummonElapsedSec >= 85f)) {
-                if (manualSummonElapsedSec >= 85f) {
-                    settleUnitOntoValidatedSlots(activeUnit, soldiers)
-                }
-                unitStates[activeUnit] = SequentialFormationState.FORMATION_COMPLETE
-                manualSummonActiveUnitIndex++
-                manualSummonElapsedSec = 0f
-                val nextSummon = manualSummonOrderedUnits.getOrNull(manualSummonActiveUnitIndex)
-                if (nextSummon != null) {
-                    for (npc in soldiers) {
-                        val slot = assignedSlots[npc.id] ?: continue
-                        if (slot.unitId == nextSummon) {
-                            npc.formationState = NpcFormationState.WALKING_TO_PARADE
-                            npc.routeQueue.clear()
-                            npc.routeQueue.addAll(computeFrontParadeMarchRoute(npc.x, npc.z, slot.x, slot.z))
+            // Wait for 100% physical arrival + real validation + mandatory 3.0s release delay (ZERO teleport!)
+            val activeUnitReady = activeUnit != null &&
+                activeUnitTotal > 0 &&
+                activeUnitArrived >= activeUnitTotal &&
+                validateUnitOnParade(activeUnit, soldiers).isValid
+
+            if (activeUnit != null && activeUnitReady) {
+                unitStates[activeUnit] = SequentialFormationState.FORMATION_VALIDATION
+                manualSummonDelayTimerSec += clampedDt
+                val hasNextSummon = manualSummonActiveUnitIndex + 1 < manualSummonOrderedUnits.size
+                if (!hasNextSummon || manualSummonDelayTimerSec >= INTER_UNIT_RELEASE_DELAY_SEC) {
+                    unitStates[activeUnit] = SequentialFormationState.FORMATION_COMPLETE
+                    manualSummonActiveUnitIndex++
+                    manualSummonElapsedSec = 0f
+                    manualSummonDelayTimerSec = 0f
+                    val nextSummon = manualSummonOrderedUnits.getOrNull(manualSummonActiveUnitIndex)
+                    if (nextSummon != null) {
+                        for (npc in soldiers) {
+                            val slot = assignedSlots[npc.id] ?: continue
+                            if (slot.unitId == nextSummon) {
+                                npc.formationState = NpcFormationState.WALKING_TO_PARADE
+                                npc.routeQueue.clear()
+                                npc.routeQueue.addAll(computeFrontParadeMarchRoute(npc.x, npc.z, slot.x, slot.z, colliders))
+                            }
                         }
                     }
                 }
+            } else {
+                manualSummonDelayTimerSec = 0f
             }
 
             presentCount = arrivedTotal
@@ -1103,23 +1118,20 @@ class MorningFormationCoordinator {
         }
 
         // === AUTOMATIC DAILY MORNING FORMATION & STRICT 1..10 SEQUENTIAL DEPARTURE ===
-        if (!isMorningWindow && manualOverrideTimer <= 0f && phase == FormationPhase.INACTIVE) {
-            if (isNightTime) {
-                morningCycleCompletedToday = false
-                if (sequentialState != SequentialFormationState.INACTIVE) {
-                    sequentialState = SequentialFormationState.INACTIVE
-                    for (u in BaseUnitId.entries) unitStates[u] = SequentialFormationState.INACTIVE
-                }
-            }
-        }
-
-        val shouldRun = !isNightTime && ((isMorningWindow && !morningCycleCompletedToday) || manualOverrideTimer > 0f)
-        if (!shouldRun) {
+        if (isNightTime) {
+            morningCycleCompletedToday = false
             if (phase != FormationPhase.INACTIVE && phase != FormationPhase.DISPERSING) {
-                beginSequentialFormationDismissal(soldiers)
+                beginSequentialFormationDismissal(soldiers, colliders)
+            } else if (phase == FormationPhase.INACTIVE && sequentialState != SequentialFormationState.INACTIVE) {
+                sequentialState = SequentialFormationState.INACTIVE
+                for (u in BaseUnitId.entries) unitStates[u] = SequentialFormationState.INACTIVE
             }
-        } else if (phase == FormationPhase.INACTIVE) {
-            startFreshMorningSequence(soldiers, colliders)
+        } else {
+            // Once a morning formation starts, NEVER abort mid-march when isMorningWindow closes at 08:15!
+            val shouldStart = (isMorningWindow && !morningCycleCompletedToday) || manualOverrideTimer > 0f
+            if (shouldStart && phase == FormationPhase.INACTIVE) {
+                startFreshMorningSequence(soldiers, colliders)
+            }
         }
 
         if (phase == FormationPhase.INACTIVE) {
@@ -1170,6 +1182,9 @@ class MorningFormationCoordinator {
         unitValidationResults.clear()
         activeDismissalUnitIndex = 0
         dismissalUnitElapsedSec = 0f
+        dismissalReleaseDelayTimerSec = 0f
+        manualSummonDelayTimerSec = 0f
+        BaseNavigationGraph.resetAllStallTrackers()
         for (u in BaseUnitId.entries) {
             unitStates[u] = SequentialFormationState.ASSEMBLING_AT_BARRACKS
         }
@@ -1203,7 +1218,7 @@ class MorningFormationCoordinator {
             val colPos = twoColumnTargets[npc.id] ?: continue
             val reached = moveNpcSafelyWithRoute(
                 npc, colPos.first, colPos.second, BARRACKS_ASSEMBLY_SPEED_MPS,
-                clampedDt, colliders, doors, vehicles, isMarching = true
+                clampedDt, soldiers, colliders, doors, vehicles, isMarching = true
             )
             if (reached) {
                 npc.formationState = NpcFormationState.ASSEMBLING_TWO_COLUMNS
@@ -1231,24 +1246,29 @@ class MorningFormationCoordinator {
             }
         }
 
+        val firstOrderedUnit = UnitBarracksRegistry.orderedUnits().firstOrNull { (unitTotals[it] ?: 0) > 0 }
+        val firstUnitReadyAtBarracks = firstOrderedUnit != null && firstOrderedUnit in assembledBarracksUnits
         val allUnitsReadyAtBarracks = unitTotals.isNotEmpty() && assembledBarracksUnits.size >= unitTotals.size
-        currentStage = if (assembledAtBarracks > totalExpected / 3) {
+        currentStage = if (assembledAtBarracks > totalExpected / 3 || firstUnitReadyAtBarracks) {
             MorningFormationStage.STAGE_B_TWO_COLUMN_ASSEMBLY
         } else {
             MorningFormationStage.STAGE_A_EXIT_BARRACKS
         }
-        sequentialState = if (allUnitsReadyAtBarracks) {
+        sequentialState = if (firstUnitReadyAtBarracks) {
             SequentialFormationState.ASSEMBLY_VALIDATION
         } else {
             SequentialFormationState.ASSEMBLING_AT_BARRACKS
         }
 
-        if (allUnitsReadyAtBarracks) {
+        if (firstUnitReadyAtBarracks) {
             waitingAllUnitsHoldSec += clampedDt
+        } else {
+            waitingAllUnitsHoldSec = 0f
         }
 
-        val readyToReleaseFirstUnit = (allUnitsReadyAtBarracks && waitingAllUnitsHoldSec >= 0.45f) ||
-            (phaseTimerSec >= 80.0f && totalExpected > 0)
+        // Release Unit #1 once Unit #1 is 100% physically assembled outside Barracks 1;
+        // Units 2..10 continue assembling simultaneously outside their own barracks while waiting for their turn!
+        val readyToReleaseFirstUnit = (allUnitsReadyAtBarracks || firstUnitReadyAtBarracks) && waitingAllUnitsHoldSec >= 0.45f
 
         if (readyToReleaseFirstUnit) {
             phase = FormationPhase.GATHERING
@@ -1281,7 +1301,7 @@ class MorningFormationCoordinator {
                     if (slot.unitId == firstUnit) {
                         npc.formationState = NpcFormationState.WALKING_TO_PARADE
                         npc.scheduleState = SequentialFormationState.MARCHING_TO_PARADE
-                        npc.routeQueue.addAll(computeFrontParadeMarchRoute(npc.x, npc.z, slot.x, slot.z))
+                        npc.routeQueue.addAll(computeFrontParadeMarchRoute(npc.x, npc.z, slot.x, slot.z, colliders))
                     } else {
                         npc.formationState = NpcFormationState.ASSEMBLING_TWO_COLUMNS
                         npc.scheduleState = SequentialFormationState.WAITING_FOR_PREVIOUS_UNIT
@@ -1325,15 +1345,23 @@ class MorningFormationCoordinator {
             val uIdx = orderedActiveUnits.indexOf(u)
 
             // STRICT SEQUENTIAL RULE: Hold Units k+1..10 cleanly in 2-row assembly outside own barracks!
+            // If a later unit is still finishing its exterior assembly outside its own barracks, let it finish walking there.
             if (uIdx > activeSequentialUnitIndex) {
                 npc.formationState = NpcFormationState.ASSEMBLING_TWO_COLUMNS
                 npc.scheduleState = SequentialFormationState.WAITING_FOR_PREVIOUS_UNIT
                 unitStates[u] = SequentialFormationState.WAITING_FOR_PREVIOUS_UNIT
-                npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
-                val assign = UnitBarracksRegistry.assignmentFor(u)
-                npc.yawDeg = lerpAngle(npc.yawDeg, assign.assemblyFacingYawDeg, 1f - exp(-8f * clampedDt))
-                HumanoidPose.setAttention(targetPose, worldTime, npc.phaseOffset, holdingWeapon = false)
-                npc.pose.blendTowards(targetPose, 1f - exp(-9f * clampedDt))
+                val colPos = twoColumnTargets[npc.id]
+                val atAssembly = colPos == null || moveNpcSafelyWithRoute(
+                    npc, colPos.first, colPos.second, BARRACKS_ASSEMBLY_SPEED_MPS,
+                    clampedDt, soldiers, colliders, doors, vehicles, isMarching = true
+                )
+                if (atAssembly) {
+                    npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
+                    val assign = UnitBarracksRegistry.assignmentFor(u)
+                    npc.yawDeg = lerpAngle(npc.yawDeg, assign.assemblyFacingYawDeg, 1f - exp(-8f * clampedDt))
+                    HumanoidPose.setAttention(targetPose, worldTime, npc.phaseOffset, holdingWeapon = false)
+                    npc.pose.blendTowards(targetPose, 1f - exp(-9f * clampedDt))
+                }
                 continue
             }
 
@@ -1356,7 +1384,7 @@ class MorningFormationCoordinator {
             if (u == currentUnit) currentUnitMembers++
             val reached = moveNpcSafelyWithRoute(
                 npc, slot.x, slot.z, DISCIPLINED_MARCH_SPEED_MPS,
-                clampedDt, colliders, doors, vehicles, isMarching = true
+                clampedDt, soldiers, colliders, doors, vehicles, isMarching = true
             )
             if (reached) {
                 npc.formationState = NpcFormationState.STANDING_FORMATION
@@ -1369,7 +1397,7 @@ class MorningFormationCoordinator {
                 arrivedTotal++
                 if (u == currentUnit) {
                     currentUnitArrived++
-                    val yawErr = abs(((slot.yawDeg - npc.yawDeg + 540f) % 360f) - 180f)
+                    val yawErr = abs(BaseNavigationGraph.shortestAngleDiffDeg(npc.yawDeg, slot.yawDeg))
                     if (yawErr < 14f) currentUnitAligned++
                 }
             } else {
@@ -1380,33 +1408,29 @@ class MorningFormationCoordinator {
         presentCount = arrivedTotal
         expectedCount = total
 
+        // STRICT SEQUENTIAL VALIDATION: Wait until EVERY member physically occupies and aligns on their slot (ZERO teleport!)
         val allMembersAtPositions = currentUnit != null && currentUnitMembers > 0 && currentUnitArrived >= currentUnitMembers
         val allMembersAligned = allMembersAtPositions && currentUnitAligned >= currentUnitMembers
-        val stallGuardTriggered = currentUnit != null && sequentialUnitElapsedSec >= 110.0f
+        val validationPassed = currentUnit != null && allMembersAligned && validateUnitOnParade(currentUnit, soldiers).isValid
 
         when {
-            allMembersAligned || stallGuardTriggered -> {
+            validationPassed -> {
                 val unit = currentUnit
-                if (stallGuardTriggered) {
-                    settleUnitOntoValidatedSlots(unit, soldiers)
-                }
-                val validation = validateUnitOnParade(unit, soldiers)
-                if (!validation.isValid) {
-                    settleUnitOntoValidatedSlots(unit, soldiers)
-                    validateUnitOnParade(unit, soldiers)
-                }
                 unitStates[unit] = SequentialFormationState.FORMATION_VALIDATION
+                if (validatedParadeUnits.add(unit)) {
+                    if (unit !in arrivalOrderHistory) {
+                        arrivalOrderHistory.add(unit)
+                    }
+                    completedUnitsOnParadeCount = validatedParadeUnits.size
+                }
                 if (sequentialState != SequentialFormationState.FORMATION_VALIDATION) {
                     sequentialState = SequentialFormationState.FORMATION_VALIDATION
                     unitReleaseCadenceTimerSec = 0f
                 } else {
                     unitReleaseCadenceTimerSec += clampedDt
-                    if (unitReleaseCadenceTimerSec >= 0.35f) {
-                        validatedParadeUnits.add(unit)
-                        if (unit !in arrivalOrderHistory) {
-                            arrivalOrderHistory.add(unit)
-                        }
-                        completedUnitsOnParadeCount = validatedParadeUnits.size
+                    val hasNextUnit = activeSequentialUnitIndex + 1 < orderedActiveUnits.size
+                    val requiredDelay = if (hasNextUnit) INTER_UNIT_RELEASE_DELAY_SEC else 0.5f
+                    if (unitReleaseCadenceTimerSec >= requiredDelay) {
                         activeSequentialUnitIndex++
                         sequentialUnitElapsedSec = 0f
                         unitReleaseCadenceTimerSec = 0f
@@ -1422,7 +1446,7 @@ class MorningFormationCoordinator {
                                     npc.formationState = NpcFormationState.WALKING_TO_PARADE
                                     npc.scheduleState = SequentialFormationState.MARCHING_TO_PARADE
                                     npc.routeQueue.clear()
-                                    npc.routeQueue.addAll(computeFrontParadeMarchRoute(npc.x, npc.z, slot.x, slot.z))
+                                    npc.routeQueue.addAll(computeFrontParadeMarchRoute(npc.x, npc.z, slot.x, slot.z, colliders))
                                 }
                             }
                         }
@@ -1432,10 +1456,12 @@ class MorningFormationCoordinator {
             allMembersAtPositions -> {
                 sequentialState = SequentialFormationState.ALIGNING_AT_PARADE
                 unitStates[currentUnit] = SequentialFormationState.ALIGNING_AT_PARADE
+                unitReleaseCadenceTimerSec = 0f
             }
             else -> {
                 sequentialState = SequentialFormationState.MARCHING_TO_PARADE
                 if (currentUnit != null) unitStates[currentUnit] = SequentialFormationState.MARCHING_TO_PARADE
+                unitReleaseCadenceTimerSec = 0f
             }
         }
 
@@ -1479,7 +1505,7 @@ class MorningFormationCoordinator {
             npc.hasActiveWeapon = false
             val dist = hypot(npc.x - slot.x, npc.z - slot.z)
             if (dist > 0.48f) {
-                moveNpcSafelyWithRoute(npc, slot.x, slot.z, DISCIPLINED_MARCH_SPEED_MPS, clampedDt, colliders, doors, vehicles, isMarching = true)
+                moveNpcSafelyWithRoute(npc, slot.x, slot.z, DISCIPLINED_MARCH_SPEED_MPS, clampedDt, soldiers, colliders, doors, vehicles, isMarching = true)
             } else {
                 arrived++
                 npc.formationState = NpcFormationState.STANDING_FORMATION
@@ -1522,7 +1548,7 @@ class MorningFormationCoordinator {
                 subordinateCommanderState = SubordinateCommanderState.AT_GROUND_LEVEL
                 morningCycleCompletedToday = true
                 completedFormationCyclesCount++
-                beginSequentialFormationDismissal(soldiers)
+                beginSequentialFormationDismissal(soldiers, colliders)
             }
         }
 
@@ -1582,10 +1608,11 @@ class MorningFormationCoordinator {
             if (npc.unitId == currentDismissUnit) currentDismissMembers++
             val dest = dutyDestinationFor(npc)
             val reached = moveNpcSafelyWithRoute(
-                npc, dest.first, dest.second, DISCIPLINED_MARCH_SPEED_MPS,
-                clampedDt, colliders, doors, vehicles, isMarching = true
+                npc, dest.first, dest.second, POST_PARADE_DEPLOY_SPEED_MPS,
+                clampedDt, soldiers, colliders, doors, vehicles, isMarching = true
             )
-            if (reached) {
+            val arrivedAtDestZone = reached || (npc.routeQueue.size <= 1 && hypot(dest.first - npc.x, dest.second - npc.z) < 1.25f)
+            if (arrivedAtDestZone) {
                 npc.formationState = NpcFormationState.NORMAL_DUTY
                 npc.scheduleState = SequentialFormationState.TRAINING_ACTIVE
                 npc.routeQueue.clear()
@@ -1602,59 +1629,51 @@ class MorningFormationCoordinator {
             }
         }
 
-        // Real Arrival Validation: Wait until EVERY member of currentDismissUnit has arrived at its destination
-        // (with 135s emergency stall safeguard ONLY if obstructed by player vehicle)
+        // Real Arrival Validation: Wait until EVERY member of currentDismissUnit physically reaches its destination
+        // (ZERO teleportation!) + mandatory 3.0s release delay before releasing the next unit.
         val currentUnitReachedDest = currentDismissUnit != null && (
-            currentDismissMembers == 0 ||
-                currentDismissArrivedAtDest >= currentDismissMembers ||
-                dismissalUnitElapsedSec >= 135.0f
+            currentDismissMembers == 0 || currentDismissArrivedAtDest >= currentDismissMembers
             )
 
         if (currentDismissUnit != null && currentUnitReachedDest) {
-            if (dismissalUnitElapsedSec >= 135.0f) {
-                // Settle any blocked straggler at its assigned destination
-                for (npc in soldiers) {
-                    if (npc.unitId == currentDismissUnit && npc.formationState != NpcFormationState.NORMAL_DUTY) {
-                        val dest = dutyDestinationFor(npc)
-                        npc.x = dest.first
-                        npc.z = dest.second
-                        npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
-                        npc.routeQueue.clear()
-                        npc.formationState = NpcFormationState.NORMAL_DUTY
-                        npc.scheduleState = SequentialFormationState.TRAINING_ACTIVE
-                    }
-                }
-            }
             sequentialState = SequentialFormationState.ARRIVAL_VALIDATION
-            arrivalValidatedUnits.add(currentDismissUnit)
-            dismissedCompletedUnits.add(currentDismissUnit)
-            if (currentDismissUnit !in departureOrderHistory) {
-                departureOrderHistory.add(currentDismissUnit)
-            }
-            unitStates[currentDismissUnit] = SequentialFormationState.TRAINING_ACTIVE
+            unitStates[currentDismissUnit] = SequentialFormationState.ARRIVAL_VALIDATION
+            dismissalReleaseDelayTimerSec += clampedDt
+            val hasNextDismiss = activeDismissalUnitIndex + 1 < orderedActiveUnits.size
+            val requiredDelay = if (hasNextDismiss) INTER_UNIT_RELEASE_DELAY_SEC else 0.5f
+            if (dismissalReleaseDelayTimerSec >= requiredDelay) {
+                arrivalValidatedUnits.add(currentDismissUnit)
+                dismissedCompletedUnits.add(currentDismissUnit)
+                if (currentDismissUnit !in departureOrderHistory) {
+                    departureOrderHistory.add(currentDismissUnit)
+                }
+                unitStates[currentDismissUnit] = SequentialFormationState.TRAINING_ACTIVE
 
-            activeDismissalUnitIndex++
-            dismissalUnitElapsedSec = 0f
-            val nextDismiss = orderedActiveUnits.getOrNull(activeDismissalUnitIndex)
-            currentlyDismissingUnit = nextDismiss
-            if (nextDismiss != null) {
-                sequentialState = SequentialFormationState.MARCHING_TO_TRAINING
-                unitStates[nextDismiss] = SequentialFormationState.MARCHING_TO_TRAINING
-                for (npc in soldiers) {
-                    if (npc.unitId == nextDismiss && npc.formationState != NpcFormationState.NORMAL_DUTY) {
-                        npc.formationState = NpcFormationState.RETURNING_TO_DUTY
-                        npc.scheduleState = SequentialFormationState.MARCHING_TO_TRAINING
-                        npc.routeQueue.clear()
-                        val dest = dutyDestinationFor(npc)
-                        npc.routeQueue.addAll(computeFrontParadeExitRoute(npc.x, npc.z, dest.first, dest.second))
+                activeDismissalUnitIndex++
+                dismissalUnitElapsedSec = 0f
+                dismissalReleaseDelayTimerSec = 0f
+                val nextDismiss = orderedActiveUnits.getOrNull(activeDismissalUnitIndex)
+                currentlyDismissingUnit = nextDismiss
+                if (nextDismiss != null) {
+                    sequentialState = SequentialFormationState.MARCHING_TO_TRAINING
+                    unitStates[nextDismiss] = SequentialFormationState.MARCHING_TO_TRAINING
+                    for (npc in soldiers) {
+                        if (npc.unitId == nextDismiss && npc.formationState != NpcFormationState.NORMAL_DUTY) {
+                            npc.formationState = NpcFormationState.RETURNING_TO_DUTY
+                            npc.scheduleState = SequentialFormationState.MARCHING_TO_TRAINING
+                            npc.routeQueue.clear()
+                            val dest = dutyDestinationFor(npc)
+                            npc.routeQueue.addAll(computeFrontParadeExitRoute(npc.x, npc.z, dest.first, dest.second, colliders))
+                        }
                     }
                 }
             }
         } else {
+            dismissalReleaseDelayTimerSec = 0f
             sequentialState = SequentialFormationState.MARCHING_TO_TRAINING
         }
 
-        // All 10 units have arrived at their exclusive training areas / workplaces -> TRAINING_ACTIVE / WAITING_FOR_MIDDAY!
+        // All 10 units have arrived at their exclusive training areas / workplaces -> TRAINING_ACTIVE!
         val allUnitsDepartedAndArrived = activeDismissalUnitIndex >= orderedActiveUnits.size
         if (allUnitsDepartedAndArrived) {
             for (npc in soldiers) {
@@ -1677,22 +1696,6 @@ class MorningFormationCoordinator {
             sequentialState = SequentialFormationState.TRAINING_ACTIVE
             subordinateCommanderState = SubordinateCommanderState.INACTIVE
             phaseTimerSec = 0f
-        }
-    }
-
-    private fun settleUnitOntoValidatedSlots(unit: BaseUnitId, soldiers: List<NpcSoldier>) {
-        for (npc in soldiers) {
-            val slot = assignedSlots[npc.id] ?: continue
-            if (slot.unitId == unit) {
-                npc.x = slot.x
-                npc.z = slot.z
-                npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
-                npc.yawDeg = slot.yawDeg
-                npc.speedMps = 0f
-                npc.isCurrentlyMoving = false
-                npc.routeQueue.clear()
-                npc.formationState = NpcFormationState.STANDING_FORMATION
-            }
         }
     }
 
@@ -1768,7 +1771,7 @@ class MorningFormationCoordinator {
         return false
     }
 
-    private fun beginSequentialFormationDismissal(soldiers: List<NpcSoldier>) {
+    private fun beginSequentialFormationDismissal(soldiers: List<NpcSoldier>, colliders: List<AABB> = emptyList()) {
         phase = FormationPhase.DISPERSING
         currentStage = MorningFormationStage.STAGE_E_DISMISSAL
         sequentialState = SequentialFormationState.MARCHING_TO_TRAINING
@@ -1776,6 +1779,7 @@ class MorningFormationCoordinator {
         sharedHoldCountdownActive = false
         activeDismissalUnitIndex = 0
         dismissalUnitElapsedSec = 0f
+        dismissalReleaseDelayTimerSec = 0f
         dismissedCompletedUnits.clear()
         arrivalValidatedUnits.clear()
         departureOrderHistory.clear()
@@ -1799,7 +1803,7 @@ class MorningFormationCoordinator {
                     npc.formationState = NpcFormationState.RETURNING_TO_DUTY
                     npc.scheduleState = SequentialFormationState.MARCHING_TO_TRAINING
                     val dest = dutyDestinationFor(npc)
-                    npc.routeQueue.addAll(computeFrontParadeExitRoute(npc.x, npc.z, dest.first, dest.second))
+                    npc.routeQueue.addAll(computeFrontParadeExitRoute(npc.x, npc.z, dest.first, dest.second, colliders))
                 } else {
                     npc.formationState = NpcFormationState.STANDING_FORMATION
                     npc.scheduleState = SequentialFormationState.WAITING_FOR_DEPARTURE
@@ -1809,66 +1813,92 @@ class MorningFormationCoordinator {
     }
 
     /**
-     * Exact post-parade destination for every one of the 10 units:
-     * - Teams 1..5 -> Exclusive Training Areas (Push-ups, Gym, Pool, Marksmanship, Running Track)
-     * - Support Units 6..10 -> Assigned Workplaces (Workshop, Hospital, Kitchen, Security Barracks 9 rest, Ballistic Facility)
+     * Exact post-parade unobstructed facility entry destination for every one of the 10 units:
+     * - Teams 1..5 -> Exclusive Training Area entrances (Push-ups, Gym, Pool Gate, Firing Apron, Track)
+     * - Support Units 6..10 -> Exterior Workplace entrances (Workshop, Hospital, Kitchen, Barracks 9, Ballistic Gate)
      */
     fun dutyDestinationFor(npc: NpcSoldier): Pair<Float, Float> {
         val assign = UnitBarracksRegistry.assignmentFor(npc.unitId)
-        val idxOffset = (npc.id.hashCode() and 0x7FFFFFFF) % 5
-        val spreadX = (idxOffset - 2) * 0.9f
+        // Deterministic unique per-soldier grid slot around facility arrival apron so teammates NEVER pile onto 1 point
+        val digits = npc.id.filter { it.isDigit() }.toIntOrNull() ?: (npc.id.hashCode() and 0x7FFFFFFF)
+        val memberIdx = if (npc.isUnitLeader) 0 else ((digits % 20) + 1)
+        val cols = if (npc.unitId.isPrimaryTeam) 7 else 6
+        val col = memberIdx % cols
+        val row = memberIdx / cols
+        val halfCol = (cols - 1) * 0.5f
+        val spreadA = (col - halfCol) * 0.92f
+        val spreadB = (row - 1) * 0.95f
         return when (npc.unitId) {
-            BaseUnitId.INFANTRY -> (assign.dutyDestX + spreadX) to assign.dutyDestZ
-            BaseUnitId.COMMANDOS -> (assign.dutyDestX + spreadX) to assign.dutyDestZ
-            BaseUnitId.FROGMEN -> assign.dutyDestX to (assign.dutyDestZ + (idxOffset - 2) * 0.85f)
-            BaseUnitId.MARKSMANSHIP -> assign.dutyDestX to (assign.dutyDestZ + (idxOffset - 2) * 0.9f)
-            BaseUnitId.ENDURANCE -> (assign.dutyDestX + spreadX) to assign.dutyDestZ
-            BaseUnitId.MAINTENANCE -> (npc.homeX) to (npc.homeZ)
-            BaseUnitId.MEDICAL -> (npc.homeX) to (npc.homeZ)
-            BaseUnitId.KITCHEN -> (npc.homeX) to (npc.homeZ)
-            BaseUnitId.NIGHT_SECURITY -> assign.doorOutsideX to (assign.doorOutsideZ + (idxOffset - 2) * 0.65f)
-            BaseUnitId.BALLISTIC -> (npc.homeX) to (npc.homeZ)
+            BaseUnitId.INFANTRY -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
+            BaseUnitId.COMMANDOS -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
+            BaseUnitId.FROGMEN -> (assign.dutyDestX + spreadB) to (assign.dutyDestZ + spreadA)
+            BaseUnitId.MARKSMANSHIP -> (assign.dutyDestX + spreadB) to (assign.dutyDestZ + spreadA)
+            BaseUnitId.ENDURANCE -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
+            BaseUnitId.MAINTENANCE -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
+            BaseUnitId.MEDICAL -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
+            BaseUnitId.KITCHEN -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
+            BaseUnitId.NIGHT_SECURITY -> (assign.doorOutsideX + spreadA * 0.85f) to (assign.doorOutsideZ + spreadB * 0.85f)
+            BaseUnitId.BALLISTIC -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
         }
     }
 
-    private fun computeFrontParadeMarchRoute(fromX: Float, fromZ: Float, slotX: Float, slotZ: Float): List<Pair<Float, Float>> {
-        val entryZ = slotZ.coerceIn(16.0f, 38.0f)
-        val out = ArrayList<Pair<Float, Float>>(6)
-        if (fromX < -40f) {
-            if (fromZ < 12.0f) {
-                out.add(-44.0f to fromZ.coerceAtLeast(-6.0f))
-            }
-            out.add(-44.0f to entryZ)
-            out.add(-36.5f to entryZ)
-            out.add(slotX to slotZ)
-            return out
+    private fun computeFrontParadeMarchRoute(
+        fromX: Float,
+        fromZ: Float,
+        slotX: Float,
+        slotZ: Float,
+        colliders: List<AABB> = emptyList()
+    ): List<Pair<Float, Float>> {
+        val out = ArrayList<Pair<Float, Float>>(8)
+        // Route strictly via BaseNavigationGraph pedestrian corridors into the nearest Parade Gateway (Z >= 16.4)
+        val (gateX, gateZ) = when {
+            fromX < -40f && slotZ <= 20.5f -> -37.5f to 16.4f
+            fromX < -40f && slotZ <= 29.5f -> -37.5f to 24.9f
+            fromX < -40f -> -37.5f to 34.4f
+            slotX < -10f -> -36.5f to 41.2f
+            slotX > 10f -> 36.5f to 41.2f
+            else -> 0f to 41.2f
         }
-        val gateX = when {
-            slotX < -10f -> -36.5f
-            slotX > 10f -> 36.5f
-            else -> 0f
-        }
-        val approach = BaseNavigationGraph.computePedestrianRoute(fromX, fromZ, gateX, 41.2f)
+        val approach = BaseNavigationGraph.computePedestrianRoute(fromX, fromZ, gateX, gateZ, colliders)
         for (wp in approach) {
             if (!BaseNavigationGraph.isBehindParadePlatform(wp.first, wp.second)) {
                 out.add(wp)
             }
         }
-        out.add(slotX to 41.2f)
+        if (gateZ >= 40f) {
+            out.add(slotX to 41.2f)
+        } else {
+            out.add(slotX to gateZ)
+        }
         out.add(slotX to slotZ)
         return out
     }
 
-    private fun computeFrontParadeExitRoute(fromX: Float, fromZ: Float, destX: Float, destZ: Float): List<Pair<Float, Float>> {
-        val out = ArrayList<Pair<Float, Float>>()
-        out.add(fromX.coerceIn(-36f, 36f) to 41.2f)
-        val tail = BaseNavigationGraph.computePedestrianRoute(fromX.coerceIn(-36f, 36f), 41.2f, destX, destZ)
+    private fun computeFrontParadeExitRoute(
+        fromX: Float,
+        fromZ: Float,
+        destX: Float,
+        destZ: Float,
+        colliders: List<AABB> = emptyList()
+    ): List<Pair<Float, Float>> {
+        val out = ArrayList<Pair<Float, Float>>(8)
+        val clampedZ = fromZ.coerceIn(16.4f, 41.2f)
+        val (gateX, gateZ) = when {
+            destX < -42f && clampedZ < 36.0f -> -37.5f to clampedZ
+            destX > 42f && clampedZ < 36.0f -> 37.5f to clampedZ
+            else -> fromX.coerceIn(-36f, 36f) to 41.2f
+        }
+        out.add(gateX to gateZ)
+        val tail = BaseNavigationGraph.computePedestrianRoute(gateX, gateZ, destX, destZ, colliders)
         for (wp in tail) {
             if (!BaseNavigationGraph.isBehindParadePlatform(wp.first, wp.second)) {
                 out.add(wp)
             }
         }
-        out.add(destX to destZ)
+        val last = out.lastOrNull()
+        if (last == null || hypot(last.first - destX, last.second - destZ) > 0.6f) {
+            out.add(destX to destZ)
+        }
         return out
     }
 
@@ -1915,7 +1945,7 @@ class MorningFormationCoordinator {
         )
         if (assignRoutesImmediately) {
             leader.routeQueue.clear()
-            leader.routeQueue.addAll(computeFrontParadeMarchRoute(leader.x, leader.z, validLx, validLz))
+            leader.routeQueue.addAll(computeFrontParadeMarchRoute(leader.x, leader.z, validLx, validLz, colliders))
         }
 
         // Exact 2 straight rows: 2x10 for Primary Teams (20), 2x5 for Support Units (10)
@@ -1945,7 +1975,7 @@ class MorningFormationCoordinator {
             )
             if (assignRoutesImmediately) {
                 soldier.routeQueue.clear()
-                soldier.routeQueue.addAll(computeFrontParadeMarchRoute(soldier.x, soldier.z, validSx, validSz))
+                soldier.routeQueue.addAll(computeFrontParadeMarchRoute(soldier.x, soldier.z, validSx, validSz, colliders))
             }
         }
     }
@@ -1994,25 +2024,20 @@ class MorningFormationCoordinator {
             val leader = members.firstOrNull { it.isUnitLeader } ?: members.first()
             val troops = members.filter { it.id != leader.id }
 
-            // Simultaneous 2-row exterior assembly outside EACH unit's OWN barracks
+            // Simultaneous 2-row exterior assembly outside EACH unit's OWN barracks (ZERO teleportation!)
             val orderedForAssembly = listOf(leader) + troops
             orderedForAssembly.forEachIndexed { idx, s ->
                 s.hasActiveWeapon = false
                 val colTarget = UnitBarracksRegistry.twoColumnAssemblySlot(unit, idx)
                 twoColumnTargets[s.id] = colTarget
                 s.routeQueue.clear()
-                val distToBarracks = hypot(s.x - assign.doorOutsideX, s.z - assign.doorOutsideZ)
-                if (distToBarracks > 18f) {
-                    val stagger = (idx % 4) * 0.35f - 0.52f
-                    s.x = assign.doorOutsideX + stagger
-                    s.z = assign.doorOutsideZ
-                    s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
-                    s.routeQueue.addLast(colTarget)
-                } else if (hypot(s.x - assign.doorInsideX, s.z - assign.doorInsideZ) < 12f) {
+                val distToDoorInside = hypot(s.x - assign.doorInsideX, s.z - assign.doorInsideZ)
+                if (distToDoorInside < 9.5f) {
+                    s.routeQueue.addLast(assign.doorInsideX to assign.doorInsideZ)
                     s.routeQueue.addLast(assign.doorOutsideX to assign.doorOutsideZ)
                     s.routeQueue.addLast(colTarget)
                 } else {
-                    s.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(s.x, s.z, colTarget.first, colTarget.second))
+                    s.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(s.x, s.z, colTarget.first, colTarget.second, colliders))
                 }
                 s.formationState = NpcFormationState.EXITING_BARRACKS
                 s.scheduleState = SequentialFormationState.ASSEMBLING_AT_BARRACKS
@@ -2029,6 +2054,7 @@ class MorningFormationCoordinator {
         finalTz: Float,
         speed: Float,
         dt: Float,
+        soldiers: List<NpcSoldier>,
         colliders: List<AABB>,
         doors: List<InteractiveDoor>,
         vehicles: List<DrivableVehicle>,
@@ -2036,98 +2062,45 @@ class MorningFormationCoordinator {
     ): Boolean {
         while (npc.routeQueue.isNotEmpty()) {
             val wp = npc.routeQueue.first()
-            if (hypot(wp.first - npc.x, wp.second - npc.z) < 1.15f) {
+            val wpTol = if (npc.routeQueue.size > 1) 1.15f else 0.35f
+            if (hypot(wp.first - npc.x, wp.second - npc.z) < wpTol) {
                 npc.routeQueue.removeFirst()
             } else {
                 break
             }
         }
+
+        // Non-teleport stall recovery: recalculate a fresh wall-safe pedestrian route if an NPC stalls
+        BaseNavigationGraph.recalculatePedestrianRouteIfStalled(npc, finalTx, finalTz, dt, 1.8f, colliders)
+
         val target = if (npc.routeQueue.isNotEmpty()) npc.routeQueue.first() else (finalTx to finalTz)
-        val reachedTarget = moveNpcStep(npc, target.first, target.second, speed, dt, colliders, doors, vehicles, isMarching)
+        val distToFinal = hypot(finalTx - npc.x, finalTz - npc.z)
+        val reachedTarget = BaseNavigationGraph.moveNpcWithFullCollision(
+            npc = npc,
+            tx = target.first,
+            tz = target.second,
+            dt = dt,
+            speed = speed,
+            soldiers = soldiers,
+            colliders = colliders,
+            doors = doors,
+            vehicles = vehicles,
+            arrivalRadius = if (npc.routeQueue.isEmpty()) 0.36f else 0.75f,
+            npcCollisionRadius = 0.34f,
+            doorwayFunnelMode = distToFinal < 2.6f,
+            isMarching = isMarching
+        )
+        // Hard exclusion behind the raised Parade Platform so marching soldiers NEVER cut behind Z = 6.2!
+        if (BaseNavigationGraph.isBehindParadePlatform(npc.x, npc.z)) {
+            npc.z = if (npc.z >= 6.2f) 10.8f else 0.2f
+        }
         if (reachedTarget && npc.routeQueue.isNotEmpty()) {
             npc.routeQueue.removeFirst()
             return false
         }
-        return reachedTarget && npc.routeQueue.isEmpty() && hypot(finalTx - npc.x, finalTz - npc.z) < 0.65f
+        return reachedTarget && npc.routeQueue.isEmpty() && hypot(finalTx - npc.x, finalTz - npc.z) < 0.45f
     }
 
-    private fun moveNpcStep(
-        npc: NpcSoldier,
-        tx: Float,
-        tz: Float,
-        speed: Float,
-        dt: Float,
-        colliders: List<AABB>,
-        doors: List<InteractiveDoor>,
-        vehicles: List<DrivableVehicle>,
-        isMarching: Boolean
-    ): Boolean {
-        val dx = tx - npc.x
-        val dz = tz - npc.z
-        val dist = hypot(dx, dz)
-        if (dist < 0.45f) {
-            npc.speedMps = 0f
-            npc.isCurrentlyMoving = false
-            npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
-            return true
-        }
-        val nx = dx / dist
-        val nz = dz / dist
-        val stepDist = (speed * dt).coerceAtMost(dist)
-        var nextX = npc.x + nx * stepDist
-        var nextZ = npc.z + nz * stepDist
-
-        // Hard exclusion behind the raised Parade Platform so marching soldiers NEVER cut behind Z = 6.2!
-        if (BaseNavigationGraph.isBehindParadePlatform(nextX, nextZ)) {
-            nextZ = if (npc.z >= 6.2f) 10.8f else 0.2f
-        }
-
-        for (box in colliders) {
-            if (box.maxY < npc.y + 0.35f || box.minY > npc.y + 1.8f) continue
-            if (box.pushOutCircleXZ(nextX, nextZ, 0.36f, pushScratch)) {
-                nextX = pushScratch[0]
-                nextZ = pushScratch[1]
-            }
-        }
-        for (door in doors) {
-            if (door.distanceTo(nextX, nextZ) < 3.4f && !door.isOpen) door.isOpen = true
-            if (door.blocksMovement() && door.closedCollider.pushOutCircleXZ(nextX, nextZ, 0.36f, pushScratch)) {
-                nextX = pushScratch[0]
-                nextZ = pushScratch[1]
-            }
-        }
-        for (veh in vehicles) {
-            if (veh.worldColliderAabb().pushOutCircleXZ(nextX, nextZ, 0.55f, pushScratch)) {
-                nextX = pushScratch[0]
-                nextZ = pushScratch[1]
-            }
-        }
-
-        val moved = hypot(nextX - npc.x, nextZ - npc.z)
-        npc.x = nextX
-        npc.z = nextZ
-        val groundY = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
-        npc.y += (groundY - npc.y) * (1f - exp(-18f * dt))
-        if (abs(npc.y - groundY) < 0.012f) npc.y = groundY
-
-        npc.speedMps = if (dt > 0.0001f) moved / dt else 0f
-        npc.isCurrentlyMoving = moved > 0.002f
-        val desiredYaw = (atan2(nx.toDouble(), nz.toDouble()) * 180.0 / PI).toFloat()
-        npc.yawDeg = lerpAngle(npc.yawDeg, desiredYaw, 1f - exp(-9f * dt))
-
-        npc.walkPhase += moved * (if (isMarching) 3.15f else 3.55f)
-        if (isMarching) {
-            HumanoidPose.setMarching(targetPose, npc.walkPhase, (npc.speedMps / DISCIPLINED_MARCH_SPEED_MPS).coerceIn(0.45f, 1.0f), false)
-        } else {
-            HumanoidPose.setLocomotion(targetPose, npc.walkPhase, (npc.speedMps / 2.2f).coerceIn(0.42f, 1.0f), isSprinting = false, isCrouching = false, holdingWeapon = false)
-        }
-        npc.pose.blendTowards(targetPose, 1f - exp(-11f * dt))
-        return false
-    }
-
-    private fun lerpAngle(current: Float, target: Float, alpha: Float): Float {
-        var diff = ((target - current + 540f) % 360f) - 180f
-        if (diff < -180f) diff += 360f
-        return current + diff * alpha.coerceIn(0f, 1f)
-    }
+    private fun lerpAngle(current: Float, target: Float, alpha: Float): Float =
+        BaseNavigationGraph.lerpAngleDeg(current, target, alpha)
 }

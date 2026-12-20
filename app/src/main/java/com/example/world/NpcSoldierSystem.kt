@@ -1056,14 +1056,15 @@ class NpcSoldierManager {
             vehicles = vehicles
         )
 
-        if (isLunchWindow && !isNightTime) {
+        val allowLunchNow = isLunchWindow && morningFormation.phase == FormationPhase.INACTIVE
+        if (allowLunchNow && !isNightTime) {
             morningFormation.notifyMiddayMealTransition(soldiers)
         }
 
         lunchRoutine.update(
             dt = dt,
             worldTime = worldTime,
-            isLunchWindow = isLunchWindow,
+            isLunchWindow = allowLunchNow,
             isNightTime = isNightTime,
             soldiers = soldiers,
             doors = doors,
@@ -1081,19 +1082,24 @@ class NpcSoldierManager {
             vehicles = vehicles
         )
 
-        // Guide Night Security gate officer during nighttime gate inspection if active
+        // Guide Night Security gate officer during nighttime gate inspection using full collision avoidance
         if (gateTraffic != null && isNightTime) {
             val inspector = soldiers.firstOrNull { it.id == "night_security_01" }
             if (inspector != null && inspector.nightState == NpcNightState.NIGHT_SECURITY_ACTIVE) {
-                val dx = gateTraffic.inspectorTargetX - inspector.x
-                val dz = gateTraffic.inspectorTargetZ - inspector.z
-                val d = hypot(dx, dz)
+                val d = hypot(gateTraffic.inspectorTargetX - inspector.x, gateTraffic.inspectorTargetZ - inspector.z)
                 if (d > 0.35f && d < 28f) {
-                    val step = (1.85f * dt).coerceAtMost(d)
-                    inspector.x += (dx / d) * step
-                    inspector.z += (dz / d) * step
-                    inspector.walkPhase += dt * 6.5f
-                    inspector.isCurrentlyMoving = true
+                    BaseNavigationGraph.moveNpcWithFullCollision(
+                        npc = inspector,
+                        tx = gateTraffic.inspectorTargetX,
+                        tz = gateTraffic.inspectorTargetZ,
+                        dt = dt,
+                        speed = 1.85f,
+                        soldiers = soldiers,
+                        colliders = colliders,
+                        doors = doors,
+                        vehicles = vehicles,
+                        arrivalRadius = 0.35f
+                    )
                 }
             }
         }

@@ -837,12 +837,17 @@ data class LocalizedStrings(
     }
 
     fun translateTimeOfDay(tod: TimeOfDay): String = when (language) {
-        AppLanguage.ENGLISH -> tod.label
+        AppLanguage.ENGLISH -> when (tod) {
+            TimeOfDay.MORNING -> "Early Morning"
+            TimeOfDay.MIDDAY -> "Noon"
+            TimeOfDay.GOLDEN_HOUR -> "Afternoon"
+            TimeOfDay.DUSK_OPS -> "Evening"
+        }
         AppLanguage.ARABIC -> when (tod) {
-            TimeOfDay.MORNING -> "الصباح"
-            TimeOfDay.MIDDAY -> "الظهيرة"
-            TimeOfDay.GOLDEN_HOUR -> "الغروب الذهبي"
-            TimeOfDay.DUSK_OPS -> "عمليات الليل"
+            TimeOfDay.MORNING -> "الصباح الباكر"
+            TimeOfDay.MIDDAY -> "الظهر"
+            TimeOfDay.GOLDEN_HOUR -> "العصر"
+            TimeOfDay.DUSK_OPS -> "المساء"
         }
     }
 
