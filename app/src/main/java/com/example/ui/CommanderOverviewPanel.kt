@@ -1274,7 +1274,7 @@ private fun CommanderHqOpsTab(
                         Text(u12.hqMeetingTitle, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.ExtraBold, color = DesertGold)
                         val report = if (isArabic) hq?.currentReportAr.orEmpty() else hq?.currentReportEn.orEmpty()
                         Text(
-                            text = if (meetingActive) "${u12.hqSeatedCount}: ${hq?.seatedLeaderCount ?: 0} · $report" else u12.hqMeetingIdle,
+                            text = if (meetingActive) "${u12.hqSeatedCount}: ${hq.seatedLeaderCount} · $report" else u12.hqMeetingIdle,
                             style = MaterialTheme.typography.labelSmall,
                             color = if (meetingActive) TacticalCyan else TacticalTextSecondary,
                             maxLines = 2,
@@ -1320,7 +1320,7 @@ private fun CommanderHqOpsTab(
                         val visitor = hq?.activeVisitor
                         val vName = if (isArabic) visitor?.nameAr.orEmpty() else visitor?.nameEn.orEmpty()
                         Text(
-                            text = if (visitActive) "$vName · ${u12.hqPhotographersActive}: ${hq?.activePhotographersCount ?: 0}" else "${u12.hqVisitorIdle} (${u12.hqVisitsCompleted}: ${hq?.visitorHistory?.size ?: 0})",
+                            text = if (visitActive) "$vName · ${u12.hqPhotographersActive}: ${hq.activePhotographersCount}" else "${u12.hqVisitorIdle} (${u12.hqVisitsCompleted}: ${hq?.visitorHistory?.size ?: 0})",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (visitActive) DesertGold else TacticalTextSecondary,
                             maxLines = 2,

@@ -1386,44 +1386,43 @@ class MorningFormationCoordinator {
 
         when {
             allMembersAligned || stallGuardTriggered -> {
-                if (stallGuardTriggered && currentUnit != null) {
-                    settleUnitOntoValidatedSlots(currentUnit, soldiers)
+                val unit = currentUnit
+                if (stallGuardTriggered) {
+                    settleUnitOntoValidatedSlots(unit, soldiers)
                 }
-                if (currentUnit != null) {
-                    val validation = validateUnitOnParade(currentUnit, soldiers)
-                    if (!validation.isValid) {
-                        settleUnitOntoValidatedSlots(currentUnit, soldiers)
-                        validateUnitOnParade(currentUnit, soldiers)
-                    }
-                    unitStates[currentUnit] = SequentialFormationState.FORMATION_VALIDATION
-                    if (sequentialState != SequentialFormationState.FORMATION_VALIDATION) {
-                        sequentialState = SequentialFormationState.FORMATION_VALIDATION
+                val validation = validateUnitOnParade(unit, soldiers)
+                if (!validation.isValid) {
+                    settleUnitOntoValidatedSlots(unit, soldiers)
+                    validateUnitOnParade(unit, soldiers)
+                }
+                unitStates[unit] = SequentialFormationState.FORMATION_VALIDATION
+                if (sequentialState != SequentialFormationState.FORMATION_VALIDATION) {
+                    sequentialState = SequentialFormationState.FORMATION_VALIDATION
+                    unitReleaseCadenceTimerSec = 0f
+                } else {
+                    unitReleaseCadenceTimerSec += clampedDt
+                    if (unitReleaseCadenceTimerSec >= 0.35f) {
+                        validatedParadeUnits.add(unit)
+                        if (unit !in arrivalOrderHistory) {
+                            arrivalOrderHistory.add(unit)
+                        }
+                        completedUnitsOnParadeCount = validatedParadeUnits.size
+                        activeSequentialUnitIndex++
+                        sequentialUnitElapsedSec = 0f
                         unitReleaseCadenceTimerSec = 0f
-                    } else {
-                        unitReleaseCadenceTimerSec += clampedDt
-                        if (unitReleaseCadenceTimerSec >= 0.35f) {
-                            validatedParadeUnits.add(currentUnit)
-                            if (currentUnit !in arrivalOrderHistory) {
-                                arrivalOrderHistory.add(currentUnit)
-                            }
-                            completedUnitsOnParadeCount = validatedParadeUnits.size
-                            activeSequentialUnitIndex++
-                            sequentialUnitElapsedSec = 0f
-                            unitReleaseCadenceTimerSec = 0f
 
-                            val nextUnit = orderedActiveUnits.getOrNull(activeSequentialUnitIndex)
-                            currentlyMarchingUnit = nextUnit
-                            if (nextUnit != null) {
-                                sequentialState = SequentialFormationState.MARCHING_TO_PARADE
-                                unitStates[nextUnit] = SequentialFormationState.MARCHING_TO_PARADE
-                                for (npc in soldiers) {
-                                    val slot = assignedSlots[npc.id] ?: continue
-                                    if (slot.unitId == nextUnit && npc.transportState == PassengerTransportState.NONE) {
-                                        npc.formationState = NpcFormationState.WALKING_TO_PARADE
-                                        npc.scheduleState = SequentialFormationState.MARCHING_TO_PARADE
-                                        npc.routeQueue.clear()
-                                        npc.routeQueue.addAll(computeFrontParadeMarchRoute(npc.x, npc.z, slot.x, slot.z))
-                                    }
+                        val nextUnit = orderedActiveUnits.getOrNull(activeSequentialUnitIndex)
+                        currentlyMarchingUnit = nextUnit
+                        if (nextUnit != null) {
+                            sequentialState = SequentialFormationState.MARCHING_TO_PARADE
+                            unitStates[nextUnit] = SequentialFormationState.MARCHING_TO_PARADE
+                            for (npc in soldiers) {
+                                val slot = assignedSlots[npc.id] ?: continue
+                                if (slot.unitId == nextUnit && npc.transportState == PassengerTransportState.NONE) {
+                                    npc.formationState = NpcFormationState.WALKING_TO_PARADE
+                                    npc.scheduleState = SequentialFormationState.MARCHING_TO_PARADE
+                                    npc.routeQueue.clear()
+                                    npc.routeQueue.addAll(computeFrontParadeMarchRoute(npc.x, npc.z, slot.x, slot.z))
                                 }
                             }
                         }
@@ -1432,7 +1431,7 @@ class MorningFormationCoordinator {
             }
             allMembersAtPositions -> {
                 sequentialState = SequentialFormationState.ALIGNING_AT_PARADE
-                if (currentUnit != null) unitStates[currentUnit] = SequentialFormationState.ALIGNING_AT_PARADE
+                unitStates[currentUnit] = SequentialFormationState.ALIGNING_AT_PARADE
             }
             else -> {
                 sequentialState = SequentialFormationState.MARCHING_TO_PARADE

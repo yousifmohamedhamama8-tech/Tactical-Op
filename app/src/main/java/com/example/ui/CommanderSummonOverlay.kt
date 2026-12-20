@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Timer
-import androidx.compose.material.icons.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -413,7 +413,7 @@ fun CommanderSummonPanel(
                         )
                         SummonCommandActionButton(
                             label = strings.u11.btnDismissSelected,
-                            icon = Icons.Filled.Undo,
+                            icon = Icons.AutoMirrored.Filled.Undo,
                             accent = TacticalCyan,
                             filled = false,
                             enabled = hasSelection,

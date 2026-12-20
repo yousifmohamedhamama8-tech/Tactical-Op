@@ -201,7 +201,7 @@ class Update14SimulationTest {
                 }
             }
             assertTrue(
-                "Day $day must complete a full morning formation cycle (completed=${formation.completedFormationCyclesCount}, phase=${formation.phase}, seq=${formation.sequentialState}, unit=${formation.currentlyMarchingUnit}, arrived=${formation.activeUnitArrivedCount}/${formation.activeUnitTotalCount})",
+                "Day $day must complete a full morning formation cycle (completed=${formation.completedFormationCyclesCount}, phase=${formation.phase}, seq=${formation.sequentialState}, unit=${formation.currentlyMarchingUnit}, present=${formation.presentCount}/${formation.expectedCount})",
                 formation.completedFormationCyclesCount >= day
             )
 

@@ -153,8 +153,8 @@ object ArchitecturalModules {
             BuildingInteriorsBuilder.buildInteriorInsideBuilding(
                 mb = mb,
                 colliders = colliders,
-                doors = doors!!,
-                floorZones = floorZones!!,
+                doors = doors,
+                floorZones = floorZones,
                 stations = stations,
                 buildingId = buildingId,
                 buildingLabel = buildingLabel,

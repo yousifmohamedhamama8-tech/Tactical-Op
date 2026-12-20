@@ -2104,7 +2104,7 @@ private fun CommandHqMeetingChairOverlay(
                     }
 
                     // Live unit leader briefing report when meeting is active
-                    if (activeMeeting && hqStatus != null) {
+                    if (activeMeeting) {
                         val reportText = if (isAr) hqStatus.currentReportAr else hqStatus.currentReportEn
                         if (reportText.isNotBlank()) {
                             Surface(

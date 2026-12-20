@@ -134,7 +134,7 @@ class IronBaseMainMenuTest {
         val vehicles = DrivableVehicleManager().apply { populateFleet() }
         var saluteTriggers = 0
 
-        val patrolSoldier = npcs.soldiers.first { it.role == com.example.world.NpcRole.BASE_PATROL }
+        val patrolSoldier = npcs.soldiers.first { it.unitId == com.example.world.BaseUnitId.INFANTRY }
         val initialX = patrolSoldier.x
         val initialZ = patrolSoldier.z
 
@@ -153,6 +153,7 @@ class IronBaseMainMenuTest {
                 doors = emptyList(),
                 isNightTime = false,
                 isLunchWindow = false,
+                isMorningFormationWindow = true,
                 isMainMenuMode = true,
                 focusCamX = 0f,
                 focusCamZ = 20f,

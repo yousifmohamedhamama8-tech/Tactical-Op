@@ -27,7 +27,7 @@ import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Chair
 import androidx.compose.material.icons.filled.DirectionsCar
-import androidx.compose.material.icons.filled.DirectionsRun
+import androidx.compose.material.icons.automirrored.filled.DirectionsRun
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.KeyboardDoubleArrowDown
 import androidx.compose.material.icons.filled.MeetingRoom
@@ -159,7 +159,7 @@ fun RightHandActionCluster(
                 onClick = onSalute
             )
             TacticalCircleAction(
-                icon = Icons.Filled.DirectionsRun,
+                icon = Icons.AutoMirrored.Filled.DirectionsRun,
                 label = if (isSprinting) strings.btnRun else strings.btnWalk,
                 contentDescription = strings.cdSprint,
                 isActive = isSprinting,
