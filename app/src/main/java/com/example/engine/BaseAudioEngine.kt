@@ -58,6 +58,11 @@ class BaseAudioEngine {
     @Volatile private var vehicleSpeedNorm: Float = 0f
     @Volatile private var vehicleThrottle: Float = 0f
 
+    // Dedicated Morning Military Bugle (traditional Reveille) single non-overlapping looping voice
+    @Volatile private var bugleCallActive: Boolean = false
+    private var bugleCursor: Int = 0
+    private var bugleEnvelopeGain: Float = 0f
+
     private var workerThread: Thread? = null
 
     private data class OneShotVoice(
@@ -97,6 +102,8 @@ class BaseAudioEngine {
     // Phase 10 Air-Brake & Cinematic Intro SFX buffers
     private val brakeHissBuf = synthBrakeHiss()
     private val startupSwellBuf = synthStartupCinematicSwell()
+    // Traditional Military Reveille Bugle Call looping phrase buffer
+    private val reveilleBugleBuf = synthTraditionalReveilleBugle()
 
     fun setEnvironmentState(
         trainingFactor: Float,
@@ -209,6 +216,20 @@ class BaseAudioEngine {
     // Phase 10 Vehicle Air-Brake Hiss & Startup Intro Swell
     fun playVehicleBrakeHiss() { if (!isMuted && !isPaused) enqueueVoice(brakeHissBuf, 0.62f) }
     fun playStartupCinematicSwell() { if (!isMuted && !isPaused) enqueueVoice(startupSwellBuf, 0.68f) }
+
+    /**
+     * Controls the dedicated Morning Military Bugle (Reveille) voice.
+     * Guaranteed single non-overlapping voice that starts cleanly on transition to true
+     * and fades/stops cleanly as soon as the MorningBuglerCoordinator confirms all 8 units are ready.
+     */
+    fun setBugleCallActive(active: Boolean) {
+        if (active && !bugleCallActive) {
+            bugleCursor = 0
+        }
+        bugleCallActive = active
+    }
+
+    fun isBugleCallPlaying(): Boolean = bugleCallActive && !isMuted && !isPaused
 
     private fun enqueueVoice(samples: FloatArray, gain: Float) {
         synchronized(voiceLock) {
@@ -458,6 +479,19 @@ class BaseAudioEngine {
                         val radioCycle = (timeSec + 3.1) % 9.5
                         val squelch = if (radioCycle < 0.14) (white * 0.011f * sin(radioCycle / 0.14 * PI).toFloat()) else 0f
                         sample += squelch * nightSecurityFactor * (0.4f + 0.6f * outdoorMask)
+                    }
+
+                    // 6C. Dedicated Morning Military Bugle (traditional Reveille) — single non-overlapping looping voice
+                    val targetBugleGain = if (bugleCallActive) (0.72f - indoorsFactor * 0.24f) else 0f
+                    bugleEnvelopeGain += (targetBugleGain - bugleEnvelopeGain) * 0.0045f
+                    if (bugleEnvelopeGain > 0.002f && reveilleBugleBuf.isNotEmpty()) {
+                        sample += reveilleBugleBuf[bugleCursor] * bugleEnvelopeGain
+                        bugleCursor++
+                        if (bugleCursor >= reveilleBugleBuf.size) {
+                            bugleCursor = 0
+                        }
+                    } else if (!bugleCallActive) {
+                        bugleCursor = 0
                     }
 
                     // 7. Mix active one-shot event SFX voices
@@ -768,6 +802,57 @@ class BaseAudioEngine {
             val oct = sin(2.0 * PI * 110.0 * t).toFloat() * 0.12f
             val shimmer = sin(2.0 * PI * 220.0 * t).toFloat() * 0.05f * (0.5f + 0.5f * sin(t * 1.4).toFloat())
             out[i] = ((sub + fifth + oct + shimmer) * env * 0.72f).coerceIn(-0.85f, 0.85f)
+        }
+        return out
+    }
+
+    /**
+     * Synthesizes a recognizable traditional military Reveille brass bugle phrase
+     * using harmonic brass overtones (G4=392Hz, C5=523.25Hz, E5=659.25Hz, G5=783.99Hz)
+     * with crisp tongued note attacks and subtle parade-ground vibrato.
+     */
+    private fun synthTraditionalReveilleBugle(): FloatArray {
+        val g4 = 392.00
+        val c5 = 523.25
+        val e5 = 659.25
+        val g5 = 783.99
+        // Classic Reveille opening motif + call cadence (~5.0s clean phrase before breath rest)
+        val notes = arrayOf(
+            g4 to 0.14f,
+            c5 to 0.24f, e5 to 0.14f, c5 to 0.14f, g4 to 0.24f,
+            e5 to 0.24f, c5 to 0.14f, e5 to 0.14f, c5 to 0.14f, g4 to 0.24f,
+            e5 to 0.22f, g5 to 0.42f, e5 to 0.18f, c5 to 0.34f,
+            0.0 to 0.18f,
+            g4 to 0.14f, c5 to 0.24f, e5 to 0.14f, g5 to 0.28f, e5 to 0.16f,
+            c5 to 0.20f, e5 to 0.16f, g5 to 0.32f, e5 to 0.18f, c5 to 0.56f,
+            0.0 to 0.42f
+        )
+        var totalSamples = 0
+        for ((_, dur) in notes) {
+            totalSamples += (sampleRate * dur).toInt().coerceAtLeast(1)
+        }
+        val out = FloatArray(totalSamples)
+        var offset = 0
+        for ((freq, dur) in notes) {
+            val nSamples = (sampleRate * dur).toInt().coerceAtLeast(1)
+            if (freq > 1.0) {
+                for (i in 0 until nSamples) {
+                    val t = i.toFloat() / sampleRate
+                    val attack = (t / 0.018f).coerceIn(0f, 1f)
+                    val release = ((dur - t) / 0.032f).coerceIn(0f, 1f)
+                    val env = attack * release
+                    val vib = 1.0 + 0.0045 * sin(2.0 * PI * 5.2 * t)
+                    val f = freq * vib
+                    val h1 = sin(2.0 * PI * f * t).toFloat() * 0.42f
+                    val h2 = sin(2.0 * PI * f * 2.0 * t).toFloat() * 0.28f
+                    val h3 = sin(2.0 * PI * f * 3.0 * t).toFloat() * 0.17f
+                    val h4 = sin(2.0 * PI * f * 4.0 * t).toFloat() * 0.08f
+                    val h5 = sin(2.0 * PI * f * 5.0 * t).toFloat() * 0.04f
+                    val brass = (h1 + h2 + h3 + h4 + h5) * env * 0.52f
+                    out[offset + i] = brass.coerceIn(-0.85f, 0.85f)
+                }
+            }
+            offset += nSamples
         }
         return out
     }

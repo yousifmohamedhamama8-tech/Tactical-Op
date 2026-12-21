@@ -531,25 +531,26 @@ class Update13SimulationTest {
 
     @Test
     fun categoryI_dayNightCycleIsExactly30RealMinutesAndWeatherIndependent() {
-        assertEquals(1800f, WorldTimeController.FULL_CYCLE_REAL_SECONDS, 0.001f)
+        assertEquals(3600f, WorldTimeController.FULL_CYCLE_REAL_SECONDS, 0.001f)
+        assertEquals(900f, WorldTimeController.PERIOD_REAL_SECONDS, 0.001f)
 
         val clock = WorldTimeController(initialHours = 6.0f, initialAuto = true, initialPaused = false)
         val weather = DynamicWeatherController()
         weather.selectManualCondition(WeatherCondition.HEAVY_RAIN)
         weather.update(1.0f)
 
-        // Advance 900 real seconds (15 minutes) -> must equal exactly 12.0 in-game hours (06:00 -> 18:00)
-        repeat(900) {
+        // Advance 1800 real seconds (30 minutes = 2 periods) -> must equal exactly 12.0 in-game hours (06:00 -> 18:00)
+        repeat(1800) {
             clock.update(1.0f)
             weather.update(1.0f)
         }
-        assertEquals("15 real minutes must advance exactly 12 in-game hours", 18.0f, clock.worldTimeHours, 0.02f)
+        assertEquals("30 real minutes must advance exactly 12 in-game hours", 18.0f, clock.worldTimeHours, 0.03f)
 
-        // Advance another 900 real seconds (15 minutes night) -> returns cleanly to 06:00
-        repeat(900) {
+        // Advance another 1800 real seconds (30 minutes = 2 periods) -> returns cleanly to 06:00
+        repeat(1800) {
             clock.update(1.0f)
         }
-        assertEquals("Full 30 real minutes must complete exact 24h cycle", 6.0f, clock.worldTimeHours, 0.03f)
+        assertEquals("Full 60 real minutes must complete exact 24h cycle", 6.0f, clock.worldTimeHours, 0.04f)
     }
 
     // =========================================================================

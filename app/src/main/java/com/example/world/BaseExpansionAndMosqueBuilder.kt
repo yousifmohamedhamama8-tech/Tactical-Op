@@ -58,6 +58,11 @@ object BaseExpansionAndMosqueBuilder {
     const val REST_HALL_DOOR_Z = 72.0f
     const val REST_HALL_APPROACH_X = -26.0f
     const val REST_HALL_APPROACH_Z = 67.0f
+    const val REST_HALL_ROOF_PEAK_Y = 6.58f
+    const val REST_PATIO_ROOF_BASE_Y = 3.40f
+    const val REST_PATIO_ROOF_PEAK_Y = 4.46f
+    val REST_PATIO_COLUMN_XS: FloatArray = floatArrayOf(-37.6f, -31.8f, -20.2f, -14.4f)
+    val REST_PATIO_COLUMN_ZS: FloatArray = floatArrayOf(64.55f, 71.45f)
 
     /** Four corner watchtowers guarding the newly integrated expanded base perimeter. */
     val EXPANDED_WATCHTOWERS: List<Pair<Float, Float>> = listOf(
@@ -560,26 +565,42 @@ object BaseExpansionAndMosqueBuilder {
         // East walkway linking directly to Central Boulevard sidewalk (X: -14..-9.5, Z = 67)
         mb.addGroundQuad(-12.5f, 0.048f, 67.0f, 5.5f, 4.2f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 2f)
 
-        // Shaded Front Pergola Canopy over the outdoor patio (Z: 64.5..71.5)
-        mb.addBox(cx, 3.35f, 68.0f, 23.6f, 0.20f, 6.8f, MaterialType.METAL_PAINTED, trimOlive[0], trimOlive[1], trimOlive[2], 0f, 4f)
-        for (px in floatArrayOf(cx - 11.2f, cx - 5.6f, cx + 5.6f, cx + 11.2f)) {
-            mb.addCylinderY(px, 0.04f, 65.0f, 0.14f, 0.14f, 3.31f, 8, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+        // =========================================================================
+        // PART 7: MILITARY REST AREA — PERMANENT ARCHITECTURAL PAVILION ROOF (Front Patio Z: 64.0..72.2)
+        // Complete pitched weatherproof roof covering all outdoor seating & benches,
+        // sturdy perimeter columns outside walkways, upgraded benches with backrests,
+        // and warm overhead lighting with completely unobstructed North & East entrances.
+        // =========================================================================
+        // Full patio roof overhang, olive fascia cornice & stepped pitched pavilion roof decks
+        mb.addBox(cx, REST_PATIO_ROOF_BASE_Y, 68.0f, 24.8f, 0.24f, 8.2f, MaterialType.METAL_PAINTED, trimOlive[0], trimOlive[1], trimOlive[2], 0f, 4f)
+        mb.addBox(cx, REST_PATIO_ROOF_BASE_Y + 0.24f, 68.0f, 23.4f, 0.30f, 6.6f, MaterialType.METAL_CORRUGATED, roofSlate[0], roofSlate[1], roofSlate[2], 0f, 4f)
+        mb.addBox(cx, REST_PATIO_ROOF_BASE_Y + 0.54f, 68.0f, 21.8f, 0.30f, 4.6f, MaterialType.METAL_CORRUGATED, trimOlive[0], trimOlive[1], trimOlive[2], 0f, 4f)
+        mb.addBox(cx, REST_PATIO_ROOF_BASE_Y + 0.84f, 68.0f, 20.4f, 0.22f, 2.2f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 3f)
+        // 8 Sturdy Perimeter Support Columns with concrete plinth bases (leaves central 11.6m entry & East path wide open!)
+        for (px in REST_PATIO_COLUMN_XS) {
+            for (pz in REST_PATIO_COLUMN_ZS) {
+                mb.addBox(px, 0.04f, pz, 0.42f, 0.36f, 0.42f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 1f, LodTier.DETAIL)
+                mb.addCylinderY(px, 0.40f, pz, 0.14f, 0.14f, 3.00f, 8, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+                colliders.add(AABB(px - 0.18f, 0f, pz - 0.18f, px + 0.18f, 3.42f, pz + 0.18f, blocksCamera = false))
+            }
         }
-        // Shaded patio warm strip lights
-        for (lx in floatArrayOf(cx - 7.5f, cx, cx + 7.5f)) {
-            mb.addBox(lx, 3.24f, 68.0f, 2.4f, 0.08f, 0.36f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+        // Overhead warm pavilion strip lights across the full patio soffit
+        for (lx in floatArrayOf(cx - 8.5f, cx - 3.2f, cx + 3.2f, cx + 8.5f)) {
+            mb.addBox(lx, 3.30f, 67.8f, 2.4f, 0.08f, 0.36f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
         }
-        // Outdoor shaded terrace benches & picnic tables (left & right of central entry aisle)
+        // Upgraded outdoor shaded terrace picnic tables & benches with backrests (left & right of central entry aisle)
         for (bx in floatArrayOf(-33.2f, -18.8f)) {
             mb.addBox(bx, 0.04f, 67.7f, 5.2f, 0.76f, 1.15f, MaterialType.WOOD_TRAINING, woodOak[0], woodOak[1], woodOak[2], 0f, 2f, LodTier.DETAIL)
             mb.addBox(bx, 0.04f, 66.2f, 5.0f, 0.44f, 0.46f, MaterialType.WOOD_TRAINING, benchSeat[0], benchSeat[1], benchSeat[2], 0f, 2f, LodTier.DETAIL)
+            mb.addBox(bx, 0.46f, 65.98f, 5.0f, 0.40f, 0.08f, MaterialType.WOOD_TRAINING, woodOak[0], woodOak[1], woodOak[2], 0f, 1.5f, LodTier.DETAIL)
             mb.addBox(bx, 0.04f, 69.2f, 5.0f, 0.44f, 0.46f, MaterialType.WOOD_TRAINING, benchSeat[0], benchSeat[1], benchSeat[2], 0f, 2f, LodTier.DETAIL)
+            mb.addBox(bx, 0.46f, 69.42f, 5.0f, 0.40f, 0.08f, MaterialType.WOOD_TRAINING, woodOak[0], woodOak[1], woodOak[2], 0f, 1.5f, LodTier.DETAIL)
             colliders.add(AABB(bx - 2.65f, 0f, 67.1f, bx + 2.65f, 0.85f, 68.3f, blocksCamera = false))
         }
-        // Decorative stone planters flanking the patio corners
-        for ((plx, plz) in listOf(-37.2f to 64.2f, -14.8f to 64.2f, -37.2f to 89.2f, -14.8f to 89.2f)) {
-            mb.addBox(plx, 0f, plz, 1.5f, 0.58f, 1.5f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 1f, LodTier.DETAIL)
-            mb.addDome(plx, 0.56f, plz, 0.65f, 0.58f, 0.65f, 5, 8, MaterialType.FOLIAGE, Palette.GRASS_MILITARY[0], Palette.GRASS_MILITARY[1], Palette.GRASS_MILITARY[2], LodTier.DETAIL, fullSphere = false)
+        // Decorative stone planters flanking the patio corners (clear of walkways)
+        for ((plx, plz) in listOf(-37.8f to 63.4f, -14.2f to 63.4f, -37.8f to 89.2f, -14.2f to 89.2f)) {
+            mb.addBox(plx, 0f, plz, 1.4f, 0.58f, 1.4f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 1f, LodTier.DETAIL)
+            mb.addDome(plx, 0.56f, plz, 0.62f, 0.58f, 0.62f, 5, 8, MaterialType.FOLIAGE, Palette.GRASS_MILITARY[0], Palette.GRASS_MILITARY[1], Palette.GRASS_MILITARY[2], LodTier.DETAIL, fullSphere = false)
         }
 
         // 2. Main Covered Rest Hall Structure, Enterable Floor Zone & Wide Double Entrance
@@ -622,9 +643,22 @@ object BaseExpansionAndMosqueBuilder {
             mb.addBox(wx, floorY + 1.35f, cz - halfD + 0.08f, 4.8f, 1.85f, 0.22f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 2f, LodTier.DETAIL)
             mb.addBox(wx, floorY + 1.35f, cz + halfD - 0.08f, 4.8f, 1.85f, 0.22f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 2f, LodTier.DETAIL)
         }
-        // Pitched overhanging roof with olive fascia trim
-        mb.addBox(cx, floorY + wallH, cz, REST_HALL_WIDTH + 1.2f, 0.34f, REST_HALL_DEPTH + 1.2f, MaterialType.METAL_CORRUGATED, roofSlate[0], roofSlate[1], roofSlate[2], 0f, 5f)
-        mb.addBox(cx, floorY + wallH - 0.18f, cz - halfD - 0.35f, REST_HALL_WIDTH + 1.1f, 0.42f, 0.22f, MaterialType.METAL_PAINTED, trimOlive[0], trimOlive[1], trimOlive[2], 0f, 4f)
+        // Complete Permanent Pitched Architectural Roof over Main Soldier Rest Hall (with full eaves overhang, fascia trim & ridge cap)
+        val hallRoofY = floorY + wallH // 4.80f
+        mb.addBox(cx, hallRoofY, cz, REST_HALL_WIDTH + 1.8f, 0.30f, REST_HALL_DEPTH + 1.8f, MaterialType.METAL_PAINTED, trimOlive[0], trimOlive[1], trimOlive[2], 0f, 5f)
+        mb.addBox(cx, hallRoofY + 0.30f, cz, REST_HALL_WIDTH + 0.6f, 0.40f, REST_HALL_DEPTH - 1.2f, MaterialType.METAL_CORRUGATED, roofSlate[0], roofSlate[1], roofSlate[2], 0f, 5f)
+        mb.addBox(cx, hallRoofY + 0.70f, cz, REST_HALL_WIDTH - 1.4f, 0.42f, REST_HALL_DEPTH - 5.0f, MaterialType.METAL_CORRUGATED, trimOlive[0], trimOlive[1], trimOlive[2], 0f, 4f)
+        mb.addBox(cx, hallRoofY + 1.12f, cz, REST_HALL_WIDTH - 3.6f, 0.40f, REST_HALL_DEPTH - 9.2f, MaterialType.METAL_CORRUGATED, roofSlate[0], roofSlate[1], roofSlate[2], 0f, 4f)
+        mb.addBox(cx, hallRoofY + 1.52f, cz, REST_HALL_WIDTH - 5.2f, 0.26f, 2.2f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 3f)
+        // Interior structural roof beams & perimeter wall columns (outside all lounge tables & walkways)
+        for (beamZ in floatArrayOf(74.8f, 80.0f, 85.2f)) {
+            mb.addBox(cx, hallRoofY - 0.18f, beamZ, REST_HALL_WIDTH - 0.8f, 0.20f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
+        }
+        for (pilX in floatArrayOf(cx - halfW + 0.32f, cx + halfW - 0.32f)) {
+            for (pilZ in floatArrayOf(74.8f, 80.0f, 85.2f)) {
+                mb.addBox(pilX, floorY, pilZ, 0.30f, wallH, 0.30f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1.5f, LodTier.DETAIL)
+            }
+        }
 
         // Interactive Double Entrance Door
         doors.add(

@@ -66,6 +66,7 @@ data class HumanoidMeshSet(
 data class DynamicPropMeshes(
     val soldierRigs: Map<SoldierAppearance, HumanoidMeshSet>,
     val fictionalRifleProp: SectorRenderChunk,
+    val brassBugleProp: SectorRenderChunk,
     val doorLeafLeft: SectorRenderChunk,
     val doorLeafRight: SectorRenderChunk,
     val radarDish: SectorRenderChunk,
@@ -76,6 +77,7 @@ data class DynamicPropMeshes(
     fun release() {
         soldierRigs.values.forEach { it.release() }
         fictionalRifleProp.release()
+        brassBugleProp.release()
         doorLeafLeft.release()
         doorLeafRight.release()
         radarDish.release()
@@ -582,6 +584,7 @@ object DynamicPropsBuilder {
         return DynamicPropMeshes(
             soldierRigs = rigs,
             fictionalRifleProp = buildFictionalRifleProp(),
+            brassBugleProp = buildBrassBugleProp(),
             doorLeafLeft = buildDoorLeaf(isLeft = true),
             doorLeafRight = buildDoorLeaf(isLeft = false),
             radarDish = buildRadarDishMesh(),
@@ -950,6 +953,33 @@ object DynamicPropsBuilder {
         mb.addBox(0f, -0.12f, -0.09f, 0.045f, 0.11f, 0.055f, MaterialType.METAL_PAINTED, olive[0], olive[1], olive[2], 0f, 1f, skipBottom = false)
         // Top optical sight prop
         mb.addBox(0f, 0.08f, 0.02f, 0.045f, 0.06f, 0.14f, MaterialType.METAL_PAINTED, gunmetal[0], gunmetal[1], gunmetal[2], 0f, 1f, skipBottom = false)
+        return mb.buildAndUpload()
+    }
+
+    /**
+     * Traditional military polished brass bugle prop for the Morning Reveille Bugler.
+     * Origin at mouthpiece (0, 0, 0), bell projecting forward along +Z (~0.42m total length).
+     */
+    private fun buildBrassBugleProp(): SectorRenderChunk {
+        val mb = MeshBuilder("brass_bugle_prop")
+        val brassBright = floatArrayOf(0.92f, 0.76f, 0.28f)
+        val brassDeep = floatArrayOf(0.76f, 0.58f, 0.18f)
+        val cordCrimson = floatArrayOf(0.74f, 0.14f, 0.14f)
+        // Mouthpiece cup & leadpipe
+        mb.addCylinderHorizontal(0f, 0f, 0.02f, 0.014f, 0.04f, 8, 0f, MaterialType.METAL_PAINTED, brassDeep[0], brassDeep[1], brassDeep[2])
+        mb.addCylinderHorizontal(0f, 0f, 0.14f, 0.011f, 0.22f, 8, 0f, MaterialType.METAL_PAINTED, brassBright[0], brassBright[1], brassBright[2])
+        // Lower coiled tuning loop (classic military bugle silhouette)
+        mb.addCylinderHorizontal(0f, -0.055f, 0.16f, 0.012f, 0.20f, 8, 0f, MaterialType.METAL_PAINTED, brassDeep[0], brassDeep[1], brassDeep[2])
+        mb.addBox(0f, -0.028f, 0.065f, 0.024f, 0.062f, 0.026f, MaterialType.METAL_PAINTED, brassDeep[0], brassDeep[1], brassDeep[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, -0.028f, 0.255f, 0.024f, 0.062f, 0.026f, MaterialType.METAL_PAINTED, brassDeep[0], brassDeep[1], brassDeep[2], 0f, 1f, skipBottom = false)
+        // Expanding bell cone & flared rim
+        mb.addCylinderHorizontal(0f, 0f, 0.29f, 0.024f, 0.10f, 10, 0f, MaterialType.METAL_PAINTED, brassBright[0], brassBright[1], brassBright[2])
+        mb.addCylinderHorizontal(0f, 0f, 0.36f, 0.042f, 0.07f, 10, 0f, MaterialType.METAL_PAINTED, brassBright[0], brassBright[1], brassBright[2])
+        mb.addCylinderHorizontal(0f, 0f, 0.405f, 0.062f, 0.036f, 12, 0f, MaterialType.METAL_PAINTED, brassBright[0], brassBright[1], brassBright[2])
+        // Ceremonial crimson bugle cord & hanging tassels beneath the loop
+        mb.addBox(0f, -0.078f, 0.16f, 0.020f, 0.020f, 0.15f, MaterialType.MARKING_PAINT, cordCrimson[0], cordCrimson[1], cordCrimson[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, -0.125f, 0.12f, 0.022f, 0.065f, 0.022f, MaterialType.MARKING_PAINT, cordCrimson[0], cordCrimson[1], cordCrimson[2], 0f, 1f, skipBottom = false)
+        mb.addBox(0f, -0.125f, 0.20f, 0.022f, 0.065f, 0.022f, MaterialType.MARKING_PAINT, cordCrimson[0], cordCrimson[1], cordCrimson[2], 0f, 1f, skipBottom = false)
         return mb.buildAndUpload()
     }
 

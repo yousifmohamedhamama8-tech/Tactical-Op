@@ -807,10 +807,32 @@ object BuildingInteriorsBuilder {
             }
         }
 
-        // Overhead warm dining hall ceiling light fixtures illuminating all 30 tables
+        // Interior Structural Support Columns aligned strictly along outer wall bays (zero obstruction of 30 tables, 120 seats, or 4m central aisle!)
+        for (colX in floatArrayOf(-20.90f, 20.90f)) {
+            for (colZ in floatArrayOf(-4.2f, 0.3f, 4.1f, 8.6f)) {
+                mb.addBox(wx(colX, colZ), floorY, wz(colX, colZ), 0.34f, 4.35f, 0.34f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+            }
+        }
+        for (colX in floatArrayOf(-12.7f, -5.1f, 5.1f, 12.7f)) {
+            mb.addBox(wx(colX, 9.85f), floorY, wz(colX, 9.85f), 0.34f, 4.35f, 0.34f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+        }
+        // Exposed structural steel ceiling roof trusses spanning East-West & North-South across the dining hall
+        for (trussX in floatArrayOf(-12.7f, -5.1f, 5.1f, 12.7f)) {
+            mb.addBox(wx(trussX, 1.2f), floorY + 4.16f, wz(trussX, 1.2f), 0.24f, 0.30f, 18.4f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+        }
+        for (trussZ in floatArrayOf(-3.8f, 0.3f, 4.1f, 8.2f)) {
+            mb.addBox(wx(0f, trussZ), floorY + 4.02f, wz(0f, trussZ), innerW - 0.6f, 0.22f, 0.22f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 3f, LodTier.DETAIL)
+        }
+        // Framed Military Mess-Hall Menu & Unit Insignia Boards along West & East Dining Walls
+        for (sideSign in floatArrayOf(-1f, 1f)) {
+            mb.addBox(wx(sideSign * 21.02f, 2.2f), floorY + 1.85f, wz(sideSign * 21.02f, 2.2f), 0.08f, 1.25f, 3.6f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+            mb.addBox(wx(sideSign * 20.96f, 2.2f), floorY + 2.00f, wz(sideSign * 20.96f, 2.2f), 0.04f, 0.92f, 3.2f, MaterialType.CONCRETE, 0.90f, 0.89f, 0.84f, yawDeg, 1f, LodTier.DETAIL)
+        }
+
+        // Overhead warm dining hall ceiling light fixtures illuminating all 30 tables & central aisle
         for (lx in floatArrayOf(-14.6f, -7.0f, 0.0f, 7.0f, 14.6f)) {
-            for (lz in floatArrayOf(-1.6f, 6.0f)) {
-                mb.addBox(wx(lx, lz), floorY + 3.85f, wz(lx, lz), 3.0f, 0.08f, 0.40f, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.94f, 0.85f, yawDeg, 1f, LodTier.DETAIL)
+            for (lz in floatArrayOf(-1.6f, 2.2f, 6.0f)) {
+                mb.addBox(wx(lx, lz), floorY + 3.88f, wz(lx, lz), 3.0f, 0.08f, 0.40f, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.94f, 0.85f, yawDeg, 1f, LodTier.DETAIL)
             }
         }
     }

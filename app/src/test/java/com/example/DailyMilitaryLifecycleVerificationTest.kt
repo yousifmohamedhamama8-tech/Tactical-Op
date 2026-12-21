@@ -273,7 +273,10 @@ class DailyMilitaryLifecycleVerificationTest {
             if (lifecycle.state == DailyMilitaryLifecycleState.TrainingActive) break
         }
         assertFalse("Arrived squads must wait stationary until ALL FIVE squads reach their facilities", trainingStartedEarlyBeforeAll5Arrived)
-        assertTrue("Must pass through WaitingForAllTrainingArrivals gate", sawWaitingForAllTraining)
+        assertTrue(
+            "Must pass through WaitingForAllTrainingArrivals gate (state=${lifecycle.state}, phase=${mgr.morningFormation.phase}, dismissing=${mgr.morningFormation.currentlyDismissingUnit}, departed=${mgr.morningFormation.eightUnitDepartureOrderHistorySnapshot()})",
+            sawWaitingForAllTraining
+        )
         assertEquals(DailyMilitaryLifecycleState.TrainingActive, lifecycle.state)
         assertEquals(
             "Primary squads must depart parade in exact order 1..5",
@@ -409,6 +412,15 @@ class DailyMilitaryLifecycleVerificationTest {
             stepAtHour(6.85f)
             if (lifecycle.state == DailyMilitaryLifecycleState.MovingToParadeGround) break
         }
-        assertEquals("Day 2 must progress cleanly into MovingToParadeGround", DailyMilitaryLifecycleState.MovingToParadeGround, lifecycle.state)
+        val notAssembled = mgr.soldiers.filter {
+            it.unitId != BaseUnitId.NIGHT_SECURITY && it.formationState != NpcFormationState.ASSEMBLING_TWO_COLUMNS
+        }.groupBy { it.unitId }.mapValues { (_, list) ->
+            list.take(2).map { "${it.id}(${it.nightState},${it.formationState},x=%.1f,z=%.1f,q=${it.routeQueue.size})".format(it.x, it.z) }
+        }
+        assertEquals(
+            "Day 2 must progress cleanly into MovingToParadeGround (phase=${mgr.morningFormation.phase}, wait=${mgr.morningFormation.postAssemblyWaitElapsedSec}, all8=${mgr.morningFormation.allEightUnitsAssembledAtBarracks}, notAssembled=$notAssembled)",
+            DailyMilitaryLifecycleState.MovingToParadeGround,
+            lifecycle.state
+        )
     }
 }

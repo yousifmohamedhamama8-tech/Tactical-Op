@@ -47,6 +47,17 @@ class DailyMilitaryLifecycleCoordinator {
             BaseUnitId.COMMANDOS,
             BaseUnitId.ENDURANCE
         )
+
+        val EIGHT_UNIT_PARADE_ORDER: List<BaseUnitId> = listOf(
+            BaseUnitId.INFANTRY,
+            BaseUnitId.FROGMEN,
+            BaseUnitId.MARKSMANSHIP,
+            BaseUnitId.COMMANDOS,
+            BaseUnitId.ENDURANCE,
+            BaseUnitId.MAINTENANCE,
+            BaseUnitId.BALLISTIC,
+            BaseUnitId.NIGHT_SECURITY
+        )
         const val EXPECTED_PRIMARY_PERSONNEL = 105 // 5 squads x (20 soldiers + 1 commander)
         const val TRAINING_READY_SYNC_HOLD_SEC = 0.25f
     }
@@ -144,6 +155,11 @@ class DailyMilitaryLifecycleCoordinator {
             gameMinutesPerRealSecond = gameMinutesPerRealSecond,
             leadSeconds = eveningReturnLeadSeconds
         )
+        val withinMorningBugleLead = WorldTimeController.isWithinMorningBugleLeadWindow(
+            hours = h,
+            gameMinutesPerRealSecond = gameMinutesPerRealSecond,
+            leadSeconds = WorldTimeController.MORNING_BUGLE_LEAD_SECONDS
+        )
         val isMorningOrDaytime = !withinEveningLead && h >= WorldTimeController.DAY_START_HOUR
 
         // === PART 10: EXACT 10-SECONDS-BEFORE-EVENING RETURN TRIGGER ===
@@ -167,8 +183,8 @@ class DailyMilitaryLifecycleCoordinator {
                 dailyLife?.trainingStartAuthorized = false
                 dailyLife?.externalTrainingActiveOverride = false
                 dailyLife?.suppressAutonomousPrimaryActivities = false
-                if (isMorningOrDaytime && h >= WorldTimeController.MORNING_FORMATION_START_HOUR) {
-                    // Begin fresh daily cycle (Day 1 on startup, or Day N+1 after morning wake-up!)
+                if (withinMorningBugleLead || (isMorningOrDaytime && h >= WorldTimeController.MORNING_FORMATION_START_HOUR)) {
+                    // Part 1 & Part 4: Automatic morning assembly triggered at 5s pre-morning bugle or scheduled morning start
                     hasStartedDayOnce = true
                     trainingSyncHoldSec = 0f
                     eveningReturnTriggeredAtSecondsRemaining = -1f
@@ -190,7 +206,9 @@ class DailyMilitaryLifecycleCoordinator {
                 if (morningFormation.phase == FormationPhase.INACTIVE) {
                     morningFormation.forceStartMorningAssembly(soldiers, colliders)
                 }
-                if (morningFormation.allPrimarySquadsAssembledAtBarracks) {
+                if (morningFormation.allPrimarySquadsAssembledAtBarracks &&
+                    morningFormation.allEightUnitsAssembledAtBarracks
+                ) {
                     transitionTo(DailyMilitaryLifecycleState.WaitingForAllSquads)
                 }
             }
@@ -202,7 +220,8 @@ class DailyMilitaryLifecycleCoordinator {
                 // MorningFormationCoordinator enforces the exact 3.0-second wait before transitioning to GATHERING
                 if (morningFormation.phase == FormationPhase.GATHERING) {
                     transitionTo(DailyMilitaryLifecycleState.MovingToParadeGround)
-                } else if (!morningFormation.allPrimarySquadsAssembledAtBarracks &&
+                } else if ((!morningFormation.allPrimarySquadsAssembledAtBarracks ||
+                        !morningFormation.allEightUnitsAssembledAtBarracks) &&
                     morningFormation.phase == FormationPhase.PREPARATION
                 ) {
                     transitionTo(DailyMilitaryLifecycleState.GatheringOutsideBarracks)
@@ -213,12 +232,8 @@ class DailyMilitaryLifecycleCoordinator {
                 dailyLife?.trainingStartAuthorized = false
                 dailyLife?.externalTrainingActiveOverride = false
                 dailyLife?.suppressAutonomousPrimaryActivities = false
-                if (morningFormation.phase == FormationPhase.ALIGNED_FORMATION ||
-                    morningFormation.isAllPrimarySquadsOnParade()
-                ) {
-                    if (morningFormation.phase == FormationPhase.ALIGNED_FORMATION) {
-                        transitionTo(DailyMilitaryLifecycleState.MorningFormation)
-                    }
+                if (morningFormation.phase == FormationPhase.ALIGNED_FORMATION) {
+                    transitionTo(DailyMilitaryLifecycleState.MorningFormation)
                 }
             }
 
@@ -232,7 +247,7 @@ class DailyMilitaryLifecycleCoordinator {
             }
 
             DailyMilitaryLifecycleState.WaitingForMidday -> {
-                // Part 3: Remain completely stationary on parade ground until scheduled midday (11:30)!
+                // Part 2 & Part 3: Remain stationary on parade ground until scheduled midday, then depart automatically!
                 dailyLife?.trainingStartAuthorized = false
                 dailyLife?.externalTrainingActiveOverride = false
                 dailyLife?.suppressAutonomousPrimaryActivities = false
@@ -246,14 +261,15 @@ class DailyMilitaryLifecycleCoordinator {
             }
 
             DailyMilitaryLifecycleState.MovingToTraining -> {
-                // Part 4: Sequential 1-by-1 departure to training facilities; arrived squads hold stationary!
+                // Part 2 & Part 3: Sequential 1-by-1 departure for all 8 units (1..8) to assigned facilities;
+                // arrived squads hold stationary until all units finish arriving!
                 dailyLife?.externalTrainingActiveOverride = true
                 dailyLife?.trainingStartAuthorized = false
                 dailyLife?.suppressAutonomousPrimaryActivities = false
-                val allFiveArrived = morningFormation.isAllPrimarySquadsArrivedAtTraining() ||
+                val allEightArrived = morningFormation.isAllEightUnitsArrivedAtDestination() ||
                     (morningFormation.phase == FormationPhase.INACTIVE &&
                         primarySoldiers.all { it.formationState == NpcFormationState.NORMAL_DUTY })
-                if (allFiveArrived) {
+                if (allEightArrived) {
                     trainingSyncHoldSec = 0f
                     transitionTo(DailyMilitaryLifecycleState.WaitingForAllTrainingArrivals)
                 }

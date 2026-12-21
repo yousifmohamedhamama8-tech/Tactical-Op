@@ -711,6 +711,9 @@ class MilitaryBaseRenderer(
             logisticsLoading = if (!isMenuMode && logisticsManager.anyLoadingActivityNearPlayer) 0.72f else 0f,
             nightSecurity = if (nightSecurity.isNightSecurityActive) nightSecurity.spotlightIntensity * 0.65f else 0f
         )
+        audioEngine.setBugleCallActive(
+            active = !isMenuMode && npcManager.morningBugler.isBugleSoundPlaying
+        )
 
         // 2. Setup Projection, View & Frustum (tighter near plane 0.10m in cockpit view so dashboard & steering wheel never clip!)
         val aspect = viewportW.toFloat() / viewportH.toFloat()
@@ -1278,6 +1281,31 @@ class MilitaryBaseRenderer(
                 carryingToolbox = false,
                 shadowPass = shadowPass,
                 useLod = false
+            ).let { draws += it.first; tris += it.second }
+        }
+
+        // B1A-2. Dedicated Morning Military Bugler NPC with 3D Brass Bugle Prop (zero duplicates, separate from 160 personnel)
+        if (npcManager.morningBugler.isVisible()) {
+            val bugler = npcManager.morningBugler.buglerNpc
+            val buglerRig = props.soldierRigs[bugler.appearance] ?: props.soldierRigs[SoldierAppearance.ADMIN_OFFICER] ?: props.playerRig
+            drawHumanoid(
+                rig = buglerRig,
+                rifleProp = props.fictionalRifleProp,
+                toolboxProp = null,
+                muzzleFlashProp = null,
+                x = bugler.x,
+                y = bugler.y,
+                z = bugler.z,
+                yawDeg = bugler.yawDeg,
+                pose = bugler.pose,
+                holdingWeapon = false,
+                stowedOnBack = false,
+                carryingToolbox = false,
+                shadowPass = shadowPass,
+                useLod = false,
+                bugleProp = props.brassBugleProp,
+                holdingBugleAtLips = npcManager.morningBugler.holdingBugleAtLips,
+                carryingBugleAtSide = npcManager.morningBugler.carryingBugleAtSide
             ).let { draws += it.first; tris += it.second }
         }
 
@@ -2183,7 +2211,10 @@ class MilitaryBaseRenderer(
         stowedOnBack: Boolean,
         carryingToolbox: Boolean,
         shadowPass: Boolean,
-        useLod: Boolean
+        useLod: Boolean,
+        bugleProp: SectorRenderChunk? = null,
+        holdingBugleAtLips: Boolean = false,
+        carryingBugleAtSide: Boolean = false
     ): Pair<Int, Int> {
         var draws = 0
         var tris = 0
@@ -2244,6 +2275,21 @@ class MilitaryBaseRenderer(
             System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
             Matrix.translateM(modelMatrix, 0, 0.38f, -0.02f, 0.08f)
             drawDynamicChunk(toolboxProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+        }
+
+        // 4C. Dedicated Morning Bugler Brass Bugle Prop (held at lips during Reveille or carried neatly at right side)
+        if (!shadowPass && bugleProp != null && (holdingBugleAtLips || carryingBugleAtSide)) {
+            System.arraycopy(torsoMatrix, 0, modelMatrix, 0, 16)
+            if (holdingBugleAtLips) {
+                Matrix.translateM(modelMatrix, 0, 0.01f, 0.665f, 0.145f)
+                Matrix.rotateM(modelMatrix, 0, pose.headPitchDeg - 6f, 1f, 0f, 0f)
+                drawDynamicChunk(bugleProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            } else {
+                Matrix.translateM(modelMatrix, 0, 0.35f, -0.04f, 0.12f)
+                Matrix.rotateM(modelMatrix, 0, 68f, 1f, 0f, 0f)
+                Matrix.rotateM(modelMatrix, 0, -12f, 0f, 1f, 0f)
+                drawDynamicChunk(bugleProp, modelMatrix, shadowPass = false).let { draws += it.first; tris += it.second }
+            }
         }
 
         // 5. Optional Fictional Visual Rifle Prop + Muzzle Flash

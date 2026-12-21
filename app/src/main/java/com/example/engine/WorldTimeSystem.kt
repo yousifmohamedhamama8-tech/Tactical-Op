@@ -105,6 +105,7 @@ class WorldTimeController(
     initialAuto: Boolean = true,
     initialPaused: Boolean = false
 ) {
+    private var preciseWorldTimeHours: Double = TimePreferences.normalizeHours(initialHours).toDouble()
     @Volatile var worldTimeHours: Float = TimePreferences.normalizeHours(initialHours)
         private set
     @Volatile var worldDayNumber: Int = initialDay.coerceAtLeast(1)
@@ -113,18 +114,18 @@ class WorldTimeController(
     @Volatile var isPaused: Boolean = initialPaused
 
     /**
-     * Exact real-time progression rate:
-     * 1440 in-game minutes / 1800 real seconds = 0.8 in-game minutes per real second.
-     * -> 12 daytime hours (06:00..18:00) take exactly 900.0 real seconds (15.0 min).
-     * -> 12 nighttime hours (18:00..06:00) take exactly 900.0 real seconds (15.0 min).
-     * -> Full 24h cycle takes exactly 1800.0 real seconds (30.0 min).
+     * Exact real-time progression rate (Part 8):
+     * 1440 in-game minutes / 3600 real seconds = 0.4 in-game minutes per real second.
+     * -> 4 equal periods x 15 real minutes (900.0 real seconds) = 60.0 real minutes (3600.0s).
      */
     @Volatile var gameMinutesPerRealSecond: Float = EXACT_GAME_MINUTES_PER_REAL_SECOND
 
     fun applySettings(settings: TimeControlSettings) {
         autoProgressionEnabled = settings.autoProgressionEnabled
         isPaused = settings.isPaused
-        worldTimeHours = TimePreferences.normalizeHours(settings.worldTimeHours)
+        val norm = TimePreferences.normalizeHours(settings.worldTimeHours)
+        preciseWorldTimeHours = norm.toDouble()
+        worldTimeHours = norm
         worldDayNumber = settings.worldDayNumber.coerceAtLeast(1)
     }
 
@@ -136,31 +137,37 @@ class WorldTimeController(
     )
 
     fun setManualTimeHours(hours: Float) {
-        worldTimeHours = TimePreferences.normalizeHours(hours)
+        val norm = TimePreferences.normalizeHours(hours)
+        preciseWorldTimeHours = norm.toDouble()
+        worldTimeHours = norm
     }
 
     fun resetToDefaultTime() {
+        preciseWorldTimeHours = DEFAULT_START_HOURS.toDouble()
         worldTimeHours = DEFAULT_START_HOURS
         worldDayNumber = 1
         isPaused = false
     }
 
     fun selectPreset(preset: TimeOfDay) {
+        preciseWorldTimeHours = preset.defaultHours.toDouble()
         worldTimeHours = preset.defaultHours
     }
 
     /**
-     * Advances the world clock strictly by real elapsed time [dtSeconds] (never frame count).
+     * Advances the world clock strictly by real elapsed time [dtSeconds] (never frame count)
+     * using Double internal accumulation to eliminate multi-thousand-frame Float drift.
      */
     fun update(dtSeconds: Float) {
         if (!autoProgressionEnabled || isPaused || dtSeconds <= 0f) return
         val deltaHours = (dtSeconds.toDouble() * gameMinutesPerRealSecond.toDouble()) / 60.0
-        var next = worldTimeHours.toDouble() + deltaHours
-        if (next >= 24.0) {
-            val daysWrapped = (next / 24.0).toInt()
+        var next = preciseWorldTimeHours + deltaHours
+        if (next >= 24.0 - 1e-9) {
+            val daysWrapped = ((next + 1e-9) / 24.0).toInt().coerceAtLeast(1)
             worldDayNumber += daysWrapped
-            next %= 24.0
+            next = (next - daysWrapped * 24.0).coerceAtLeast(0.0)
         }
+        preciseWorldTimeHours = next
         worldTimeHours = next.toFloat()
     }
 
@@ -177,10 +184,17 @@ class WorldTimeController(
     fun nearestPreset(): TimeOfDay = presetForHour(worldTimeHours)
 
     companion object {
-        const val DAYTIME_REAL_SECONDS = 900f
-        const val NIGHTTIME_REAL_SECONDS = 900f
-        const val FULL_CYCLE_REAL_SECONDS = DAYTIME_REAL_SECONDS + NIGHTTIME_REAL_SECONDS // 1800s = 30 min
-        const val EXACT_GAME_MINUTES_PER_REAL_SECOND = 1440f / FULL_CYCLE_REAL_SECONDS // 0.8f
+        // Part 8: Exact 60-minute real-world daily cycle divided into 4 equal 15-minute (900s) periods:
+        // Early Morning (15m), Midday (15m), Afternoon (15m), Evening (15m) -> 3600s total.
+        const val PERIOD_REAL_SECONDS = 900f
+        const val EARLY_MORNING_REAL_SECONDS = PERIOD_REAL_SECONDS
+        const val MIDDAY_REAL_SECONDS = PERIOD_REAL_SECONDS
+        const val AFTERNOON_REAL_SECONDS = PERIOD_REAL_SECONDS
+        const val EVENING_REAL_SECONDS = PERIOD_REAL_SECONDS
+        const val DAYTIME_REAL_SECONDS = PERIOD_REAL_SECONDS * 2f      // 1800s (30 min: 06:00..18:00)
+        const val NIGHTTIME_REAL_SECONDS = PERIOD_REAL_SECONDS * 2f    // 1800s (30 min: 18:00..06:00)
+        const val FULL_CYCLE_REAL_SECONDS = DAYTIME_REAL_SECONDS + NIGHTTIME_REAL_SECONDS // 3600s = 60 min
+        const val EXACT_GAME_MINUTES_PER_REAL_SECOND = 1440f / FULL_CYCLE_REAL_SECONDS    // 0.4f
         const val DEFAULT_START_HOURS = 7.25f
 
         const val DAY_START_HOUR = 6.0f
@@ -195,6 +209,7 @@ class WorldTimeController(
         const val LUNCH_END_HOUR = 17.50f
         const val NIGHT_ROUTINE_START_HOUR = 20.00f
         const val NIGHT_ROUTINE_END_HOUR = 5.50f
+        const val MORNING_BUGLE_LEAD_SECONDS = 5.0f
         const val EVENING_RETURN_LEAD_SECONDS = 10.0f
 
         fun isMorningFormationWindow(hours: Float): Boolean {
@@ -210,6 +225,41 @@ class WorldTimeController(
         fun isNightRoutineWindow(hours: Float): Boolean {
             val h = TimePreferences.normalizeHours(hours)
             return h >= NIGHT_ROUTINE_START_HOUR || h < NIGHT_ROUTINE_END_HOUR
+        }
+
+        /**
+         * Part 4: Returns the exact real-time seconds remaining until scheduled morning start
+         * ([MORNING_FORMATION_START_HOUR]) at [gameMinutesPerRealSecond]. Returns 0f if already
+         * at or past morning start (up to midday), or wraps cleanly across midnight.
+         */
+        fun secondsUntilMorningStart(
+            hours: Float,
+            gameMinutesPerRealSecond: Float = EXACT_GAME_MINUTES_PER_REAL_SECOND
+        ): Float {
+            val h = TimePreferences.normalizeHours(hours)
+            if (h >= MORNING_FORMATION_START_HOUR && h < MIDDAY_DEPARTURE_HOUR) return 0f
+            val rate = gameMinutesPerRealSecond.coerceAtLeast(0.001f)
+            val remainingHours = if (h < MORNING_FORMATION_START_HOUR) {
+                MORNING_FORMATION_START_HOUR - h
+            } else {
+                (24f - h) + MORNING_FORMATION_START_HOUR
+            }
+            return (remainingHours * 60f) / rate
+        }
+
+        /**
+         * Part 4: Returns true when the world clock is within [leadSeconds] (default exact 5.0s)
+         * immediately prior to scheduled morning start ([MORNING_FORMATION_START_HOUR]).
+         */
+        fun isWithinMorningBugleLeadWindow(
+            hours: Float,
+            gameMinutesPerRealSecond: Float = EXACT_GAME_MINUTES_PER_REAL_SECOND,
+            leadSeconds: Float = MORNING_BUGLE_LEAD_SECONDS
+        ): Boolean {
+            val h = TimePreferences.normalizeHours(hours)
+            if (h >= MORNING_FORMATION_START_HOUR) return false
+            val remSec = secondsUntilMorningStart(h, gameMinutesPerRealSecond)
+            return remSec in 0f..(leadSeconds + 0.05f)
         }
 
         /**
@@ -239,7 +289,7 @@ class WorldTimeController(
             val h = TimePreferences.normalizeHours(hours)
             if (isNightRoutineWindow(h)) return true
             if (h < MORNING_FORMATION_START_HOUR) return false
-            return secondsUntilEveningSleep(h, gameMinutesPerRealSecond) <= leadSeconds
+            return secondsUntilEveningSleep(h, gameMinutesPerRealSecond) <= (leadSeconds + 0.05f)
         }
 
         fun periodForHour(hours: Float): WorldTimePeriod {

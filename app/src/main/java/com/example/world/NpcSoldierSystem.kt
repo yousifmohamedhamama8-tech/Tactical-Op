@@ -665,6 +665,7 @@ class NpcSoldierManager {
     val nightlyRoutine = NightlyBaseRoutineCoordinator()
     val lunchRoutine = DailyLunchRoutineCoordinator()
     val morningFormation = MorningFormationCoordinator()
+    val morningBugler = MorningBuglerCoordinator()
     val troopTransport = TroopTransportCoordinator()
     val dailyLifecycle = DailyMilitaryLifecycleCoordinator()
 
@@ -1052,8 +1053,15 @@ class NpcSoldierManager {
             )
         }
 
-        val effectiveIsNightTime = isNightTime || (worldTimeHours != null && dailyLifecycle.isEveningReturnOrNightActive())
-        val effectiveIsMorningWindow = isMorningFormationWindow || (worldTimeHours != null && dailyLifecycle.isCoordinatedMorningActive())
+        val withinMorningBugleLead = worldTimeHours != null && com.example.engine.WorldTimeController.isWithinMorningBugleLeadWindow(
+            hours = worldTimeHours,
+            gameMinutesPerRealSecond = gameMinutesPerRealSecond
+        )
+        val effectiveIsNightTime = !withinMorningBugleLead &&
+            (isNightTime || (worldTimeHours != null && dailyLifecycle.isEveningReturnOrNightActive()))
+        val effectiveIsMorningWindow = withinMorningBugleLead ||
+            isMorningFormationWindow ||
+            (worldTimeHours != null && dailyLifecycle.isCoordinatedMorningActive())
         val effectiveIsLunchWindow = if (worldTimeHours != null) {
             dailyLifecycle.isDiningLifecycleActive()
         } else {
@@ -1080,6 +1088,19 @@ class NpcSoldierManager {
             colliders = colliders,
             doors = doors,
             vehicles = vehicles
+        )
+
+        morningBugler.notifyNewDay(dailyLifecycle.currentDayNumber)
+        morningBugler.update(
+            dt = dt,
+            worldTime = worldTime,
+            worldTimeHours = worldTimeHours,
+            gameMinutesPerRealSecond = gameMinutesPerRealSecond,
+            currentDayNumber = dailyLifecycle.currentDayNumber,
+            isNightTime = effectiveIsNightTime,
+            morningFormation = morningFormation,
+            soldiers = soldiers,
+            colliders = colliders
         )
 
         val allowLunchNow = effectiveIsLunchWindow && morningFormation.phase == FormationPhase.INACTIVE

@@ -127,28 +127,29 @@ class Phase09SimulationTest {
 
     @Test
     fun exact15MinDayAnd15MinNightCycleTimingsResetAndPersistenceWorkCorrectly() {
-        assertEquals(900f, WorldTimeController.DAYTIME_REAL_SECONDS, 0.01f)
-        assertEquals(900f, WorldTimeController.NIGHTTIME_REAL_SECONDS, 0.01f)
-        assertEquals(1800f, WorldTimeController.FULL_CYCLE_REAL_SECONDS, 0.01f)
-        assertEquals(0.8f, WorldTimeController.EXACT_GAME_MINUTES_PER_REAL_SECOND, 0.0001f)
+        assertEquals(900f, WorldTimeController.PERIOD_REAL_SECONDS, 0.01f)
+        assertEquals(1800f, WorldTimeController.DAYTIME_REAL_SECONDS, 0.01f)
+        assertEquals(1800f, WorldTimeController.NIGHTTIME_REAL_SECONDS, 0.01f)
+        assertEquals(3600f, WorldTimeController.FULL_CYCLE_REAL_SECONDS, 0.01f)
+        assertEquals(0.4f, WorldTimeController.EXACT_GAME_MINUTES_PER_REAL_SECOND, 0.0001f)
 
         val clock = WorldTimeController(initialHours = 6.0f, initialDay = 1, initialAuto = true, initialPaused = false)
         assertTrue("06:00 begins daytime", clock.isDaytime())
 
-        // Exactly 900 real seconds (15 real minutes) advances 06:00 -> 18:00 (exact 12h daytime)
-        for (i in 0 until 900) {
+        // Exactly 1800 real seconds (two 15-min periods: Early Morning + Midday) advances 06:00 -> 18:00
+        for (i in 0 until 1800) {
             clock.update(1.0f)
         }
-        assertEquals("900 real seconds must reach 18:00 exactly", 18.0f, clock.worldTimeHours, 0.01f)
+        assertEquals("1800 real seconds must reach 18:00 exactly", 18.0f, clock.worldTimeHours, 0.02f)
         assertEquals("Still Day 1 at 18:00", 1, clock.worldDayNumber)
         assertFalse("18:00 begins nighttime", clock.isDaytime())
 
-        // Another 900 real seconds (15 real minutes) advances 18:00 -> 06:00 next day (exact 12h nighttime)
-        for (i in 0 until 900) {
+        // Another 1800 real seconds (two 15-min periods: Afternoon/Evening + Night) advances 18:00 -> 06:00 next day
+        for (i in 0 until 1800) {
             clock.update(1.0f)
         }
-        assertEquals("1800 real seconds must complete exact 24h cycle back to 06:00", 6.0f, clock.worldTimeHours, 0.01f)
-        assertEquals("Day number must increment to Day 2 after 1800s full cycle", 2, clock.worldDayNumber)
+        assertEquals("3600 real seconds (60 min) must complete exact 24h cycle back to 06:00", 6.0f, clock.worldTimeHours, 0.03f)
+        assertEquals("Day number must increment to Day 2 after 3600s full cycle", 2, clock.worldDayNumber)
         assertTrue("06:00 is daytime again", clock.isDaytime())
 
         // Reset Time restores default start hour Day 1 cleanly

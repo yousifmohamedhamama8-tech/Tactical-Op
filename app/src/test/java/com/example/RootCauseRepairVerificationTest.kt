@@ -316,10 +316,11 @@ class RootCauseRepairVerificationTest {
 
     @Test
     fun repair10and11_scheduleContinuity15MinDayNightPreservedAndExact4TimePeriodLabels() {
-        // Exact 15-minute daytime (900s) and 15-minute nighttime (900s) durations preserved
-        assertEquals(900f, WorldTimeController.DAYTIME_REAL_SECONDS, 0.001f)
-        assertEquals(900f, WorldTimeController.NIGHTTIME_REAL_SECONDS, 0.001f)
-        assertEquals(1800f, WorldTimeController.FULL_CYCLE_REAL_SECONDS, 0.001f)
+        // Exact 60-minute daily cycle (3600s) divided into 4 equal 15-minute (900s) periods
+        assertEquals(900f, WorldTimeController.PERIOD_REAL_SECONDS, 0.001f)
+        assertEquals(1800f, WorldTimeController.DAYTIME_REAL_SECONDS, 0.001f)
+        assertEquals(1800f, WorldTimeController.NIGHTTIME_REAL_SECONDS, 0.001f)
+        assertEquals(3600f, WorldTimeController.FULL_CYCLE_REAL_SECONDS, 0.001f)
 
         // Zero dead gap across Midday Training (11:30..14:15) and Afternoon Dining & Rest (14:15..16:00)
         val dailyLife = DailySoldierLifeCoordinator()

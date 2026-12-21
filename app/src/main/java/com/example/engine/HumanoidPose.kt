@@ -1201,6 +1201,46 @@ data class HumanoidPose(
                 out.rightArmRollDeg = -12f * (1f - smooth) - 10f * smooth
             }
         }
+
+        /**
+         * Dedicated Morning Bugler playing traditional military Reveille:
+         * Right arm lifted crisply toward lips holding the brass bugle, subtle chest breath lift,
+         * left arm at formal parade attention along left side.
+         */
+        fun setPlayingBugle(out: HumanoidPose, time: Float) {
+            val breath = sin(time * 2.4f)
+            val phrasing = sin(time * 5.6f)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = 0.008f + breath * 0.006f
+            out.torsoPitchDeg = -3.5f + breath * 1.4f
+            out.headYawDeg = 0f
+            out.headPitchDeg = -9.5f + phrasing * 1.6f
+            out.leftLegPitchDeg = 0f
+            out.rightLegPitchDeg = 0f
+            out.leftArmPitchDeg = 4f
+            out.leftArmRollDeg = 5f
+            out.rightArmPitchDeg = -114f + phrasing * 2.5f
+            out.rightArmRollDeg = -28f
+        }
+
+        /**
+         * Dedicated Morning Bugler holding the brass bugle neatly at the right side while
+         * lowering the horn or standing formally beside the commander on the parade platform.
+         */
+        fun setHoldingBugleAtSide(out: HumanoidPose, time: Float) {
+            val breath = sin(time * 1.7f)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = breath * 0.004f
+            out.torsoPitchDeg = 0f
+            out.headYawDeg = 0f
+            out.headPitchDeg = 0f
+            out.leftLegPitchDeg = 0f
+            out.rightLegPitchDeg = 0f
+            out.leftArmPitchDeg = 3f
+            out.leftArmRollDeg = 5f
+            out.rightArmPitchDeg = -18f + breath * 1.2f
+            out.rightArmRollDeg = -10f
+        }
     }
 }
 

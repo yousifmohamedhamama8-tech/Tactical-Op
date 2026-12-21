@@ -17,6 +17,31 @@ import kotlin.math.sin
  */
 object BaseCoreZonesBuilder {
 
+    // Exact Parade Ground & Command Platform architectural constants (JVM-verifiable)
+    const val MAINTENANCE_WHITE_LINE_CENTER_X = -29.0f
+    const val MAINTENANCE_WHITE_LINE_Z = 34.4f
+    const val MAINTENANCE_WHITE_LINE_WIDTH = 9.0f
+
+    const val PARADE_PLATFORM_CX = 0f
+    const val PARADE_PLATFORM_CZ = 6.2f
+    const val PARADE_PLATFORM_TOP_Y = 1.05f
+    const val PARADE_PLATFORM_ROOF_BASE_Y = 4.28f
+    const val PARADE_PLATFORM_ROOF_PEAK_Y = 5.65f
+    const val PARADE_PLATFORM_ROOF_WIDTH = 19.6f
+    const val PARADE_PLATFORM_ROOF_DEPTH = 5.8f
+
+    /** Perimeter lighting masts positioned cleanly OUTSIDE all 8 unit parade blocks & Infantry march lanes. */
+    val PARADE_LIGHT_MAST_POSITIONS: List<Pair<Float, Float>> = listOf(
+        -38.8f to 7.5f,
+        -38.8f to 40.4f,
+        38.8f to 7.5f,
+        38.8f to 40.4f
+    )
+
+    /** Main Parade Command Platform roof support columns (wide 7.2m central front opening for 5.6m front stairs). */
+    val PARADE_PLATFORM_COLUMN_XS: FloatArray = floatArrayOf(-8.6f, -3.6f, 3.6f, 8.6f)
+    val PARADE_PLATFORM_COLUMN_ZS: FloatArray = floatArrayOf(4.25f, 8.15f)
+
     fun buildTerrainAndRoadsChunk(): SectorRenderChunk {
         val mb = MeshBuilder("terrain_and_roads")
 
@@ -400,39 +425,105 @@ object BaseCoreZonesBuilder {
         mb.addGroundQuad(-34f, 0.08f, 23f, 0.32f, 31f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 4f, LodTier.DETAIL)
         mb.addGroundQuad(34f, 0.08f, 23f, 0.32f, 31f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 4f, LodTier.DETAIL)
 
-        // Battalion formation drill lines & gold command center emblem
-        for (bx in floatArrayOf(-20f, 0f, 20f)) {
-            mb.addGroundQuad(bx, 0.08f, 25f, 14f, 0.22f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
-            mb.addGroundQuad(bx, 0.08f, 31f, 14f, 0.22f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
-            mb.addGroundQuad(bx, 0.08f, 19f, 14f, 0.22f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 2f, LodTier.DETAIL)
+        // Battalion formation drill lines & exact per-unit painted white front-rank alignment lines
+        // (Guarantees Maintenance Squad at (-29.0, 34.4) and all other 7 parade units stand squarely on their white line!)
+        for (assignment in UnitBarracksRegistry.ASSIGNMENTS.values) {
+            val lineW = (assignment.paradeHalfWidth * 2f + 0.60f).coerceAtLeast(8.8f)
+            mb.addGroundQuad(
+                assignment.paradeCenterX,
+                0.082f,
+                assignment.paradeFrontZ,
+                lineW,
+                0.24f,
+                MaterialType.MARKING_PAINT,
+                Palette.MARKING_WHITE[0],
+                Palette.MARKING_WHITE[1],
+                Palette.MARKING_WHITE[2],
+                0f,
+                2f,
+                LodTier.DETAIL
+            )
         }
+        // Gold battalion center axis accent line
+        mb.addGroundQuad(0f, 0.080f, 23f, 0.24f, 28f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
         // Center Ceremonial Star/Compass Square
         mb.addGroundQuad(0f, 0.082f, 23f, 7.2f, 7.2f, MaterialType.MARKING_PAINT, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 45f, 4f, LodTier.DETAIL)
         mb.addGroundQuad(0f, 0.085f, 23f, 5.2f, 5.2f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 3f, LodTier.DETAIL)
 
-        // Raised Reviewing Stand / Ceremonial Dais on North edge of Parade Ground (Z = 6.2)
-        // Update 11: Fully walkable platform! Player can climb front stairs OR East/West flank stairs,
-        // stand/walk anywhere on top (Y = 1.05m), and walk down safely with zero invisible walls.
-        mb.addBox(0f, 0f, 6.2f, 18f, 1.05f, 4.4f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
-        // Front central ceremonial stairs (South side facing Parade Ground, Z: 8.3..10.3)
+        // =========================================================================
+        // MAIN PARADE COMMAND PLATFORM — COMPLETE ARCHITECTURAL UPGRADE (Part 5)
+        // Permanent pitched military pavilion roof, fascia & soffit, golden emblem crest,
+        // sturdy perimeter columns clear of all 3 stairs, safety railings on non-stair edges,
+        // overhead lighting, ceremonial floor runner, generous space for Commander & Bugler.
+        // =========================================================================
+        // Upgraded multi-layer architectural concrete plinth & bevel trim
+        mb.addBox(0f, 0f, 6.2f, 18.4f, 0.24f, 4.8f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+        mb.addBox(0f, 0.24f, 6.2f, 18.0f, 0.81f, 4.4f, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
+        // Ceremonial olive-gold bordered floor carpet runner on platform deck (Y = 1.06m)
+        mb.addGroundQuad(0f, 1.062f, 6.2f, 16.6f, 3.2f, MaterialType.MARKING_PAINT, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, LodTier.DETAIL)
+        mb.addGroundQuad(0f, 1.068f, 6.2f, 16.0f, 2.6f, MaterialType.MARKING_PAINT, 0.56f, 0.14f, 0.14f, 0f, 3f, LodTier.DETAIL)
+        mb.addGroundQuad(0f, 1.072f, 7.65f, 16.0f, 0.12f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+
+        // Front central ceremonial stairs (South side facing Parade Ground, Z: 8.3..10.3, width 5.6m)
         mb.addStairs(0f, 0f, 9.3f, 5.6f, 1.05f, 2.0f, 5, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, LodTier.DETAIL)
-        // Matching East & West side access stairs so commander can approach from HQ or Barracks side cleanly
+        // Matching East & West side access stairs so Commander & Bugler can approach cleanly from any side
         mb.addStairs(-9.95f, 0f, 6.2f, 3.6f, 1.05f, 1.9f, 5, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], -90f, LodTier.DETAIL)
         mb.addStairs(9.95f, 0f, 6.2f, 3.6f, 1.05f, 1.9f, 5, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 90f, LodTier.DETAIL)
-        // Commander podium lectern at center front of dais (decorative, clear walk space all around)
-        mb.addBox(0f, 1.05f, 7.55f, 0.92f, 1.08f, 0.56f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
-        mb.addBox(0f, 2.10f, 7.55f, 1.04f, 0.08f, 0.68f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, LodTier.DETAIL)
-        // Dais canopy & slender columns
-        mb.addBox(0f, 4.15f, 6.2f, 18.8f, 0.34f, 4.9f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
-        for (cx in floatArrayOf(-8.4f, -3.2f, 3.2f, 8.4f)) {
-            mb.addBox(cx, 1.05f, 4.3f, 0.26f, 3.1f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
-            mb.addBox(cx, 1.05f, 8.1f, 0.26f, 3.1f, 0.26f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
-            // Thin individual column colliders only (never blocks platform walking!)
-            colliders.add(AABB(cx - 0.16f, 1.05f, 4.14f, cx + 0.16f, 4.2f, 4.46f, blocksCamera = false))
-            colliders.add(AABB(cx - 0.16f, 1.05f, 7.94f, cx + 0.16f, 4.2f, 8.26f, blocksCamera = false))
+
+        // Upgraded Commander podium lectern at center front of dais (leaves generous space for Commander at (0, 6.75) & Bugler at (-2.35, 6.75))
+        mb.addBox(0f, 1.05f, 7.62f, 0.96f, 1.08f, 0.56f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+        mb.addBox(0f, 2.11f, 7.62f, 1.08f, 0.09f, 0.68f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(0f, 1.62f, 7.92f, 0.42f, 0.42f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+
+        // Permanent Pitched Military Pavilion Roof (overhang W=19.6m, D=5.8m, Y=4.28..5.65m)
+        // Underside soffit + primary steel fascia cornice
+        mb.addBox(0f, PARADE_PLATFORM_ROOF_BASE_Y, 6.2f, PARADE_PLATFORM_ROOF_WIDTH, 0.24f, PARADE_PLATFORM_ROOF_DEPTH, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 4f)
+        mb.addBox(0f, 4.46f, 6.2f, PARADE_PLATFORM_ROOF_WIDTH + 0.18f, 0.28f, PARADE_PLATFORM_ROOF_DEPTH + 0.18f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 4f)
+        // Stepped pitched architectural pavilion roof decks + crowned central ridge beam
+        mb.addBox(0f, 4.74f, 6.2f, 18.2f, 0.28f, 4.7f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 4f)
+        mb.addBox(0f, 5.02f, 6.2f, 16.4f, 0.28f, 3.4f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 4f)
+        mb.addBox(0f, 5.30f, 6.2f, 14.6f, 0.24f, 1.9f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        mb.addBox(0f, 5.54f, 6.2f, 14.2f, 0.14f, 0.52f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        // Front central ceremonial command crest & gold trim band facing the Parade Ground
+        mb.addBox(0f, 4.52f, 9.20f, 18.6f, 0.08f, 0.06f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(0f, 4.92f, 9.16f, 3.8f, 0.72f, 0.16f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(0f, 5.04f, 9.26f, 1.35f, 0.44f, 0.06f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+
+        // Overhead warm LED ceiling lights mounted beneath the pavilion soffit (illuminating Commander & Bugler)
+        for (lx in floatArrayOf(-6.2f, -2.2f, 2.2f, 6.2f)) {
+            mb.addBox(lx, 4.20f, 6.2f, 1.9f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
         }
-        // Low dais edge retaining colliders (maxY = 1.05f — blocks walking through concrete from ground level at non-stair faces,
-        // while player walks freely ON TOP once elevated onto Y = 1.05f via stairs!)
+
+        // Sturdy Perimeter Support Columns with concrete plinth bases & capitals (strictly outside all 3 stairways!)
+        for (cx in PARADE_PLATFORM_COLUMN_XS) {
+            for (cz in PARADE_PLATFORM_COLUMN_ZS) {
+                // Concrete base plinth + steel column shaft + top capital
+                mb.addBox(cx, 1.05f, cz, 0.44f, 0.32f, 0.44f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 1f, LodTier.DETAIL)
+                mb.addBox(cx, 1.37f, cz, 0.28f, 2.75f, 0.28f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
+                mb.addBox(cx, 4.12f, cz, 0.44f, 0.18f, 0.44f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, LodTier.DETAIL)
+                // Thin individual column collider only (never blocks walking on platform or stairs!)
+                colliders.add(AABB(cx - 0.20f, 1.05f, cz - 0.20f, cx + 0.20f, 4.30f, cz + 0.20f, blocksCamera = false))
+            }
+        }
+
+        // Safety Railings along all non-stair platform edges (Rear North Z=4.12, Front-Left X:-8.6..-3.05, Front-Right X:+3.05..+8.6)
+        // Rear full safety rail
+        mb.addBox(0f, 1.96f, 4.12f, 17.2f, 0.08f, 0.08f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(0f, 1.52f, 4.12f, 17.2f, 0.06f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
+        for (rx in floatArrayOf(-6.1f, -1.2f, 1.2f, 6.1f)) {
+            mb.addBox(rx, 1.05f, 4.12f, 0.07f, 0.94f, 0.07f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+        }
+        // Front-left & Front-right safety rails stopping cleanly before the 5.6m front central stairs
+        for (sideSign in floatArrayOf(-1f, 1f)) {
+            val railCenterX = sideSign * 5.85f
+            mb.addBox(railCenterX, 1.96f, 8.26f, 5.5f, 0.08f, 0.08f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], 0f, 2f, LodTier.DETAIL)
+            mb.addBox(railCenterX, 1.52f, 8.26f, 5.5f, 0.06f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
+            mb.addBox(sideSign * 3.12f, 1.05f, 8.26f, 0.09f, 0.96f, 0.09f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(sideSign * 6.10f, 1.05f, 8.26f, 0.07f, 0.94f, 0.07f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+        }
+
+        // Low dais edge retaining colliders (maxY = 1.02f — blocks walking through concrete from ground level at non-stair faces,
+        // while Player & Bugler walk freely ON TOP once elevated onto Y = 1.05f via stairs!)
         colliders.add(AABB(-9.0f, 0f, 3.95f, 9.0f, 1.02f, 4.28f, blocksCamera = false))   // Rear north wall edge
         colliders.add(AABB(-9.0f, 0f, 8.15f, -2.95f, 1.02f, 8.45f, blocksCamera = false)) // Front-left non-stair edge
         colliders.add(AABB(2.95f, 0f, 8.15f, 9.0f, 1.02f, 8.45f, blocksCamera = false))   // Front-right non-stair edge
@@ -459,14 +550,12 @@ object BaseCoreZonesBuilder {
             VehicleAndPropModules.addFlagpoleBase(mb, fx, fz, fh)
         }
 
-        // Parade Ground Perimeter Lighting Masts & Bollards
-        for (px in floatArrayOf(-35f, 35f)) {
-            for (pz in floatArrayOf(10f, 36f)) {
-                ArchitecturalModules.addStreetlight(mb, px, pz, if (px < 0) 90f else -90f, height = 9.5f)
-            }
+        // Parade Ground Perimeter Lighting Masts positioned cleanly outside parade blocks & Infantry lanes (#12 fix)
+        for ((px, pz) in PARADE_LIGHT_MAST_POSITIONS) {
+            ArchitecturalModules.addStreetlight(mb, px, pz, if (px < 0) 90f else -90f, height = 9.5f)
         }
         for (bx in -32..32 step 8) {
-            ArchitecturalModules.addBollard(mb, bx.toFloat(), 40.2f)
+            ArchitecturalModules.addBollard(mb, bx.toFloat(), 40.6f)
         }
 
         // === AREA C: MAIN ADMINISTRATION COMPLEX / HQ (X: -40..+40, Z: -38..-4) ===

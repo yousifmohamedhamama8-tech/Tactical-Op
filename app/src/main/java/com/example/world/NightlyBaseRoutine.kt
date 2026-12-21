@@ -94,6 +94,8 @@ class NightlyBaseRoutineCoordinator {
         private set
     @Volatile var coordinatedBarracksReturnActive: Boolean = false
         private set
+    @Volatile var nightSecurityDeploymentActive: Boolean = false
+        private set
 
     val bedSlots: List<BarracksBedSlot> = buildBarracksBedCatalog()
     private val armoryQueueSlots = listOf(
@@ -169,6 +171,19 @@ class NightlyBaseRoutineCoordinator {
 
     fun isRoutineParticipant(npc: NpcSoldier): Boolean = !isNightDutyGuard(npc)
 
+    /**
+     * Part 8: Returns true ONLY once every non-night-security sleeping participant has entered SLEEPING_IN_BED.
+     */
+    fun areAllNonNightSecurityPersonnelSleeping(soldiers: List<NpcSoldier>): Boolean {
+        var participants = 0
+        for (npc in soldiers) {
+            if (!isRoutineParticipant(npc)) continue
+            participants++
+            if (npc.nightState != NpcNightState.SLEEPING_IN_BED) return false
+        }
+        return participants > 0
+    }
+
     fun update(
         dt: Float,
         worldTime: Float,
@@ -193,13 +208,18 @@ class NightlyBaseRoutineCoordinator {
             onDutyGuardCount = 0
             sleepingSoldierCount = 0
             assembledSoldierCount = 0
+            nightSecurityDeploymentActive = false
             return
         }
 
-        // Update 16: Actively deploy Unit 9 (Night Security) to watchtowers, gates, entrances & night patrols at night
-        // using full collision-aware pedestrian navigation (zero wall-cutting!).
-        if (isNightTime) {
+        // Part 8: Night Security Squad waits until all other sleeping-eligible soldiers have entered their
+        // sleeping states (SLEEPING_IN_BED) before starting its night-security patrol cycle!
+        val allOthersSleeping = areAllNonNightSecurityPersonnelSleeping(soldiers)
+        if (isNightTime && allOthersSleeping) {
+            nightSecurityDeploymentActive = true
             updateNightSecurityDeployment(dt, worldTime, soldiers, colliders, doors, vehicles)
+        } else {
+            nightSecurityDeploymentActive = false
         }
 
         // 2. Drive per-NPC movement & state transitions for all non-guard participants (100% wall-safe!)
@@ -462,6 +482,11 @@ class NightlyBaseRoutineCoordinator {
                     }
                 }
                 NpcNightState.RETURNING_TO_DAY_POST -> {
+                    if (npc.formationState != NpcFormationState.NORMAL_DUTY) {
+                        npc.nightState = NpcNightState.DAYTIME_NORMAL
+                        npc.pose.bodyLayPitchDeg = 0f
+                        continue
+                    }
                     awakeReturningCount++
                     val groundY = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
                     npc.y += (groundY - npc.y) * (1f - exp(-8f * dt))
@@ -871,11 +896,15 @@ class NightlyBaseRoutineCoordinator {
                     }
                     npc.assignedBed?.let { if (it.occupantNpcId == npc.id) it.occupantNpcId = null }
                     npc.assignedBed = null
-                    npc.routeQueue.clear()
-                    for (wp in BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, npc.homeX, npc.homeZ, colliders)) {
-                        npc.routeQueue.addLast(wp)
+                    if (npc.formationState != NpcFormationState.NORMAL_DUTY) {
+                        npc.nightState = NpcNightState.DAYTIME_NORMAL
+                    } else {
+                        npc.routeQueue.clear()
+                        for (wp in BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, npc.homeX, npc.homeZ, colliders)) {
+                            npc.routeQueue.addLast(wp)
+                        }
+                        npc.nightState = NpcNightState.RETURNING_TO_DAY_POST
                     }
-                    npc.nightState = NpcNightState.RETURNING_TO_DAY_POST
                 }
             }
         }
@@ -900,7 +929,9 @@ class NightlyBaseRoutineCoordinator {
             npc.hasActiveWeapon = false
             npc.pose.bodyLayPitchDeg = 0f
             npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
-            npc.routeQueue.clear()
+            if (npc.formationState == NpcFormationState.NORMAL_DUTY) {
+                npc.routeQueue.clear()
+            }
         }
     }
 

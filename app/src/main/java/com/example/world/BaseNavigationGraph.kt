@@ -82,7 +82,7 @@ object BaseNavigationGraph {
         NavNode("east_spine_mid", 44f, 3.0f),                                     // 20
         NavNode("east_spine_south", 44f, 48f),                                    // 21
         // 22..26: Motor Pool, Medical Clinic & Expanded Canteen Approaches (South-East)
-        NavNode("motor_pool_road", 62f, 24f),                                     // 22
+        NavNode("motor_pool_road", 60f, 24f),                                     // 22
         NavNode("motor_pool_south", 78f, 48f),                                    // 23
         NavNode("medical_approach", 64f, 56.8f),                                  // 24
         NavNode("canteen_road", 108f, 48f),                                       // 25
@@ -214,8 +214,10 @@ object BaseNavigationGraph {
         link(19, 20); link(20, 21)
 
         // Motor Pool, Maintenance Workshop, Medical Clinic, Canteen & Ballistic Gate
-        link(20, 22); link(22, 23); link(21, 23)
-        link(22, 75); link(75, 76); link(23, 75)
+        // Route via east_spine_south (44,48) -> motor_pool_road (60,24) -> maint_road_east (86,24),
+        // strictly clear of the South-East shipping container row (X=64.8..86.8, Z=29.6..32.4)
+        link(20, 22); link(21, 22); link(21, 23)
+        link(22, 75); link(75, 76)
         link(21, 24); link(23, 24); link(24, 77)
         link(23, 25); link(25, 26); link(26, 78)
         link(24, 25)
@@ -352,12 +354,21 @@ object BaseNavigationGraph {
         if (startInCanteen && !goalInCanteen) {
             // Exact clear horizontal walkways midway between table rows at world Z = 64.0, 67.8, 71.6
             // and north wall (59.42) / serving counter (75.45): 1.45m clearance on both sides!
-            val rowWalkways = floatArrayOf(62.0f, 65.9f, 69.7f, 73.5f)
-            val bestAisleZ = rowWalkways.minBy { kotlin.math.abs(it - fromZ) }
-            val exitWaypoints = ArrayList<Pair<Float, Float>>(6)
-            if (kotlin.math.abs(fromX - 108.0f) > 2.2f) {
-                exitWaypoints.add(fromX to bestAisleZ)
-                exitWaypoints.add(108.0f to bestAisleZ)
+            val exitWaypoints = ArrayList<Pair<Float, Float>>(8)
+            if (fromZ >= 74.9f) {
+                // Behind the long stainless serving counter (world X: 92.45..125.55, Z: 74.89..76.01):
+                // route cleanly through the open 4.1m kitchen staff passage at world X = 90.4f!
+                exitWaypoints.add(fromX.coerceIn(89.2f, 126.5f) to 77.2f)
+                exitWaypoints.add(90.4f to 77.2f)
+                exitWaypoints.add(90.4f to 73.5f)
+                exitWaypoints.add(108.0f to 73.5f)
+            } else {
+                val rowWalkways = floatArrayOf(62.0f, 65.9f, 69.7f, 73.5f)
+                val bestAisleZ = rowWalkways.minBy { kotlin.math.abs(it - fromZ) }
+                if (kotlin.math.abs(fromX - 108.0f) > 2.2f) {
+                    exitWaypoints.add(fromX to bestAisleZ)
+                    exitWaypoints.add(108.0f to bestAisleZ)
+                }
             }
             exitWaypoints.add(108.0f to 60.4f)
             exitWaypoints.add(108.0f to 56.8f)

@@ -31,10 +31,10 @@ enum class BaseUnitId(
     MARKSMANSHIP("MRK", "Shooting Squad", "فرقة الرماية", 0xFFD99438, true, 20, 3),
     ENDURANCE("END", "Endurance Squad", "فرقة التحمل", 0xFF47B368, true, 20, 5),
     MAINTENANCE("MNT", "Maintenance Unit", "وحدة الصيانة", 0xFF4B7EC2, false, 10, 6),
-    MEDICAL("MED", "Medical Unit", "الوحدة الطبية", 0xFF42B8A8, false, 10, 7),
-    KITCHEN("KTC", "Kitchen & Catering Unit", "وحدة المطبخ والتموين", 0xFFE38B3C, false, 10, 8),
-    NIGHT_SECURITY("SEC", "Night Security Unit", "وحدة الأمن الليلي", 0xFF8C7AE6, false, 10, 9),
-    BALLISTIC("BLS", "Ballistic Facility Unit", "وحدة المنشأة الباليستية", 0xFFD65E45, false, 10, 10);
+    MEDICAL("MED", "Medical Unit", "الوحدة الطبية", 0xFF42B8A8, false, 10, 9),
+    KITCHEN("KTC", "Kitchen & Catering Unit", "وحدة المطبخ والتموين", 0xFFE38B3C, false, 10, 10),
+    NIGHT_SECURITY("SEC", "Night Security Unit", "وحدة الأمن الليلي", 0xFF8C7AE6, false, 10, 8),
+    BALLISTIC("BLS", "Ballistic Facility Unit", "وحدة المنشأة الباليستية", 0xFFD65E45, false, 10, 7);
 
     val totalWithCommander: Int get() = soldierCount + 1
     val formationColumnsPerRow: Int get() = soldierCount / 2 // 10 for primary (2x10), 5 for support (2x5)
@@ -264,7 +264,7 @@ object UnitBarracksRegistry {
             unitUniform = SoldierAppearance.UNIT_MAINTENANCE,
             commanderUniform = SoldierAppearance.UNIT_MAINTENANCE_CMD,
             activityZoneId = "workplace_mechanical_workshop",
-            dutyDestX = 102.0f, dutyDestZ = 22.0f
+            dutyDestX = 86.0f, dutyDestZ = 16.5f
         ),
         UnitBarracksAssignment(
             unit = BaseUnitId.MEDICAL,
@@ -272,11 +272,11 @@ object UnitBarracksRegistry {
             barracksNameEn = "Barracks 07 — Medical Unit",
             barracksNameAr = "الثكنة ٠٧ — الوحدة الطبية",
             doorInsideX = -105f, doorInsideZ = 34.0f,
-            doorOutsideX = -105f, doorOutsideZ = 31.0f,
-            assemblyOriginX = -105f, assemblyOriginZ = 29.2f,
+            doorOutsideX = -105f, doorOutsideZ = 31.3f,
+            assemblyOriginX = -105f, assemblyOriginZ = 31.1f,
             assemblyFacingYawDeg = 90f,
-            marchOrderIndex = 6,
-            paradeCenterX = -14.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            marchOrderIndex = 8,
+            paradeCenterX = 14.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_MEDICAL,
             commanderUniform = SoldierAppearance.UNIT_MEDICAL_CMD,
             activityZoneId = "workplace_military_hospital",
@@ -288,11 +288,11 @@ object UnitBarracksRegistry {
             barracksNameEn = "Barracks 08 — Kitchen Unit",
             barracksNameAr = "الثكنة ٠٨ — وحدة المطبخ والتموين",
             doorInsideX = -67f, doorInsideZ = 34.0f,
-            doorOutsideX = -67f, doorOutsideZ = 31.0f,
-            assemblyOriginX = -67f, assemblyOriginZ = 29.2f,
+            doorOutsideX = -67f, doorOutsideZ = 31.3f,
+            assemblyOriginX = -67f, assemblyOriginZ = 31.1f,
             assemblyFacingYawDeg = 90f,
-            marchOrderIndex = 7,
-            paradeCenterX = 0.0f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            marchOrderIndex = 9,
+            paradeCenterX = 29.0f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_KITCHEN,
             commanderUniform = SoldierAppearance.UNIT_KITCHEN_CMD,
             activityZoneId = "workplace_restaurant_kitchen",
@@ -307,8 +307,8 @@ object UnitBarracksRegistry {
             doorOutsideX = -124.2f, doorOutsideZ = 3.5f,
             assemblyOriginX = -122.6f, assemblyOriginZ = 3.5f,
             assemblyFacingYawDeg = 90f,
-            marchOrderIndex = 8,
-            paradeCenterX = 14.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            marchOrderIndex = 7,
+            paradeCenterX = 0.0f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_NIGHT_SECURITY,
             commanderUniform = SoldierAppearance.UNIT_NIGHT_SECURITY_CMD,
             activityZoneId = "workplace_security_barracks_day_rest",
@@ -323,8 +323,8 @@ object UnitBarracksRegistry {
             doorOutsideX = -124.2f, doorOutsideZ = -19.0f,
             assemblyOriginX = -122.6f, assemblyOriginZ = -19.0f,
             assemblyFacingYawDeg = 90f,
-            marchOrderIndex = 9,
-            paradeCenterX = 29.0f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            marchOrderIndex = 6,
+            paradeCenterX = -14.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_BALLISTIC,
             commanderUniform = SoldierAppearance.UNIT_BALLISTIC_CMD,
             activityZoneId = "workplace_ballistic_facility",
@@ -342,6 +342,22 @@ object UnitBarracksRegistry {
         orderedUnits().filter { it.isPrimaryTeam }
 
     /**
+     * Exact 8-unit sequential morning parade & midday departure order:
+     * 1. Infantry -> 2. Combat Divers -> 3. Shooting -> 4. Special Forces ->
+     * 5. Endurance -> 6. Maintenance -> 7. Ballistic Missile -> 8. Night Security.
+     */
+    fun eightUnitParadeOrder(): List<BaseUnitId> = listOf(
+        BaseUnitId.INFANTRY,
+        BaseUnitId.FROGMEN,
+        BaseUnitId.MARKSMANSHIP,
+        BaseUnitId.COMMANDOS,
+        BaseUnitId.ENDURANCE,
+        BaseUnitId.MAINTENANCE,
+        BaseUnitId.BALLISTIC,
+        BaseUnitId.NIGHT_SECURITY
+    )
+
+    /**
      * Computes deterministic 2-row assembly coordinates outside a unit's own barracks:
      * - `memberIndex == 0`: Unit Commander positioned cleanly in front of the 2 rows.
      * - `memberIndex >= 1`: 2 straight rows (2x10 for Primary Teams, 2x5 for Support Units).
@@ -351,12 +367,15 @@ object UnitBarracksRegistry {
         val colsPerRow = unit.formationColumnsPerRow
         val isWestFacingEast = (a.barracksId == "barracks_9" || a.barracksId == "barracks_10")
 
+        val isSouthAnnexCorridor = (a.barracksId == "barracks_7" || a.barracksId == "barracks_8")
+
         if (memberIndex == 0) {
             // Unit Commander standing cleanly in front of the 2-row unit assembly
-            return if (isWestFacingEast) {
-                (a.assemblyOriginX + 2.2f) to a.assemblyOriginZ
-            } else {
-                a.assemblyOriginX to (a.assemblyOriginZ + (if (a.doorOutsideZ < a.doorInsideZ) -1.9f else 1.9f))
+            return when {
+                isWestFacingEast -> (a.assemblyOriginX + 2.2f) to a.assemblyOriginZ
+                // Corridor between barracks_3/4 (Z<=28.3) and barracks_7/8 (Z>=32.25): place commander cleanly at Z=29.00
+                isSouthAnnexCorridor -> a.assemblyOriginX to 29.00f
+                else -> a.assemblyOriginX to (a.assemblyOriginZ + (if (a.doorOutsideZ < a.doorInsideZ) -1.9f else 1.9f))
             }
         }
         val troopIdx = memberIndex - 1
@@ -365,15 +384,24 @@ object UnitBarracksRegistry {
         val halfSpan = (colsPerRow - 1) * 0.5f
         val spacing = if (colsPerRow >= 10) 1.28f else 1.35f
 
-        return if (isWestFacingEast) {
-            val ax = (a.assemblyOriginX + 0.6f - row * 1.35f).coerceIn(-124.2f, -120.2f)
-            val az = a.assemblyOriginZ + (col - halfSpan) * spacing
-            ax to az
-        } else {
-            val rowSign = if (a.doorOutsideZ < a.doorInsideZ) 1f else -1f
-            val ax = (a.assemblyOriginX + (col - halfSpan) * spacing).coerceIn(-118.0f, -52.5f)
-            val az = a.assemblyOriginZ + rowSign * (row * 1.40f)
-            ax to az
+        return when {
+            isWestFacingEast -> {
+                val ax = (a.assemblyOriginX + 0.6f - row * 1.35f).coerceIn(-124.2f, -120.2f)
+                val az = a.assemblyOriginZ + (col - halfSpan) * spacing
+                ax to az
+            }
+            isSouthAnnexCorridor -> {
+                // Two neat rows strictly inside open corridor Z=30.22..31.44 (>=1.22m pairwise spacing, clear of both building walls!)
+                val ax = (a.assemblyOriginX + (col - halfSpan) * spacing).coerceIn(-118.0f, -52.5f)
+                val az = 30.22f + row * 1.22f
+                ax to az
+            }
+            else -> {
+                val rowSign = if (a.doorOutsideZ < a.doorInsideZ) 1f else -1f
+                val ax = (a.assemblyOriginX + (col - halfSpan) * spacing).coerceIn(-118.0f, -52.5f)
+                val az = a.assemblyOriginZ + rowSign * (row * 1.40f)
+                ax to az
+            }
         }
     }
 }
@@ -501,6 +529,7 @@ class MorningFormationCoordinator {
      */
     @Volatile var holdAtParadeUntilExternalRelease: Boolean = false
     @Volatile var allPrimarySquadsAssembledAtBarracks: Boolean = false; private set
+    @Volatile var allEightUnitsAssembledAtBarracks: Boolean = false; private set
     @Volatile var postAssemblyWaitElapsedSec: Float = 0f; private set
     @Volatile var paradeWaitingForMidday: Boolean = false; private set
 
@@ -609,11 +638,27 @@ class MorningFormationCoordinator {
     fun primaryDepartureOrderHistorySnapshot(): List<BaseUnitId> =
         departureOrderHistory.filter { it.isPrimaryTeam }
 
+    fun eightUnitArrivalOrderHistorySnapshot(): List<BaseUnitId> {
+        val eightSet = UnitBarracksRegistry.eightUnitParadeOrder().toSet()
+        return arrivalOrderHistory.filter { it in eightSet }
+    }
+
+    fun eightUnitDepartureOrderHistorySnapshot(): List<BaseUnitId> {
+        val eightSet = UnitBarracksRegistry.eightUnitParadeOrder().toSet()
+        return departureOrderHistory.filter { it in eightSet }
+    }
+
     fun isAllPrimarySquadsOnParade(): Boolean =
         UnitBarracksRegistry.primarySquadOrder().all { it in validatedParadeUnits }
 
+    fun isAllEightUnitsOnParade(): Boolean =
+        UnitBarracksRegistry.eightUnitParadeOrder().all { it in validatedParadeUnits }
+
     fun isAllPrimarySquadsArrivedAtTraining(): Boolean =
         UnitBarracksRegistry.primarySquadOrder().all { it in arrivalValidatedUnits }
+
+    fun isAllEightUnitsArrivedAtDestination(): Boolean =
+        UnitBarracksRegistry.eightUnitParadeOrder().all { it in arrivalValidatedUnits }
 
     fun forceStartMorningAssembly(soldiers: List<NpcSoldier>, colliders: List<AABB> = emptyList()) {
         if (isCommanderSummonActive) return
@@ -623,7 +668,9 @@ class MorningFormationCoordinator {
 
     fun releaseMiddayDeparture(soldiers: List<NpcSoldier>, colliders: List<AABB> = emptyList()) {
         if (isCommanderSummonActive) return
-        if (phase == FormationPhase.ALIGNED_FORMATION) {
+        if (phase == FormationPhase.ALIGNED_FORMATION ||
+            (phase == FormationPhase.GATHERING && isAllEightUnitsOnParade())
+        ) {
             paradeWaitingForMidday = false
             sharedHoldCountdownActive = false
             isAutoDismissCountdownRunning = false
@@ -645,6 +692,7 @@ class MorningFormationCoordinator {
         paradeWaitingForMidday = false
         sharedHoldCountdownActive = false
         allPrimarySquadsAssembledAtBarracks = false
+        allEightUnitsAssembledAtBarracks = false
         postAssemblyWaitElapsedSec = 0f
         phase = FormationPhase.INACTIVE
         currentStage = MorningFormationStage.IDLE
@@ -1246,6 +1294,7 @@ class MorningFormationCoordinator {
         unitReleaseCadenceTimerSec = 0f
         waitingAllUnitsHoldSec = 0f
         allPrimarySquadsAssembledAtBarracks = false
+        allEightUnitsAssembledAtBarracks = false
         postAssemblyWaitElapsedSec = 0f
         paradeWaitingForMidday = false
         validatedParadeUnits.clear()
@@ -1291,7 +1340,10 @@ class MorningFormationCoordinator {
             val u = slot.unitId ?: npc.unitId
             unitTotals[u] = (unitTotals[u] ?: 0) + 1
             val colPos = twoColumnTargets[npc.id] ?: continue
-            // On Day 2+, let NightlyBaseRoutine finish waking soldiers up & walking them out through the barracks door
+            // On Day 2+, let NightlyBaseRoutine finish waking soldiers in physical beds & walking them out through the barracks door
+            if (npc.nightState == NpcNightState.SLEEPING_IN_BED && npc.assignedBed == null) {
+                npc.nightState = NpcNightState.DAYTIME_NORMAL
+            }
             if (npc.nightState == NpcNightState.SLEEPING_IN_BED ||
                 npc.nightState == NpcNightState.WAKING_UP ||
                 npc.nightState == NpcNightState.EXITING_BARRACKS
@@ -1332,23 +1384,28 @@ class MorningFormationCoordinator {
 
         val primaryUnitsPresent = UnitBarracksRegistry.primarySquadOrder().filter { (unitTotals[it] ?: 0) > 0 }
         val allPrimaryReadyAtBarracks = primaryUnitsPresent.isNotEmpty() && primaryUnitsPresent.all { it in assembledBarracksUnits }
+        val eightUnitsPresent = UnitBarracksRegistry.eightUnitParadeOrder().filter { (unitTotals[it] ?: 0) > 0 }
+        val allEightReadyAtBarracks = eightUnitsPresent.isNotEmpty() && eightUnitsPresent.all { it in assembledBarracksUnits }
         val allUnitsReadyAtBarracks = unitTotals.isNotEmpty() && assembledBarracksUnits.size >= unitTotals.size
         allPrimarySquadsAssembledAtBarracks = allPrimaryReadyAtBarracks
+        allEightUnitsAssembledAtBarracks = allEightReadyAtBarracks
 
-        currentStage = if (assembledAtBarracks > totalExpected / 3 || allPrimaryReadyAtBarracks) {
+        currentStage = if (assembledAtBarracks > totalExpected / 3 || allEightReadyAtBarracks) {
             MorningFormationStage.STAGE_B_TWO_COLUMN_ASSEMBLY
         } else {
             MorningFormationStage.STAGE_A_EXIT_BARRACKS
         }
-        sequentialState = if (allPrimaryReadyAtBarracks) {
+        sequentialState = if (allEightReadyAtBarracks && allUnitsReadyAtBarracks) {
             SequentialFormationState.ASSEMBLY_VALIDATION
         } else {
             SequentialFormationState.ASSEMBLING_AT_BARRACKS
         }
 
-        // STRICT GATE (Part 2): NO squad moves toward the parade ground until ALL FIVE primary squads (105/105)
-        // are completely assembled outside their own barracks, followed by an EXACT 3.0-second waiting period!
-        if (allPrimaryReadyAtBarracks) {
+        // STRICT GATE (Part 3 & Part 4): NO unit moves toward the parade ground until ALL EIGHT military units
+        // (and all active barracks units + commanders) are completely assembled outside their own barracks,
+        // followed by an EXACT 3.0-second waiting period!
+        val fullBarracksFormationConfirmed = allPrimaryReadyAtBarracks && allEightReadyAtBarracks && allUnitsReadyAtBarracks
+        if (fullBarracksFormationConfirmed) {
             waitingAllUnitsHoldSec += clampedDt
             postAssemblyWaitElapsedSec = waitingAllUnitsHoldSec
         } else {
@@ -1356,9 +1413,8 @@ class MorningFormationCoordinator {
             postAssemblyWaitElapsedSec = 0f
         }
 
-        val readyToReleaseFirstUnit = allPrimaryReadyAtBarracks &&
-            waitingAllUnitsHoldSec >= POST_ASSEMBLY_WAIT_SEC &&
-            (allUnitsReadyAtBarracks || waitingAllUnitsHoldSec >= POST_ASSEMBLY_WAIT_SEC)
+        val readyToReleaseFirstUnit = fullBarracksFormationConfirmed &&
+            waitingAllUnitsHoldSec >= POST_ASSEMBLY_WAIT_SEC
 
         if (readyToReleaseFirstUnit) {
             phase = FormationPhase.GATHERING
@@ -1943,7 +1999,7 @@ class MorningFormationCoordinator {
             BaseUnitId.MAINTENANCE -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
             BaseUnitId.MEDICAL -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
             BaseUnitId.KITCHEN -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
-            BaseUnitId.NIGHT_SECURITY -> (assign.doorOutsideX + spreadA * 0.85f) to (assign.doorOutsideZ + spreadB * 0.85f)
+            BaseUnitId.NIGHT_SECURITY -> (-122.4f + spreadB * 0.85f) to (assign.doorOutsideZ + spreadA * 0.85f)
             BaseUnitId.BALLISTIC -> (assign.dutyDestX + spreadA) to (assign.dutyDestZ + spreadB)
         }
     }
@@ -2184,8 +2240,14 @@ class MorningFormationCoordinator {
         // Non-teleport stall recovery: recalculate a fresh wall-safe pedestrian route if an NPC stalls
         BaseNavigationGraph.recalculatePedestrianRouteIfStalled(npc, finalTx, finalTz, dt, 1.8f, colliders)
 
-        val target = if (npc.routeQueue.isNotEmpty()) npc.routeQueue.first() else (finalTx to finalTz)
         val distToFinal = hypot(finalTx - npc.x, finalTz - npc.z)
+        if (npc.routeQueue.isEmpty() && distToFinal > 5.0f &&
+            BaseNavigationGraph.isSegmentBlockedBySolidObstacle(npc.x, npc.z, finalTx, finalTz, colliders)
+        ) {
+            npc.routeQueue.addAll(BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, finalTx, finalTz, colliders))
+        }
+
+        val target = if (npc.routeQueue.isNotEmpty()) npc.routeQueue.first() else (finalTx to finalTz)
         val reachedTarget = BaseNavigationGraph.moveNpcWithFullCollision(
             npc = npc,
             tx = target.first,
