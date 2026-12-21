@@ -237,12 +237,12 @@ class Update15SimulationTest {
             )
         )
 
-        // 1. Expanded Restaurant seating (48 unique seats) & Central Rest Facility seating (36 unique seats)
+        // 1. Expanded Restaurant seating (120 unique seats) & Central Rest Facility seating (60 unique seats)
         val canteenSeats = DailyLunchRoutineCoordinator.buildCanteenSeatCatalog()
-        assertEquals("Expanded Base Restaurant must have 48 unique seats (12 tables x 4 chairs)", 48, canteenSeats.size)
+        assertEquals("Expanded Base Restaurant must have 120 unique seats (30 tables x 4 chairs)", 120, canteenSeats.size)
         assertEquals(
-            "All 48 canteen seat IDs must be unique",
-            48,
+            "All 120 canteen seat IDs must be unique",
+            120,
             canteenSeats.map { it.seatId }.toSet().size
         )
         assertEquals(

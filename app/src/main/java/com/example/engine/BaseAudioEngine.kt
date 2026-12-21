@@ -249,6 +249,17 @@ class BaseAudioEngine {
             return
         }
 
+        if (track.state != AudioTrack.STATE_INITIALIZED) {
+            Log.w(TAG, "AudioTrack created in uninitialized state (${track.state}); disabling procedural audio")
+            try {
+                track.release()
+            } catch (_: Throwable) {
+            }
+            isRunning = false
+            workerThread = null
+            return
+        }
+
         val pcmOut = ShortArray(chunkFrames)
         val rng = Random(4219)
         var lpWind = 0f
@@ -283,7 +294,11 @@ class BaseAudioEngine {
             while (isRunning) {
                 if (isPaused || isMuted) {
                     pcmOut.fill(0)
-                    track.write(pcmOut, 0, pcmOut.size)
+                    val written = track.write(pcmOut, 0, pcmOut.size)
+                    if (written < 0) {
+                        Log.w(TAG, "AudioTrack write error while paused ($written); stopping audio loop")
+                        break
+                    }
                     Thread.sleep(24)
                     continue
                 }
@@ -462,15 +477,26 @@ class BaseAudioEngine {
                     val clamped = (sample * 0.86f).coerceIn(-0.98f, 0.98f)
                     pcmOut[i] = (clamped * 32767f).toInt().toShort()
                 }
-                track.write(pcmOut, 0, pcmOut.size)
+                val written = track.write(pcmOut, 0, pcmOut.size)
+                if (written < 0) {
+                    Log.w(TAG, "AudioTrack write error ($written); stopping audio loop")
+                    break
+                }
             }
         } catch (_: InterruptedException) {
             // Normal shutdown
         } catch (t: Throwable) {
             Log.w(TAG, "Audio loop terminated: ${t.message}")
         } finally {
+            isRunning = false
+            workerThread = null
             try {
-                track.stop()
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    track.stop()
+                }
+            } catch (_: Throwable) {
+            }
+            try {
                 track.release()
             } catch (_: Throwable) {
             }

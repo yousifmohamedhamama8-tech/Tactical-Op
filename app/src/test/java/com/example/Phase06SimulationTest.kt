@@ -65,10 +65,10 @@ class Phase06SimulationTest {
         assertEquals("Midnight wrap must increment worldDayNumber", 2, clock.worldDayNumber)
         assertTrue("Wrapped hour must stay in [0, 24)", clock.worldTimeHours in 0f..1.5f)
 
-        // Noon Lunch Routine window triggers cleanly around 11:45 - 13:30
+        // Midday preset maps cleanly to NOON period; Afternoon Dining window covers 14:15 - 17:30
         clock.selectPreset(TimeOfDay.MIDDAY)
-        assertTrue("Midday preset must fall inside Noon Lunch Routine window", WorldTimeController.isLunchWindow(clock.worldTimeHours))
         assertEquals(WorldTimePeriod.NOON, clock.currentPeriod())
+        assertTrue("Afternoon dining hour must fall inside Dining Routine window", WorldTimeController.isLunchWindow(14.5f))
 
         // Verify continuous lighting sample bounds across every hour 0..23
         for (h in 0..23) {

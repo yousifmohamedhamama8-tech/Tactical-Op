@@ -37,6 +37,7 @@ enum class NpcNightState {
     ENTERING_BARRACKS,
     WALKING_TO_BED,
     SITTING_ON_BED,
+    GETTING_INTO_BED,
     SLEEPING_IN_BED,
     WAKING_UP,
     EXITING_BARRACKS,
@@ -45,8 +46,9 @@ enum class NpcNightState {
 }
 
 /**
- * Unique individual bed slot inside one of the 4 enterable Barracks buildings.
- * Guarantees 1-to-1 bed ownership (never two soldiers in the same bed).
+ * Unique individual physical 3D bed slot inside one of the enterable Barracks buildings.
+ * Guarantees 1-to-1 bed ownership (never two soldiers in the same bed) aligned millimeter-for-millimeter
+ * with [BuildingInteriorsBuilder.buildBarracksInterior].
  */
 data class BarracksBedSlot(
     val bedId: String,
@@ -64,6 +66,7 @@ data class BarracksBedSlot(
     val mattressTopY: Float,
     val bedYawDeg: Float,
     val isUpperBunk: Boolean,
+    val isCommanderBed: Boolean = false,
     var occupantNpcId: String? = null
 )
 
@@ -88,6 +91,8 @@ class NightlyBaseRoutineCoordinator {
     @Volatile var onDutyGuardCount: Int = 0
         private set
     @Volatile var assembledSoldierCount: Int = 0
+        private set
+    @Volatile var coordinatedBarracksReturnActive: Boolean = false
         private set
 
     val bedSlots: List<BarracksBedSlot> = buildBarracksBedCatalog()
@@ -176,10 +181,12 @@ class NightlyBaseRoutineCoordinator {
         phaseElapsedSec += dt
 
         // 1. Trigger transitions on Day <-> Night change
-        if (isNightTime && (phase == NightRoutinePhase.DAYTIME || phase == NightRoutinePhase.WAKE_TO_DAYTIME)) {
-            beginEveningAssembly(soldiers, colliders)
-        } else if (!isNightTime && phase != NightRoutinePhase.DAYTIME && phase != NightRoutinePhase.WAKE_TO_DAYTIME) {
-            beginMorningWakeUp(soldiers, colliders)
+        if (!coordinatedBarracksReturnActive) {
+            if (isNightTime && (phase == NightRoutinePhase.DAYTIME || phase == NightRoutinePhase.WAKE_TO_DAYTIME)) {
+                beginEveningAssembly(soldiers, colliders)
+            } else if (!isNightTime && phase != NightRoutinePhase.DAYTIME && phase != NightRoutinePhase.WAKE_TO_DAYTIME) {
+                beginMorningWakeUp(soldiers, colliders)
+            }
         }
 
         if (phase == NightRoutinePhase.DAYTIME) {
@@ -280,11 +287,18 @@ class NightlyBaseRoutineCoordinator {
                     } else {
                         BaseNavigationGraph.ensureDoorOpenForPassage(npc, bed.barracksId, doors, triggerRadius = 5.8f)
                         val nearDoor = hypot(npc.x - bed.doorApproachX, npc.z - bed.doorApproachZ) < 4.5f
+                        val insideCanteen = npc.x in 85.5f..130.5f && npc.z in 57.5f..81.5f
+                        if (insideCanteen) {
+                            npc.y = DailyLunchRoutineCoordinator.CANTEEN_FLOOR_Y
+                            BaseNavigationGraph.ensureDoorOpenForPassage(
+                                npc, DailyLunchRoutineCoordinator.CANTEEN_DOOR_ID, doors, triggerRadius = 24f
+                            )
+                        }
                         val arrived = BaseNavigationGraph.followRouteWithFullCollision(
-                            npc = npc, dt = dt, speed = 2.0f,
+                            npc = npc, dt = dt, speed = if (insideCanteen) 2.45f else 2.25f,
                             soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
-                            arrivalRadius = 0.44f,
-                            doorwayFunnelMode = nearDoor
+                            arrivalRadius = if (nearDoor) 0.85f else 0.50f,
+                            doorwayFunnelMode = nearDoor || insideCanteen
                         )
                         if (!arrived) {
                             BaseNavigationGraph.recalculatePedestrianRouteIfStalled(
@@ -302,8 +316,9 @@ class NightlyBaseRoutineCoordinator {
                                 npc.nightState = NpcNightState.ENTERING_BARRACKS
                                 npc.routeQueue.clear()
                                 // Strictly centerline entry: threshold -> interior foyer -> bunk aisle -> bedside
+                                val threshX = (bed.doorApproachX + bed.doorInsideX) * 0.5f
                                 val threshZ = (bed.doorApproachZ + bed.doorInsideZ) * 0.5f
-                                npc.routeQueue.addLast(bed.doorApproachX to threshZ)
+                                npc.routeQueue.addLast(threshX to threshZ)
                                 npc.routeQueue.addLast(bed.doorInsideX to bed.doorInsideZ)
                                 npc.routeQueue.addLast(bed.aisleX to bed.aisleZ)
                                 npc.routeQueue.addLast(bed.bedSideX to bed.bedSideZ)
@@ -329,13 +344,9 @@ class NightlyBaseRoutineCoordinator {
                         )
                         if (arrived) {
                             npc.y = 0.57f
-                            if (npc.sitBeforeSleepSec > 0.1f) {
-                                npc.nightState = NpcNightState.SITTING_ON_BED
-                                npc.routineActionTimer = 0f
-                                npc.speedMps = 0f
-                            } else {
-                                enterSleepingPose(npc, bed)
-                            }
+                            npc.speedMps = 0f
+                            npc.routineActionTimer = 0f
+                            npc.nightState = NpcNightState.GETTING_INTO_BED
                         }
                     }
                 }
@@ -355,6 +366,27 @@ class NightlyBaseRoutineCoordinator {
                         npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, bed.bedYawDeg, 1f - exp(-8f * dt))
                         HumanoidPose.setSittingOnBed(npc.pose, worldTime, npc.phaseOffset)
                         if (npc.routineActionTimer >= npc.sitBeforeSleepSec) {
+                            npc.routineActionTimer = 0f
+                            npc.nightState = NpcNightState.GETTING_INTO_BED
+                        }
+                    }
+                }
+                NpcNightState.GETTING_INTO_BED -> {
+                    val bed = npc.assignedBed
+                    if (bed != null) {
+                        npc.routineActionTimer += dt
+                        val dur = GET_INTO_BED_DURATION_SEC
+                        val frac = (npc.routineActionTimer / dur).coerceIn(0f, 1f)
+                        val moveFrac = ((frac - 0.25f) / 0.75f).coerceIn(0f, 1f)
+                        val smooth = moveFrac * moveFrac * (3f - 2f * moveFrac)
+                        npc.x = bed.bedSideX + (bed.sleepCenterX - bed.bedSideX) * smooth
+                        npc.z = bed.bedSideZ + (bed.sleepCenterZ - bed.bedSideZ) * smooth
+                        npc.y = 0.57f + (bed.mattressTopY - 0.57f) * smooth
+                        npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, bed.bedYawDeg, 1f - exp(-8f * dt))
+                        npc.speedMps = 0f
+                        npc.isCurrentlyMoving = false
+                        HumanoidPose.setGettingIntoBed(npc.pose, frac)
+                        if (frac >= 1.0f) {
                             enterSleepingPose(npc, bed)
                         }
                     }
@@ -407,6 +439,7 @@ class NightlyBaseRoutineCoordinator {
                     )
                     if (arrived) {
                         npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
+                        npc.pose.bodyLayPitchDeg = 0f
                         if (bed != null && bed.occupantNpcId == npc.id) {
                             bed.occupantNpcId = null
                         }
@@ -416,11 +449,15 @@ class NightlyBaseRoutineCoordinator {
                             npc.hasHandedOverWeapon = false
                             storedWeaponCount = (storedWeaponCount - 1).coerceAtLeast(0)
                         }
-                        npc.nightState = NpcNightState.RETURNING_TO_DAY_POST
                         npc.routeQueue.clear()
-                        // Route back along dedicated pedestrian network to daytime post (zero wall-cutting!)
-                        for (wp in BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, npc.homeX, npc.homeZ, colliders)) {
-                            npc.routeQueue.addLast(wp)
+                        if (npc.unitId.isPrimaryTeam || npc.formationState != NpcFormationState.NORMAL_DUTY) {
+                            npc.nightState = NpcNightState.DAYTIME_NORMAL
+                        } else {
+                            npc.nightState = NpcNightState.RETURNING_TO_DAY_POST
+                            // Route back along dedicated pedestrian network to daytime post (zero wall-cutting!)
+                            for (wp in BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, npc.homeX, npc.homeZ, colliders)) {
+                                npc.routeQueue.addLast(wp)
+                            }
                         }
                     }
                 }
@@ -494,6 +531,7 @@ class NightlyBaseRoutineCoordinator {
                     if (bed == null) {
                         sendSoldierToBarracks(npc, colliders)
                     } else if (npc.nightState != NpcNightState.SLEEPING_IN_BED &&
+                        npc.nightState != NpcNightState.GETTING_INTO_BED &&
                         npc.nightState != NpcNightState.SITTING_ON_BED &&
                         npc.nightState != NpcNightState.ENTERING_BARRACKS &&
                         npc.nightState != NpcNightState.MOVING_TO_BARRACKS_DOOR
@@ -645,10 +683,41 @@ class NightlyBaseRoutineCoordinator {
         }
     }
 
+    /**
+     * Coordinated 10-Seconds-Before-Evening direct squad return to barracks:
+     * Immediately halts all daytime/dining activities and marches every squad member in organized
+     * squad formations (led by their squad commander) straight to their own assigned barracks doors & beds.
+     */
+    fun beginCoordinatedBarracksReturn(soldiers: List<NpcSoldier>, colliders: List<AABB>) {
+        coordinatedBarracksReturnActive = true
+        if (phase == NightRoutinePhase.STAGE_C_TO_BARRACKS || phase == NightRoutinePhase.STAGE_D_OVERNIGHT) {
+            return
+        }
+        phase = NightRoutinePhase.STAGE_C_TO_BARRACKS
+        phaseElapsedSec = 0f
+        armorySlotOccupants.fill(null)
+        handoverQueueOrder.clear()
+        for (npc in soldiers) {
+            if (!isRoutineParticipant(npc)) continue
+            npc.hasActiveWeapon = false
+            if (npc.assignedBed == null || npc.nightState == NpcNightState.DAYTIME_NORMAL) {
+                sendSoldierToBarracks(npc, colliders)
+            }
+        }
+    }
+
+    /** Explicitly triggers wake-up sequence for a fresh military day. */
+    fun triggerMorningWakeUp(soldiers: List<NpcSoldier>, colliders: List<AABB>) {
+        coordinatedBarracksReturnActive = false
+        if (phase != NightRoutinePhase.DAYTIME && phase != NightRoutinePhase.WAKE_TO_DAYTIME) {
+            beginMorningWakeUp(soldiers, colliders)
+        }
+    }
+
     private fun sendSoldierToBarracks(npc: NpcSoldier, colliders: List<AABB>) {
-        val bed = claimUniqueBed(npc.id, npc.unitId) ?: return
+        val bed = claimUniqueBed(npc.id, npc.unitId, npc.isUnitLeader) ?: return
         npc.assignedBed = bed
-        npc.sitBeforeSleepSec = if (!bed.isUpperBunk && (npc.id.hashCode() and 1) == 0) 3.2f else 0f
+        npc.sitBeforeSleepSec = 0f
         npc.routeQueue.clear()
         // Strictly follow dedicated pedestrian graph to the exact exterior doorway staging point!
         for (wp in BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, bed.doorApproachX, bed.doorApproachZ, colliders)) {
@@ -657,13 +726,18 @@ class NightlyBaseRoutineCoordinator {
         npc.nightState = NpcNightState.MOVING_TO_BARRACKS_DOOR
     }
 
-    private fun claimUniqueBed(npcId: String, unitId: BaseUnitId? = null): BarracksBedSlot? {
+    private fun claimUniqueBed(npcId: String, unitId: BaseUnitId? = null, isUnitLeader: Boolean = false): BarracksBedSlot? {
         bedSlots.firstOrNull { it.occupantNpcId == npcId }?.let { return it }
-        // Update 16: STRICT own-barracks ownership ONLY — a soldier NEVER enters another unit's barracks!
+        // STRICT own-barracks ownership ONLY — a soldier NEVER enters another unit's barracks!
         val preferredBarracks = unitId?.let { UnitBarracksRegistry.assignmentFor(it).barracksId } ?: return null
-        val unitBed = bedSlots.firstOrNull { it.barracksId == preferredBarracks && !it.isUpperBunk && it.occupantNpcId == null }
-            ?: bedSlots.firstOrNull { it.barracksId == preferredBarracks && it.occupantNpcId == null }
-            ?: return null
+        val unitBed = if (isUnitLeader) {
+            bedSlots.firstOrNull { it.barracksId == preferredBarracks && it.isCommanderBed && it.occupantNpcId == null }
+                ?: bedSlots.firstOrNull { it.barracksId == preferredBarracks && !it.isUpperBunk && it.occupantNpcId == null }
+        } else {
+            bedSlots.firstOrNull { it.barracksId == preferredBarracks && !it.isCommanderBed && !it.isUpperBunk && it.occupantNpcId == null }
+                ?: bedSlots.firstOrNull { it.barracksId == preferredBarracks && !it.isCommanderBed && it.occupantNpcId == null }
+                ?: bedSlots.firstOrNull { it.barracksId == preferredBarracks && it.occupantNpcId == null }
+        } ?: return null
         unitBed.occupantNpcId = npcId
         return unitBed
     }
@@ -776,7 +850,7 @@ class NightlyBaseRoutineCoordinator {
         for (npc in soldiers) {
             if (!isRoutineParticipant(npc)) continue
             when (npc.nightState) {
-                NpcNightState.SLEEPING_IN_BED, NpcNightState.SITTING_ON_BED -> {
+                NpcNightState.SLEEPING_IN_BED, NpcNightState.SITTING_ON_BED, NpcNightState.GETTING_INTO_BED -> {
                     npc.nightState = NpcNightState.WAKING_UP
                     npc.routineActionTimer = 0f
                 }
@@ -836,38 +910,39 @@ class NightlyBaseRoutineCoordinator {
          */
         const val ARMORY_CENTER_X = -86f
         const val ARMORY_CENTER_Z = -19.5f
+        const val GET_INTO_BED_DURATION_SEC = 2.2f
 
         /**
-         * Update 16: Generates 170 unique individual bunk beds across all 10 unit barracks:
-         * - Barracks 1..5 (Primary Teams, 21 members each): 22 unique beds per barracks (110 beds)
-         * - Barracks 6..10 (Support Units, 11 members each): 12 unique beds per barracks (60 beds)
-         * Guarantees 1-to-1 own-barracks bed ownership with ZERO cross-barracks sleeping.
+         * Generates 165 exact physical 3D military beds aligned millimeter-for-millimeter with
+         * [BuildingInteriorsBuilder.buildBarracksInterior]:
+         * - Primary Squad Barracks 1..5 (28m x 12.6m, 21 members each):
+         *   1 dedicated Squad Commander single bed + 10 double-bunk beds (20 soldier beds) = EXACTLY 21 physical beds each (105 total).
+         * - Support Barracks 6..10 (18m x 8.5m, 11 members each):
+         *   6 double-bunk beds = 12 physical beds each (60 total).
          */
         fun buildBarracksBedCatalog(): List<BarracksBedSlot> {
-            val list = ArrayList<BarracksBedSlot>(170)
-            // All 10 dedicated unit barracks matching UnitBarracksRegistry & BaseSpecializedZonesBuilder
+            val list = ArrayList<BarracksBedSlot>(165)
             val barracksDefs = listOf(
                 Triple("barracks_1", -105f to -15f, 0f),
                 Triple("barracks_2", -67f to -15f, 0f),
                 Triple("barracks_3", -105f to 22f, 180f),
                 Triple("barracks_4", -67f to 22f, 180f),
-                Triple("barracks_5", -105f to -31.5f, 0f),
-                Triple("barracks_6", -67f to -31.5f, 0f),
+                Triple("barracks_5", -105f to -35.2f, 0f),
+                Triple("barracks_6", -67f to -35.2f, 0f),
                 Triple("barracks_7", -105f to 36.5f, 180f),
                 Triple("barracks_8", -67f to 36.5f, 180f),
-                Triple("barracks_9", -126.5f to 3.5f, 90f),
-                Triple("barracks_10", -126.5f to -19.0f, 90f)
+                Triple("barracks_9", -130.0f to 3.5f, 90f),
+                Triple("barracks_10", -130.0f to -19.0f, 90f)
             )
             val floorY = 0.57f
             val lowerMattressY = floorY + 0.66f
             val upperMattressY = floorY + 1.80f
 
             for ((barracksId, center, yawDeg) in barracksDefs) {
-                val isAnnex = barracksId in setOf("barracks_5", "barracks_6", "barracks_7", "barracks_8", "barracks_9", "barracks_10")
                 val isPrimaryTeamBarracks = barracksId in setOf("barracks_1", "barracks_2", "barracks_3", "barracks_4", "barracks_5")
-                val innerD = if (isAnnex) 8.5f - 0.8f else 11.5f - 0.8f
-                val doorOutDist = if (isAnnex) 5.6f else 7.2f
-                val doorInDist = if (isAnnex) 2.6f else 3.5f
+                val innerD = if (isPrimaryTeamBarracks) 12.6f - 1.1f else 8.5f - 0.8f
+                val doorOutDist = if (isPrimaryTeamBarracks) 7.75f else 5.6f
+                val doorInDist = if (isPrimaryTeamBarracks) 4.10f else 2.6f
 
                 val (cx, cz) = center
                 val rad = yawDeg * (PI / 180.0)
@@ -879,75 +954,139 @@ class NightlyBaseRoutineCoordinator {
                 val (doorOutX, doorOutZ) = toWorld(0f, doorOutDist)
                 val (doorInX, doorInZ) = toWorld(0f, doorInDist)
 
-                // Build bunk positions: (localX, localZ, sideLocalZ)
-                val bunkCoords: List<Triple<Float, Float, Float>> = when {
-                    isPrimaryTeamBarracks && !isAnnex -> {
-                        // 24m x 11.5m main barracks: 7 back-wall bunks + 4 front-flank bunks = 11 stacks (22 beds)
-                        val backRow = floatArrayOf(-9.6f, -6.4f, -3.2f, 0.0f, 3.2f, 6.4f, 9.6f)
-                            .map { bx -> Triple(bx, -innerD * 0.32f, -1.45f) }
-                        val frontFlanks = floatArrayOf(-9.6f, -6.4f, 6.4f, 9.6f)
-                            .map { bx -> Triple(bx, innerD * 0.28f, 1.35f) }
-                        backRow + frontFlanks
-                    }
-                    isPrimaryTeamBarracks -> {
-                        // barracks_5 (18m x 8.5m Endurance Team): 7 back-wall + 4 front-flank = 11 stacks (22 beds)
-                        val backRow = floatArrayOf(-7.2f, -4.8f, -2.4f, 0.0f, 2.4f, 4.8f, 7.2f)
-                            .map { bx -> Triple(bx, -innerD * 0.30f, -1.10f) }
-                        val frontFlanks = floatArrayOf(-7.2f, -4.6f, 4.6f, 7.2f)
-                            .map { bx -> Triple(bx, innerD * 0.26f, 1.05f) }
-                        backRow + frontFlanks
-                    }
-                    else -> {
-                        // Support barracks 6..10 (18m x 8.5m, 11 members): 6 back-wall bunks = 6 stacks (12 beds)
-                        floatArrayOf(-6.8f, -4.1f, -1.4f, 1.4f, 4.1f, 6.8f)
-                            .map { bx -> Triple(bx, -innerD * 0.30f, -1.15f) }
-                    }
-                }
+                if (isPrimaryTeamBarracks) {
+                    val backZ = -BuildingInteriorsBuilder.BARRACKS_PRIMARY_ROW_LZ
+                    val frontZ = BuildingInteriorsBuilder.BARRACKS_PRIMARY_ROW_LZ
 
-                for ((bunkIdx, coord) in bunkCoords.withIndex()) {
-                    val (bx, bedLocalZ, sideLocalZ) = coord
-                    val (aisleX, aisleZ) = toWorld(bx, 0.25f)
-                    val (sideX, sideZ) = toWorld(bx, sideLocalZ)
-                    val (sleepX, sleepZ) = toWorld(bx, bedLocalZ)
-
+                    // 1. Dedicated Squad Commander Single Military Bed (matches addMilitarySingleBed millimeter-for-millimeter!)
+                    val cmdLx = BuildingInteriorsBuilder.BARRACKS_COMMANDER_BED_LX
+                    val (cmdAisleX, cmdAisleZ) = toWorld(-0.45f, 0.0f)
+                    val (cmdSideX, cmdSideZ) = toWorld(-0.45f, backZ + 0.30f)
+                    val (cmdSleepX, cmdSleepZ) = toWorld(cmdLx, backZ)
                     list.add(
                         BarracksBedSlot(
-                            bedId = "${barracksId}_bunk_${bunkIdx}_lower",
+                            bedId = "${barracksId}_commander_bed",
                             barracksId = barracksId,
                             doorApproachX = doorOutX,
                             doorApproachZ = doorOutZ,
                             doorInsideX = doorInX,
                             doorInsideZ = doorInZ,
-                            aisleX = aisleX,
-                            aisleZ = aisleZ,
-                            bedSideX = sideX,
-                            bedSideZ = sideZ,
-                            sleepCenterX = sleepX,
-                            sleepCenterZ = sleepZ,
+                            aisleX = cmdAisleX,
+                            aisleZ = cmdAisleZ,
+                            bedSideX = cmdSideX,
+                            bedSideZ = cmdSideZ,
+                            sleepCenterX = cmdSleepX,
+                            sleepCenterZ = cmdSleepZ,
                             mattressTopY = lowerMattressY,
                             bedYawDeg = yawDeg,
-                            isUpperBunk = false
+                            isUpperBunk = false,
+                            isCommanderBed = true
                         )
                     )
-                    list.add(
-                        BarracksBedSlot(
-                            bedId = "${barracksId}_bunk_${bunkIdx}_upper",
-                            barracksId = barracksId,
-                            doorApproachX = doorOutX,
-                            doorApproachZ = doorOutZ,
-                            doorInsideX = doorInX,
-                            doorInsideZ = doorInZ,
-                            aisleX = aisleX,
-                            aisleZ = aisleZ,
-                            bedSideX = sideX,
-                            bedSideZ = sideZ,
-                            sleepCenterX = sleepX,
-                            sleepCenterZ = sleepZ,
-                            mattressTopY = upperMattressY,
-                            bedYawDeg = yawDeg,
-                            isUpperBunk = true
+
+                    // 2. Ten Double-Bunk Beds (6 rear-row facing aisle + 4 front-flank facing aisle = 20 soldier beds)
+                    val bunkSpecs = ArrayList<Triple<Float, Float, Float>>(10)
+                    for (bx in BuildingInteriorsBuilder.BARRACKS_PRIMARY_BACK_BUNK_XS) {
+                        bunkSpecs.add(Triple(bx, backZ, yawDeg))
+                    }
+                    for (bx in BuildingInteriorsBuilder.BARRACKS_PRIMARY_FRONT_BUNK_XS) {
+                        bunkSpecs.add(Triple(bx, frontZ, (yawDeg + 180f) % 360f))
+                    }
+
+                    for ((bunkIdx, spec) in bunkSpecs.withIndex()) {
+                        val (bx, bedLocalZ, bedYaw) = spec
+                        val sideLocalX = if (bx >= 10f) bx - 1.05f else bx + 1.05f
+                        val sideLocalZ = if (bedLocalZ < 0f) bedLocalZ + 0.35f else bedLocalZ - 0.35f
+                        val (aisleX, aisleZ) = toWorld(sideLocalX, 0.0f)
+                        val (sideX, sideZ) = toWorld(sideLocalX, sideLocalZ)
+                        val (sleepX, sleepZ) = toWorld(bx, bedLocalZ)
+
+                        list.add(
+                            BarracksBedSlot(
+                                bedId = "${barracksId}_bunk_${bunkIdx}_lower",
+                                barracksId = barracksId,
+                                doorApproachX = doorOutX,
+                                doorApproachZ = doorOutZ,
+                                doorInsideX = doorInX,
+                                doorInsideZ = doorInZ,
+                                aisleX = aisleX,
+                                aisleZ = aisleZ,
+                                bedSideX = sideX,
+                                bedSideZ = sideZ,
+                                sleepCenterX = sleepX,
+                                sleepCenterZ = sleepZ,
+                                mattressTopY = lowerMattressY,
+                                bedYawDeg = bedYaw,
+                                isUpperBunk = false
+                            )
                         )
-                    )
+                        list.add(
+                            BarracksBedSlot(
+                                bedId = "${barracksId}_bunk_${bunkIdx}_upper",
+                                barracksId = barracksId,
+                                doorApproachX = doorOutX,
+                                doorApproachZ = doorOutZ,
+                                doorInsideX = doorInX,
+                                doorInsideZ = doorInZ,
+                                aisleX = aisleX,
+                                aisleZ = aisleZ,
+                                bedSideX = sideX,
+                                bedSideZ = sideZ,
+                                sleepCenterX = sleepX,
+                                sleepCenterZ = sleepZ,
+                                mattressTopY = upperMattressY,
+                                bedYawDeg = bedYaw,
+                                isUpperBunk = true
+                            )
+                        )
+                    }
+                } else {
+                    // Support barracks 6..10 (18m x 8.5m, 11 members): 6 physical back-wall double-bunk beds (12 beds)
+                    val bedLocalZ = -innerD * 0.30f
+                    for ((bunkIdx, bx) in BuildingInteriorsBuilder.BARRACKS_SUPPORT_BUNK_XS.withIndex()) {
+                        val sideLocalX = if (bx >= 6f) bx - 0.98f else bx + 0.98f
+                        val (aisleX, aisleZ) = toWorld(sideLocalX, 0.25f)
+                        val (sideX, sideZ) = toWorld(sideLocalX, bedLocalZ + 0.35f)
+                        val (sleepX, sleepZ) = toWorld(bx, bedLocalZ)
+                        list.add(
+                            BarracksBedSlot(
+                                bedId = "${barracksId}_bunk_${bunkIdx}_lower",
+                                barracksId = barracksId,
+                                doorApproachX = doorOutX,
+                                doorApproachZ = doorOutZ,
+                                doorInsideX = doorInX,
+                                doorInsideZ = doorInZ,
+                                aisleX = aisleX,
+                                aisleZ = aisleZ,
+                                bedSideX = sideX,
+                                bedSideZ = sideZ,
+                                sleepCenterX = sleepX,
+                                sleepCenterZ = sleepZ,
+                                mattressTopY = lowerMattressY,
+                                bedYawDeg = yawDeg,
+                                isUpperBunk = false
+                            )
+                        )
+                        list.add(
+                            BarracksBedSlot(
+                                bedId = "${barracksId}_bunk_${bunkIdx}_upper",
+                                barracksId = barracksId,
+                                doorApproachX = doorOutX,
+                                doorApproachZ = doorOutZ,
+                                doorInsideX = doorInX,
+                                doorInsideZ = doorInZ,
+                                aisleX = aisleX,
+                                aisleZ = aisleZ,
+                                bedSideX = sideX,
+                                bedSideZ = sideZ,
+                                sleepCenterX = sleepX,
+                                sleepCenterZ = sleepZ,
+                                mattressTopY = upperMattressY,
+                                bedYawDeg = yawDeg,
+                                isUpperBunk = true
+                            )
+                        )
+                    }
                 }
             }
             return list

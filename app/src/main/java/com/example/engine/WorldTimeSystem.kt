@@ -189,10 +189,13 @@ class WorldTimeController(
         // Routine windows aligned naturally to military daily schedule
         const val MORNING_FORMATION_START_HOUR = 6.75f
         const val MORNING_FORMATION_END_HOUR = 8.25f
-        const val LUNCH_START_HOUR = 11.75f
-        const val LUNCH_END_HOUR = 13.50f
+        const val MIDDAY_DEPARTURE_HOUR = 11.50f
+        const val LUNCH_START_HOUR = 14.25f
+        const val AFTERNOON_DINING_START_HOUR = 14.25f
+        const val LUNCH_END_HOUR = 17.50f
         const val NIGHT_ROUTINE_START_HOUR = 20.00f
         const val NIGHT_ROUTINE_END_HOUR = 5.50f
+        const val EVENING_RETURN_LEAD_SECONDS = 10.0f
 
         fun isMorningFormationWindow(hours: Float): Boolean {
             val h = TimePreferences.normalizeHours(hours)
@@ -207,6 +210,36 @@ class WorldTimeController(
         fun isNightRoutineWindow(hours: Float): Boolean {
             val h = TimePreferences.normalizeHours(hours)
             return h >= NIGHT_ROUTINE_START_HOUR || h < NIGHT_ROUTINE_END_HOUR
+        }
+
+        /**
+         * Returns the exact real-time seconds remaining until [NIGHT_ROUTINE_START_HOUR] (20:00)
+         * at the current progression speed [gameMinutesPerRealSecond]. Returns 0f if already at or past evening bedtime.
+         */
+        fun secondsUntilEveningSleep(
+            hours: Float,
+            gameMinutesPerRealSecond: Float = EXACT_GAME_MINUTES_PER_REAL_SECOND
+        ): Float {
+            val h = TimePreferences.normalizeHours(hours)
+            if (isNightRoutineWindow(h)) return 0f
+            val rate = gameMinutesPerRealSecond.coerceAtLeast(0.001f)
+            val remainingHours = (NIGHT_ROUTINE_START_HOUR - h).coerceAtLeast(0f)
+            return (remainingHours * 60f) / rate
+        }
+
+        /**
+         * Part 10: Returns true when the world clock is within [leadSeconds] (default exact 10.0s)
+         * prior to scheduled evening bedtime ([NIGHT_ROUTINE_START_HOUR]) or already in night time.
+         */
+        fun isWithinEveningReturnLeadWindow(
+            hours: Float,
+            gameMinutesPerRealSecond: Float = EXACT_GAME_MINUTES_PER_REAL_SECOND,
+            leadSeconds: Float = EVENING_RETURN_LEAD_SECONDS
+        ): Boolean {
+            val h = TimePreferences.normalizeHours(hours)
+            if (isNightRoutineWindow(h)) return true
+            if (h < MORNING_FORMATION_START_HOUR) return false
+            return secondsUntilEveningSleep(h, gameMinutesPerRealSecond) <= leadSeconds
         }
 
         fun periodForHour(hours: Float): WorldTimePeriod {

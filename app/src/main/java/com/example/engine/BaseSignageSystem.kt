@@ -88,39 +88,39 @@ class BaseSignageSystem {
             ),
             BaseSignMount(
                 id = "sign_barracks_1", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS 01 · INFANTRY", titleAr = "الثكنة ١ — فريق المشاة",
-                subtitleEn = "INFANTRY TEAM QUARTERS", subtitleAr = "سكن فريق المشاة",
-                cx = -105f, bottomY = 3.95f, cz = -9.10f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6B8E4E
+                titleEn = "BARRACKS 01 · INFANTRY", titleAr = "الثكنة ١ — فرقة المشاة",
+                subtitleEn = "INFANTRY SQUAD · 21 BEDS", subtitleAr = "سكن فرقة المشاة · ٢١ سريراً",
+                cx = -105f, bottomY = 3.95f, cz = -8.55f, width = 5.6f, height = 0.88f, yawDeg = 0f, accentRgb = 0x6B8E4E
             ),
             BaseSignMount(
                 id = "sign_barracks_2", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS 02 · COMMANDOS", titleAr = "الثكنة ٢ — فريق الصاعقة",
-                subtitleEn = "COMMANDOS TEAM QUARTERS", subtitleAr = "سكن فريق الصاعقة",
-                cx = -67f, bottomY = 3.95f, cz = -9.10f, width = 5.2f, height = 0.88f, yawDeg = 0f, accentRgb = 0xC43B3B
+                titleEn = "BARRACKS 02 · SPECIAL FORCES", titleAr = "الثكنة ٢ — القوات الخاصة",
+                subtitleEn = "SPECIAL FORCES SQUAD · 21 BEDS", subtitleAr = "سكن فرقة القوات الخاصة · ٢١ سريراً",
+                cx = -67f, bottomY = 3.95f, cz = -8.55f, width = 5.6f, height = 0.88f, yawDeg = 0f, accentRgb = 0xC43B3B
             ),
             BaseSignMount(
                 id = "sign_barracks_3", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS 03 · FROGMEN", titleAr = "الثكنة ٣ — الضفادع البشرية",
-                subtitleEn = "FROGMEN TEAM QUARTERS", subtitleAr = "سكن فريق الضفادع البشرية",
-                cx = -105f, bottomY = 3.95f, cz = 16.10f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0x2FA4C7
+                titleEn = "BARRACKS 03 · COMBAT DIVERS", titleAr = "الثكنة ٣ — الضفادع البشرية",
+                subtitleEn = "COMBAT DIVERS SQUAD · 21 BEDS", subtitleAr = "سكن فرقة الضفادع البشرية · ٢١ سريراً",
+                cx = -105f, bottomY = 3.95f, cz = 15.55f, width = 5.6f, height = 0.88f, yawDeg = 180f, accentRgb = 0x2FA4C7
             ),
             BaseSignMount(
                 id = "sign_barracks_4", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS 04 · MARKSMANSHIP", titleAr = "الثكنة ٤ — فريق الرماية",
-                subtitleEn = "MARKSMANSHIP TEAM QUARTERS", subtitleAr = "سكن فريق الرماية",
-                cx = -67f, bottomY = 3.95f, cz = 16.10f, width = 5.2f, height = 0.88f, yawDeg = 180f, accentRgb = 0xD99438
+                titleEn = "BARRACKS 04 · SHOOTING SQUAD", titleAr = "الثكنة ٤ — فرقة الرماية",
+                subtitleEn = "SHOOTING SQUAD · 21 BEDS", subtitleAr = "سكن فرقة الرماية · ٢١ سريراً",
+                cx = -67f, bottomY = 3.95f, cz = 15.55f, width = 5.6f, height = 0.88f, yawDeg = 180f, accentRgb = 0xD99438
             ),
             BaseSignMount(
                 id = "sign_barracks_5", kind = SignKind.BUILDING_HEADER,
-                titleEn = "BARRACKS 05 · ENDURANCE", titleAr = "الثكنة ٥ — فريق التحمل",
-                subtitleEn = "ENDURANCE & RUNNING QUARTERS", subtitleAr = "سكن فريق التحمل والجري",
-                cx = -105f, bottomY = 2.40f, cz = -27.10f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0x47B368
+                titleEn = "BARRACKS 05 · ENDURANCE SQUAD", titleAr = "الثكنة ٥ — فرقة التحمل",
+                subtitleEn = "ENDURANCE SQUAD · 21 BEDS", subtitleAr = "سكن فرقة التحمل · ٢١ سريراً",
+                cx = -105f, bottomY = 3.95f, cz = -28.75f, width = 5.6f, height = 0.88f, yawDeg = 0f, accentRgb = 0x47B368
             ),
             BaseSignMount(
                 id = "sign_barracks_6", kind = SignKind.BUILDING_HEADER,
                 titleEn = "BARRACKS 06 · MAINTENANCE", titleAr = "الثكنة ٦ — وحدة الصيانة",
                 subtitleEn = "MAINTENANCE UNIT QUARTERS", subtitleAr = "سكن فنيي الصيانة",
-                cx = -67f, bottomY = 2.40f, cz = -27.10f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0x4B7EC2
+                cx = -67f, bottomY = 2.40f, cz = -30.80f, width = 4.6f, height = 0.78f, yawDeg = 0f, accentRgb = 0x4B7EC2
             ),
             BaseSignMount(
                 id = "sign_barracks_7", kind = SignKind.BUILDING_HEADER,
@@ -138,13 +138,13 @@ class BaseSignageSystem {
                 id = "sign_barracks_9", kind = SignKind.BUILDING_HEADER,
                 titleEn = "BARRACKS 09 · NIGHT SECURITY", titleAr = "الثكنة ٩ — الأمن الليلي",
                 subtitleEn = "SECURITY BARRACKS QUARTERS", subtitleAr = "ثكنة وحدة الأمن الليلي",
-                cx = -122.10f, bottomY = 2.40f, cz = 3.5f, width = 4.6f, height = 0.78f, yawDeg = 90f, accentRgb = 0x8C7AE6
+                cx = -125.60f, bottomY = 2.40f, cz = 3.5f, width = 4.6f, height = 0.78f, yawDeg = 90f, accentRgb = 0x8C7AE6
             ),
             BaseSignMount(
                 id = "sign_barracks_10", kind = SignKind.BUILDING_HEADER,
                 titleEn = "BARRACKS 10 · BALLISTIC UNIT", titleAr = "الثكنة ١٠ — المنشأة الباليستية",
                 subtitleEn = "BALLISTIC FACILITY QUARTERS", subtitleAr = "سكن وحدة المنشأة الباليستية",
-                cx = -122.10f, bottomY = 2.40f, cz = -19.0f, width = 4.6f, height = 0.78f, yawDeg = 90f, accentRgb = 0xD65E45
+                cx = -125.60f, bottomY = 2.40f, cz = -19.0f, width = 4.6f, height = 0.78f, yawDeg = 90f, accentRgb = 0xD65E45
             ),
             BaseSignMount(
                 id = "sign_medical", kind = SignKind.BUILDING_HEADER,
@@ -155,8 +155,8 @@ class BaseSignageSystem {
             BaseSignMount(
                 id = "sign_mess_hall", kind = SignKind.BUILDING_HEADER,
                 titleEn = "BASE RESTAURANT & KITCHEN", titleAr = "مطعم ومطبخ القاعدة",
-                subtitleEn = "EXPANDED DINING HALL · 48 SEATS", subtitleAr = "قاعة الطعام الموسعة والمطبخ العسكري",
-                cx = 102f, bottomY = 3.15f, cz = 58.85f, width = 6.2f, height = 0.94f, yawDeg = 180f, accentRgb = 0xF0A840
+                subtitleEn = "GRAND DINING HALL · 120 SEATS", subtitleAr = "قاعة الطعام الكبرى · ١٢٠ مقعداً",
+                cx = 108f, bottomY = 3.25f, cz = 58.85f, width = 6.8f, height = 0.96f, yawDeg = 180f, accentRgb = 0xF0A840
             ),
             BaseSignMount(
                 id = "sign_motor_pool", kind = SignKind.BUILDING_HEADER,

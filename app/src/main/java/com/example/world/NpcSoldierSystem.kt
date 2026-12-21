@@ -666,64 +666,65 @@ class NpcSoldierManager {
     val lunchRoutine = DailyLunchRoutineCoordinator()
     val morningFormation = MorningFormationCoordinator()
     val troopTransport = TroopTransportCoordinator()
+    val dailyLifecycle = DailyMilitaryLifecycleCoordinator()
 
     fun populateBaseSoldiers() {
         soldiers.clear()
 
-        // 1. INFANTRY TEAM — Barracks 1 — Exclusive Push-Up Area (20 + 1 = 21)
+        // 1. INFANTRY SQUAD — Barracks 1 — Exclusive Running Track (20 + 1 = 21)
         addOrganizedPrimaryTeam(
             unit = BaseUnitId.INFANTRY,
             commanderName = "Capt. Tariq Al-Mansour (Infantry Cmdr)",
             soldierPrefix = "Infantry Soldier",
             commanderRole = NpcRole.TRAIN_GROUP_A_LEADER,
-            soldierRole = NpcRole.TRAIN_GROUP_A,
-            greetingCmd = "Infantry Team ready for morning formation and push-up drills, Sir.",
-            greetingSoldier = "Infantry Team standing by, Sir."
+            soldierRole = NpcRole.BASE_RUNNER,
+            greetingCmd = "Infantry Squad ready for morning formation and running-track drills, Sir.",
+            greetingSoldier = "Infantry Squad standing by, Sir."
         )
 
-        // 2. COMMANDOS TEAM — Barracks 2 — Exclusive Dedicated Gymnasium (20 + 1 = 21)
-        addOrganizedPrimaryTeam(
-            unit = BaseUnitId.COMMANDOS,
-            commanderName = "Maj. Khalid Al-Harbi (Commandos Cmdr)",
-            soldierPrefix = "Commando",
-            commanderRole = NpcRole.TRAIN_GROUP_B_LEADER,
-            soldierRole = NpcRole.TRAIN_GROUP_B,
-            greetingCmd = "Commandos Team ready for dedicated gym strength training, Sir.",
-            greetingSoldier = "Commandos Team reporting for duty, Sir."
-        )
-
-        // 3. FROGMEN TEAM — Barracks 3 — Exclusive Swimming Pool (20 + 1 = 21)
+        // 2. COMBAT DIVERS SQUAD — Barracks 3 — Exclusive Swimming Pool (20 + 1 = 21)
         addOrganizedPrimaryTeam(
             unit = BaseUnitId.FROGMEN,
-            commanderName = "Capt. Rami Al-Bahri (Frogmen Cmdr)",
-            soldierPrefix = "Frogman",
+            commanderName = "Capt. Rami Al-Bahri (Combat Divers Cmdr)",
+            soldierPrefix = "Combat Diver",
             commanderRole = NpcRole.TRAIN_GROUP_B_LEADER,
             soldierRole = NpcRole.TRAIN_GROUP_B,
-            greetingCmd = "Frogmen Team standing by for aquatic pool training, Sir.",
-            greetingSoldier = "Frogmen aquatic unit ready, Sir."
+            greetingCmd = "Combat Divers Squad standing by for aquatic swimming and underwater diving drills, Sir.",
+            greetingSoldier = "Combat Divers aquatic unit ready, Sir."
         )
 
-        // 4. MARKSMANSHIP TEAM — Barracks 4 — Exclusive Shooting-Training Facility (20 + 1 = 21)
+        // 3. SHOOTING SQUAD — Barracks 4 — Exclusive Shooting Range (20 + 1 = 21)
         // Training firearms are ONLY enabled by DailySoldierLifeCoordinator while training inside the shooting range.
         addOrganizedPrimaryTeam(
             unit = BaseUnitId.MARKSMANSHIP,
-            commanderName = "Capt. Fadi Al-Rami (Marksmanship Cmdr)",
+            commanderName = "Capt. Fadi Al-Rami (Shooting Cmdr)",
             soldierPrefix = "Marksman",
             commanderRole = NpcRole.TRAIN_GROUP_C_LEADER,
             soldierRole = NpcRole.TRAIN_GROUP_C_RANGE,
-            greetingCmd = "Marksmanship Team ready for supervised target-practice drills, Sir.",
-            greetingSoldier = "Marksmanship Team standing ready, Sir."
+            greetingCmd = "Shooting Squad ready for supervised target-practice drills, Sir.",
+            greetingSoldier = "Shooting Squad standing ready, Sir."
         )
 
-        // 5. ENDURANCE TEAM — Barracks 5 — Exclusive Running Track (20 + 1 = 21)
+        // 4. SPECIAL FORCES SQUAD — Barracks 2 — Exclusive Push-Up Training Field (20 + 1 = 21)
+        addOrganizedPrimaryTeam(
+            unit = BaseUnitId.COMMANDOS,
+            commanderName = "Maj. Khalid Al-Harbi (Special Forces Cmdr)",
+            soldierPrefix = "Special Forces",
+            commanderRole = NpcRole.TRAIN_GROUP_A_LEADER,
+            soldierRole = NpcRole.TRAIN_GROUP_A,
+            greetingCmd = "Special Forces Squad ready for push-ups, sit-ups, and fitness drills, Sir.",
+            greetingSoldier = "Special Forces Squad reporting for duty, Sir."
+        )
+
+        // 5. ENDURANCE SQUAD — Barracks 5 — Exclusive Weightlifting Training Field / Gym (20 + 1 = 21)
         addOrganizedPrimaryTeam(
             unit = BaseUnitId.ENDURANCE,
             commanderName = "Capt. Omar Al-Saeed (Endurance Cmdr)",
-            soldierPrefix = "Endurance Runner",
-            commanderRole = NpcRole.TRAIN_GROUP_A_LEADER,
-            soldierRole = NpcRole.BASE_RUNNER,
-            greetingCmd = "Endurance Team ready for running-track laps, Sir.",
-            greetingSoldier = "Endurance Team warmed up and ready, Sir."
+            soldierPrefix = "Endurance Soldier",
+            commanderRole = NpcRole.TRAIN_GROUP_B_LEADER,
+            soldierRole = NpcRole.TRAIN_GROUP_B,
+            greetingCmd = "Endurance Squad ready for gym weightlifting and strength training, Sir.",
+            greetingSoldier = "Endurance Squad warmed up and ready, Sir."
         )
 
         // 6. MAINTENANCE UNIT — Barracks 6 — Existing Mechanical Workshop (104, 22) (10 + 1 = 11)
@@ -782,19 +783,19 @@ class NpcSoldierManager {
             greetingMember = "Hospital clinic wards and triage stations ready, Sir."
         )
 
-        // 8. KITCHEN UNIT — Barracks 8 — Existing Restaurant Kitchen (102, 71) (10 + 1 = 11)
+        // 8. KITCHEN UNIT — Barracks 8 — Expanded Restaurant Kitchen (cx=108, cz=70, kitchen work aisle Z: 76.6..78.4) (10 + 1 = 11)
         val kitchenStations = listOf(
-            Triple(102.0f, 72.2f, 180f),
-            Triple(97.5f, 73.5f, 0f),
-            Triple(100.0f, 73.5f, 0f),
-            Triple(104.0f, 73.5f, 0f),
-            Triple(106.5f, 73.5f, 0f),
-            Triple(97.5f, 70.2f, 180f),
-            Triple(100.2f, 70.2f, 180f),
-            Triple(103.8f, 70.2f, 180f),
-            Triple(106.5f, 70.2f, 180f),
-            Triple(99.0f, 67.8f, 180f),
-            Triple(105.0f, 67.8f, 180f)
+            Triple(108.0f, 77.6f, 180f),
+            Triple(97.5f, 78.2f, 0f),
+            Triple(101.5f, 78.2f, 0f),
+            Triple(105.5f, 78.2f, 0f),
+            Triple(111.5f, 78.2f, 0f),
+            Triple(116.5f, 78.2f, 0f),
+            Triple(98.5f, 76.8f, 180f),
+            Triple(103.5f, 76.8f, 180f),
+            Triple(108.5f, 76.8f, 180f),
+            Triple(113.5f, 76.8f, 180f),
+            Triple(118.5f, 76.8f, 180f)
         )
         addOrganizedSupportUnit(
             unit = BaseUnitId.KITCHEN,
@@ -1030,9 +1031,34 @@ class NpcSoldierManager {
         isMainMenuMode: Boolean = false,
         focusCamX: Float = playerX,
         focusCamZ: Float = playerZ,
+        worldTimeHours: Float? = null,
+        gameMinutesPerRealSecond: Float = com.example.engine.WorldTimeController.EXACT_GAME_MINUTES_PER_REAL_SECOND,
+        dailyLife: DailySoldierLifeCoordinator? = null,
         onSaluteSound: () -> Unit
     ) {
         frameCounter++
+
+        if (worldTimeHours != null) {
+            dailyLifecycle.updateBeforeSubsystems(
+                dt = dt,
+                worldTimeHours = worldTimeHours,
+                gameMinutesPerRealSecond = gameMinutesPerRealSecond,
+                soldiers = soldiers,
+                colliders = colliders,
+                morningFormation = morningFormation,
+                dailyLife = dailyLife,
+                lunchRoutine = lunchRoutine,
+                nightlyRoutine = nightlyRoutine
+            )
+        }
+
+        val effectiveIsNightTime = isNightTime || (worldTimeHours != null && dailyLifecycle.isEveningReturnOrNightActive())
+        val effectiveIsMorningWindow = isMorningFormationWindow || (worldTimeHours != null && dailyLifecycle.isCoordinatedMorningActive())
+        val effectiveIsLunchWindow = if (worldTimeHours != null) {
+            dailyLifecycle.isDiningLifecycleActive()
+        } else {
+            isLunchWindow
+        }
 
         troopTransport.update(
             dt = dt,
@@ -1046,8 +1072,8 @@ class NpcSoldierManager {
         morningFormation.update(
             dt = dt,
             worldTime = worldTime,
-            isMorningWindow = isMorningFormationWindow,
-            isNightTime = isNightTime,
+            isMorningWindow = effectiveIsMorningWindow,
+            isNightTime = effectiveIsNightTime,
             playerX = playerX,
             playerZ = playerZ,
             soldiers = soldiers,
@@ -1056,8 +1082,8 @@ class NpcSoldierManager {
             vehicles = vehicles
         )
 
-        val allowLunchNow = isLunchWindow && morningFormation.phase == FormationPhase.INACTIVE
-        if (allowLunchNow && !isNightTime) {
+        val allowLunchNow = effectiveIsLunchWindow && morningFormation.phase == FormationPhase.INACTIVE
+        if (allowLunchNow && !effectiveIsNightTime) {
             morningFormation.notifyMiddayMealTransition(soldiers)
         }
 
@@ -1065,7 +1091,7 @@ class NpcSoldierManager {
             dt = dt,
             worldTime = worldTime,
             isLunchWindow = allowLunchNow,
-            isNightTime = isNightTime,
+            isNightTime = effectiveIsNightTime,
             soldiers = soldiers,
             doors = doors,
             colliders = colliders,
@@ -1075,7 +1101,7 @@ class NpcSoldierManager {
         nightlyRoutine.update(
             dt = dt,
             worldTime = worldTime,
-            isNightTime = isNightTime,
+            isNightTime = effectiveIsNightTime,
             soldiers = soldiers,
             doors = doors,
             colliders = colliders,

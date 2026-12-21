@@ -39,39 +39,39 @@ enum class TrainingGroupType(
     val stationZ: Float,
     val ownerUnit: BaseUnitId
 ) {
-    PUSHUPS(
-        "Infantry Push-Up Area",
-        "ساحة تمارين الضغط للمشاة",
-        -51.5f,
-        90.5f,
+    RUNNING(
+        "Infantry Running Track",
+        "مضمار الجري لفرقة المشاة",
+        -84.0f,
+        90.0f,
         BaseUnitId.INFANTRY
     ),
-    WEIGHTLIFTING(
-        "Commandos Dedicated Gymnasium",
-        "الصالة الرياضية الخاصة بالمغاوير",
-        WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_X,
-        WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_Z,
-        BaseUnitId.COMMANDOS
-    ),
     SWIMMING_POOL(
-        "Frogmen Dedicated Swimming Pool",
-        "المسبح الخاص بالضفادع البشرية",
+        "Combat Divers Swimming Pool",
+        "مسبح الغواصين القتاليين",
         WorldExpansionTownsBuilder.SWIMMING_POOL.centerX,
         WorldExpansionTownsBuilder.SWIMMING_POOL.centerZ,
         BaseUnitId.FROGMEN
     ),
     FICTIONAL_TARGET_RANGE(
-        "Marksmanship Shooting Facility",
-        "ميدان الرماية التدريبي للرماة",
+        "Shooting Squad Range",
+        "ميدان الرماية لفرقة الرماية",
         -118.0f,
         89.5f,
         BaseUnitId.MARKSMANSHIP
     ),
-    RUNNING(
-        "Endurance Running Track",
-        "مضمار الجري لقوة التحمل",
-        -84.0f,
-        90.0f,
+    PUSHUPS(
+        "Special Forces Push-Up Field",
+        "ساحة تمارين الضغط للقوات الخاصة",
+        -51.5f,
+        90.5f,
+        BaseUnitId.COMMANDOS
+    ),
+    WEIGHTLIFTING(
+        "Endurance Weightlifting Gym",
+        "صالة رفع الأثقال لفرقة التحمل",
+        WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_X,
+        WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_Z,
         BaseUnitId.ENDURANCE
     )
 }
@@ -83,34 +83,23 @@ data class TrainingGroupStatus(
 )
 
 /**
- * Update 16 Complete Daily Soldier Life Coordinator.
- * Synchronizes all 160 organized characters across the 10 military units:
- * - 5 Primary Teams -> 5 strictly exclusive training facilities (ZERO cross-unit entry):
- *   1. INFANTRY -> Push-Up Mat Area (-51.5, 90.5)
- *   2. COMMANDOS -> Dedicated Gymnasium (-86.0, 64.5)
- *   3. FROGMEN -> Dedicated Swimming Pool (-168.0, 84.0) via East deck/stairs
- *   4. MARKSMANSHIP -> Shooting-Training Facility (-118.0, 89.5) — ONLY unit with training firearms, ONLY here!
- *   5. ENDURANCE -> Oval Running Track (-84.0, 90.0)
- * - 5 Support Units -> Dedicated existing workplaces & rest rules:
- *   6. MAINTENANCE -> Mechanical Workshop (104, 22)
- *   7. MEDICAL -> Military Hospital (64, 67)
- *   8. KITCHEN -> Restaurant Kitchen (102, 71)
- *   9. NIGHT_SECURITY -> Rests at Security Barracks 9 during daytime; deploys at night
- *   10. BALLISTIC -> Ballistic-Unit Facility (70, -66) (fictional admin/inspection only)
+ * Complete Daily Soldier Life Coordinator for IRON BASE.
+ * Synchronizes all 5 primary military squads (105 personnel) + 5 support units (55 personnel):
+ * - 5 Primary Squads -> 5 physically separated exclusive training facilities (ZERO cross-unit entry):
+ *   1. INFANTRY (Infantry Squad) -> Running Track (-84.0, 90.0)
+ *   2. FROGMEN (Combat Divers Squad) -> Swimming Pool (-168.0, 84.0) via East deck/stairs
+ *   3. MARKSMANSHIP (Shooting Squad) -> Shooting Range (-118.0, 89.5) — ONLY squad with training firearms
+ *   4. COMMANDOS (Special Forces Squad) -> Push-Up Training Field (-51.5, 90.5)
+ *   5. ENDURANCE (Endurance Squad) -> Weightlifting Training Field / Dedicated Gym (-86.0, 64.5)
+ * - 5 Support Units -> Dedicated existing workplaces & rest rules.
  */
 class DailySoldierLifeCoordinator {
 
     companion object {
-        /** Authoritative single-source schedule registry for all 10 Update 16 military & support units. */
+        /** Authoritative single-source schedule registry for all 10 military & support units. */
         val UNIT_SCHEDULES: Map<BaseUnitId, DailyUnitScheduleEntry> = mapOf(
             BaseUnitId.INFANTRY to DailyUnitScheduleEntry(
-                BaseUnitId.INFANTRY, "barracks_1", -51.5f, 90.5f,
-                BaseExpansionAndMosqueBuilder.REST_HALL_CX, BaseExpansionAndMosqueBuilder.REST_HALL_CZ,
-                participatesInPrayer = true
-            ),
-            BaseUnitId.COMMANDOS to DailyUnitScheduleEntry(
-                BaseUnitId.COMMANDOS, "barracks_2",
-                WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_X, WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_Z,
+                BaseUnitId.INFANTRY, "barracks_1", -84.0f, 90.0f,
                 BaseExpansionAndMosqueBuilder.REST_HALL_CX, BaseExpansionAndMosqueBuilder.REST_HALL_CZ,
                 participatesInPrayer = true
             ),
@@ -125,8 +114,14 @@ class DailySoldierLifeCoordinator {
                 BaseExpansionAndMosqueBuilder.REST_HALL_CX, BaseExpansionAndMosqueBuilder.REST_HALL_CZ,
                 participatesInPrayer = true
             ),
+            BaseUnitId.COMMANDOS to DailyUnitScheduleEntry(
+                BaseUnitId.COMMANDOS, "barracks_2", -51.5f, 90.5f,
+                BaseExpansionAndMosqueBuilder.REST_HALL_CX, BaseExpansionAndMosqueBuilder.REST_HALL_CZ,
+                participatesInPrayer = true
+            ),
             BaseUnitId.ENDURANCE to DailyUnitScheduleEntry(
-                BaseUnitId.ENDURANCE, "barracks_5", -84.0f, 90.0f,
+                BaseUnitId.ENDURANCE, "barracks_5",
+                WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_X, WorldExpansionTownsBuilder.WEIGHTLIFTING_PAD_Z,
                 BaseExpansionAndMosqueBuilder.REST_HALL_CX, BaseExpansionAndMosqueBuilder.REST_HALL_CZ,
                 participatesInPrayer = true
             ),
@@ -141,7 +136,7 @@ class DailySoldierLifeCoordinator {
                 participatesInPrayer = false
             ),
             BaseUnitId.KITCHEN to DailyUnitScheduleEntry(
-                BaseUnitId.KITCHEN, "barracks_8", 102.0f, 71.0f,
+                BaseUnitId.KITCHEN, "barracks_8", BuildingInteriorsBuilder.CANTEEN_CX, 76.0f,
                 BaseExpansionAndMosqueBuilder.REST_HALL_CX, BaseExpansionAndMosqueBuilder.REST_HALL_CZ,
                 participatesInPrayer = false
             ),
@@ -158,11 +153,11 @@ class DailySoldierLifeCoordinator {
         )
 
         fun trainingGroupForUnit(unit: BaseUnitId): TrainingGroupType? = when (unit) {
-            BaseUnitId.INFANTRY -> TrainingGroupType.PUSHUPS
-            BaseUnitId.COMMANDOS -> TrainingGroupType.WEIGHTLIFTING
+            BaseUnitId.INFANTRY -> TrainingGroupType.RUNNING
             BaseUnitId.FROGMEN -> TrainingGroupType.SWIMMING_POOL
             BaseUnitId.MARKSMANSHIP -> TrainingGroupType.FICTIONAL_TARGET_RANGE
-            BaseUnitId.ENDURANCE -> TrainingGroupType.RUNNING
+            BaseUnitId.COMMANDOS -> TrainingGroupType.PUSHUPS
+            BaseUnitId.ENDURANCE -> TrainingGroupType.WEIGHTLIFTING
             else -> null
         }
 
@@ -176,6 +171,25 @@ class DailySoldierLifeCoordinator {
     @Volatile var activePrayerWaveIndex: Int = 0; private set
     @Volatile var activeRestingSoldiersCount: Int = 0; private set
     @Volatile var completedDaysCount: Int = 0; private set
+
+    /**
+     * Part 4 Simultaneous Training Gate:
+     * Controlled by [DailyMilitaryLifecycleCoordinator]. When `false`, squads that have already reached their
+     * assigned training facility remain cleanly stationary at attention until ALL FIVE squads (105/105) arrive.
+     */
+    @Volatile var trainingStartAuthorized: Boolean = true
+
+    /**
+     * When non-null, overrides the hour-based phase check for primary squad training so
+     * [DailyMilitaryLifecycleCoordinator] strictly governs TrainingActive vs Dining vs EveningReturn.
+     */
+    @Volatile var externalTrainingActiveOverride: Boolean? = null
+
+    /**
+     * When true, suppresses autonomous mosque/rest overrides for primary squads during coordinated
+     * dining or evening barracks return windows.
+     */
+    @Volatile var suppressAutonomousPrimaryActivities: Boolean = false
 
     private val groupAssignments = HashMap<String, TrainingGroupType>()
     private val groupSlotIndices = HashMap<String, Int>()
@@ -191,11 +205,11 @@ class DailySoldierLifeCoordinator {
     fun phaseForHour(worldTimeHours: Float): DailyRoutinePhase {
         val h = ((worldTimeHours % 24f) + 24f) % 24f
         return when {
-            h >= 6.0f && h < 9.0f -> DailyRoutinePhase.MORNING_PARADE
-            h >= 9.0f && h < 11.75f -> DailyRoutinePhase.MIDDAY_TRAINING
-            h >= 11.75f && h < 16.0f -> DailyRoutinePhase.AFTERNOON_MEALS_AND_REST
-            h >= 16.0f && h < 18.0f -> DailyRoutinePhase.EVENING_PRAYER
-            h >= 18.0f && h < 21.0f -> DailyRoutinePhase.EVENING_DUTIES
+            h >= 6.0f && h < 11.50f -> DailyRoutinePhase.MORNING_PARADE
+            h >= 11.50f && h < 14.25f -> DailyRoutinePhase.MIDDAY_TRAINING
+            h >= 14.25f && h < 16.0f -> DailyRoutinePhase.AFTERNOON_MEALS_AND_REST
+            h >= 16.0f && h < 17.75f -> DailyRoutinePhase.EVENING_PRAYER
+            h >= 17.75f && h < 20.0f -> DailyRoutinePhase.EVENING_DUTIES
             else -> DailyRoutinePhase.NIGHT_BARRACKS
         }
     }
@@ -228,12 +242,17 @@ class DailySoldierLifeCoordinator {
         }
         lastObservedHour = normHour
 
-        val newPhase = phaseForHour(normHour)
+        val newPhase = when (externalTrainingActiveOverride) {
+            true -> DailyRoutinePhase.MIDDAY_TRAINING
+            false -> if (suppressAutonomousPrimaryActivities) DailyRoutinePhase.AFTERNOON_MEALS_AND_REST else phaseForHour(normHour)
+            null -> phaseForHour(normHour)
+        }
         currentPhase = newPhase
+        val trainingActiveNow = newPhase == DailyRoutinePhase.MIDDAY_TRAINING && trainingStartAuthorized
         for (s in soldiers) {
             s.isDrivenByDailyLife = false
             // Strict firearm discipline: clear visible firearm whenever NOT actively training at shooting range
-            if (newPhase != DailyRoutinePhase.MIDDAY_TRAINING || s.unitId != BaseUnitId.MARKSMANSHIP || s.isUnitLeader) {
+            if (!trainingActiveNow || s.unitId != BaseUnitId.MARKSMANSHIP || s.isUnitLeader) {
                 s.hasActiveWeapon = false
             }
         }
@@ -248,12 +267,20 @@ class DailySoldierLifeCoordinator {
         val counts = HashMap<TrainingGroupType, Int>()
         for (g in TrainingGroupType.entries) counts[g] = 0
 
-        if (newPhase != DailyRoutinePhase.MIDDAY_TRAINING) {
+        if (!trainingActiveNow) {
             for (s in soldiers) {
                 if (s.y < 0f) s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
             }
             activeTrainingGroupCounts = counts
             totalSoldiersInTraining = 0
+        }
+
+        if (suppressAutonomousPrimaryActivities) {
+            activePrayerParticipantsCount = 0
+            activeRestingSoldiersCount = 0
+            // While coordinated dining or evening return is active, keep support workplaces updated when idle
+            updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true)
+            return
         }
 
         // Capacity-aware multi-group interior prayer at Base Mosque (16:00..18:00)
@@ -301,8 +328,10 @@ class DailySoldierLifeCoordinator {
             return
         }
 
-        // MIDDAY_TRAINING (09:00..11:45):
-        // 1. Primary Teams 1..5 train exclusively in their dedicated facility once released from parade departure.
+        // MIDDAY_TRAINING:
+        // 1. Primary Squads 1..5 train exclusively in their dedicated facilities.
+        //    STRICT PART 4 GATE: If `trainingStartAuthorized == false`, arrived squads stay completely stationary
+        //    in attention stance at their facility entrance until ALL FIVE squads (105/105) have arrived!
         // 2. Support Units 6..10 operate their assigned existing workplaces (and Unit 9 rests at Barracks 9!).
         var inTraining = 0
         for (s in soldiers) {
@@ -315,6 +344,18 @@ class DailySoldierLifeCoordinator {
             // Safety ownership guard: never let a soldier enter another unit's training facility
             if (group.ownerUnit != s.unitId) continue
             s.isDrivenByDailyLife = true
+
+            if (!trainingStartAuthorized) {
+                // Part 4: Hold completely stationary until all 5 squads have arrived at their facilities!
+                s.hasActiveWeapon = false
+                s.speedMps = 0f
+                s.isCurrentlyMoving = false
+                s.state = NpcState.IDLE
+                s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
+                HumanoidPose.setAttention(s.pose, elapsedSec, s.phaseOffset, holdingWeapon = false)
+                continue
+            }
+
             s.scheduleState = SequentialFormationState.TRAINING_ACTIVE
 
             val slotIdx = groupSlotIndices[s.id] ?: 0
@@ -341,7 +382,6 @@ class DailySoldierLifeCoordinator {
                         )
                         continue
                     }
-                    // Ascend East stairs directly onto East deck (spread across open stair span so swimmers don't block each other)
                     val deckEntryX = p.deckMaxX - 1.35f
                     BaseNavigationGraph.moveNpcWithFullCollision(
                         npc = s, tx = deckEntryX, tz = stairZ, dt = stepDt, speed = 2.35f,
@@ -374,11 +414,18 @@ class DailySoldierLifeCoordinator {
                     s.z = (s.z + (dz / dist) * step).coerceIn(p.waterMinZ + 0.5f, p.waterMaxZ - 0.5f)
                     s.yawDeg = lerpAngleDeg(s.yawDeg, targetYaw, 1f - exp(-7f * stepDt))
                 }
-                s.y = p.waterY - 0.55f
+                // Part 5 Combat Divers: Alternate surface swimming and underwater diving cycles!
+                val diveCycle = (elapsedSec + s.phaseOffset * 3.1f + (slotIdx % 4) * 3.5f) % 16.0f
+                val isUnderwaterDive = diveCycle >= 9.5f
+                s.y = if (isUnderwaterDive) p.waterY - 0.92f else p.waterY - 0.55f
                 s.isCurrentlyMoving = true
                 s.speedMps = 1.22f
                 s.state = NpcState.TRAINING_PT
-                applySwimmingPose(s.pose, elapsedSec * 2.4f + s.phaseOffset * 1.37f)
+                if (isUnderwaterDive) {
+                    HumanoidPose.setUnderwaterSwim(s.pose, elapsedSec * 2.4f + s.phaseOffset * 1.37f)
+                } else {
+                    applySwimmingPose(s.pose, elapsedSec * 2.4f + s.phaseOffset * 1.37f)
+                }
                 continue
             }
 
@@ -386,8 +433,8 @@ class DailySoldierLifeCoordinator {
             val dz = targetZ - s.z
             val dist = hypot(dx, dz)
 
-            if (group == TrainingGroupType.RUNNING && !isLeader) {
-                // Collision-safe approach to Running Track entrance (-86.0, 80.5) before entering oval sprint loop!
+            if (group == TrainingGroupType.RUNNING) {
+                // Part 5 Infantry Squad: Group running & marching around Running Track led by squad commander!
                 val distToTrackCenter = hypot(s.x - (-84.0f), s.z - 90.0f)
                 if (distToTrackCenter > 24.5f) {
                     walkWithPedestrianRouteAndCollision(
@@ -396,12 +443,13 @@ class DailySoldierLifeCoordinator {
                         allowSwimmingPool = false
                     )
                 } else {
+                    val runSpeed = if (isLeader) 3.45f else 3.45f
                     BaseNavigationGraph.moveNpcWithFullCollision(
-                        npc = s, tx = targetX, tz = targetZ, dt = stepDt, speed = 3.45f,
+                        npc = s, tx = targetX, tz = targetZ, dt = stepDt, speed = runSpeed,
                         soldiers = soldiers, colliders = staticColliders, doors = doors, vehicles = vehicles,
                         arrivalRadius = 0.15f, allowPoolWater = false
                     )
-                    s.state = NpcState.TRAINING_PT
+                    s.state = if (isLeader) NpcState.SUPERVISING else NpcState.TRAINING_PT
                     applyRunningPose(s.pose, s.walkPhase)
                 }
             } else if (dist > 0.48f) {
@@ -427,20 +475,33 @@ class DailySoldierLifeCoordinator {
                 } else {
                     when (group) {
                         TrainingGroupType.PUSHUPS -> {
+                            // Part 5 Special Forces: Push-ups, sit-ups, and group fitness exercises!
                             s.hasActiveWeapon = false
                             s.state = NpcState.TRAINING_PT
-                            applyPushupPose(s.pose, t)
+                            val ptCycle = (elapsedSec + s.phaseOffset * 2.0f) % 24.0f
+                            when {
+                                ptCycle < 10.0f -> applyPushupPose(s.pose, t)
+                                ptCycle < 18.0f -> HumanoidPose.setSitup(s.pose, t)
+                                else -> HumanoidPose.setStretch(s.pose, t)
+                            }
                         }
                         TrainingGroupType.WEIGHTLIFTING -> {
+                            // Part 5 Endurance Squad: Weightlifting & strength training inside Gymnasium!
                             s.hasActiveWeapon = false
                             s.state = NpcState.TRAINING_PT
                             applyWeightliftingPose(s.pose, t)
                         }
                         TrainingGroupType.FICTIONAL_TARGET_RANGE -> {
-                            // ONLY Marksmanship Team soldiers hold visible fictional training firearms, ONLY while actively at the shooting facility!
+                            // Part 5 Shooting Squad: Organized 10-lane range with standing & kneeling target-practice stances!
                             s.hasActiveWeapon = (s.unitId == BaseUnitId.MARKSMANSHIP)
                             s.state = NpcState.TRAINING_RANGE
-                            applyTargetRangePose(s.pose, t)
+                            val frontLine = (slotIdx / 10) == 0
+                            val kneelWindow = ((elapsedSec + s.phaseOffset * 2.5f) % 18.0f) < 9.0f
+                            if (frontLine && kneelWindow) {
+                                HumanoidPose.setKneelingAim(s.pose, t * 0.45f)
+                            } else {
+                                applyTargetRangePose(s.pose, t)
+                            }
                         }
                         TrainingGroupType.RUNNING, TrainingGroupType.SWIMMING_POOL -> {
                             s.hasActiveWeapon = false
@@ -948,10 +1009,15 @@ class DailySoldierLifeCoordinator {
                 }
             }
             TrainingGroupType.RUNNING -> {
-                // Exclusive Endurance Oval Running Track centered at (-84, 90)
-                // All 20 runners evenly spaced around the oval track loop + commander in infield
-                if (isLeader) Triple(-84.0f, 85.2f, 0f)
-                else {
+                // Exclusive Infantry Oval Running Track centered at (-84, 90)
+                // Squad Commander leads from the front on the inner lane while all 20 Infantry soldiers run laps!
+                if (isLeader) {
+                    val theta = phaseT * 0.24f
+                    val ox = -84.0f + cos(theta) * 18.2f
+                    val oz = 90.0f + sin(theta) * 7.8f
+                    val yaw = (atan2((-sin(theta) * 18.2f).toDouble(), (cos(theta) * 7.8f).toDouble()) * 180.0 / PI).toFloat()
+                    Triple(ox, oz, yaw)
+                } else {
                     val theta = phaseT * 0.24f + safeSlot * (2f * PI.toFloat() / 20f)
                     val ox = -84.0f + cos(theta) * 20.5f
                     val oz = 90.0f + sin(theta) * 9.25f

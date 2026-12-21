@@ -3,9 +3,10 @@ package com.example.world
 import com.example.engine.AABB
 import com.example.engine.HumanoidPose
 import kotlin.math.exp
+import kotlin.math.hypot
 
 /**
- * Phase 06 Automatic Daily Noon Lunch Routine Phases (~11:45–13:30 in-game time).
+ * Daily Military Restaurant Dining Phases.
  */
 enum class LunchRoutinePhase {
     INACTIVE,
@@ -16,7 +17,7 @@ enum class LunchRoutinePhase {
 }
 
 /**
- * Individual NPC sub-state during the Daily Lunch Routine.
+ * Individual NPC sub-state during the Daily Dining Routine.
  */
 enum class NpcLunchState {
     NORMAL_DUTY,
@@ -33,8 +34,9 @@ enum class NpcLunchState {
 }
 
 /**
- * Unique individual dining chair inside `base_canteen` (cx=102, cz=67, yaw=180°, floorY=0.57).
- * Guarantees 1-to-1 seat ownership (never two soldiers sitting on the same chair).
+ * Unique individual dining chair inside expanded `base_canteen`
+ * (`cx=108, cz=70, width=44, depth=22, yaw=180°, floorY=0.57`).
+ * Guarantees 1-to-1 seat ownership across all 120 physical chairs (>= 105 simultaneous squad personnel).
  */
 data class CanteenSeatSlot(
     val seatId: String,
@@ -47,14 +49,14 @@ data class CanteenSeatSlot(
 )
 
 /**
- * Coordinates the 4-stage Daily Noon Lunch Routine across non-essential base personnel:
- * - Stage A: Training pauses; squads & patrols walk along paved base roads to `base_canteen` entrance.
- * - Stage B: Soldiers wait for the Canteen door to open, enter cleanly via the central aisle, queue at
- *            the serving counter, and receive their meal.
- * - Stage C: Each soldier walks to a uniquely assigned dining chair (32 seats across 8 tables) and plays
- *            varied eating, drinking, and table-conversation animations while Kitchen Staff serve.
- * - Stage D: After noon lunch ends, soldiers stand up smoothly, exit via the open Canteen door, and walk
- *            back along paved roads to their exact daytime posts with zero teleportation.
+ * Coordinates Dining inside the expanded 120-seat Military Restaurant (`base_canteen` at 108, 70):
+ * - Supports **Synchronized All-105 Primary Squad Dining** (Parts 6 & 7):
+ *   1. All 5 military squads (100 soldiers + 5 commanders = 105 personnel) walk via pedestrian routes to `base_canteen`.
+ *   2. Every person enters through the open doorway, collects a meal, and claims a unique chair (120 seats available).
+ *   3. **STRICT DINING TIMER**: Starts ONLY after ALL 105 primary personnel are physically seated (`seatedPrimaryPersonnelCount == 105`),
+ *      then runs for EXACTLY 3 minutes (`180.0f` seconds) while everyone eats, drinks, and converses.
+ *   4. ZERO early departures during the 3-minute dining timer; at 3:00 everyone stands up smoothly (`DiningCompleted`).
+ * - Also preserves legacy 4-wave rotation mode when `synchronizedPrimaryDiningMode == false` for backwards compatibility.
  */
 class DailyLunchRoutineCoordinator {
 
@@ -73,23 +75,35 @@ class DailyLunchRoutineCoordinator {
     @Volatile var peakSimultaneousSeatedCount: Int = 0
         private set
 
+    // === Parts 6 & 7: Synchronized All-105 Primary Squad Dining State ===
+    /** When true (set by DailyMilitaryLifecycleCoordinator), all 5 squads (105 personnel) dine simultaneously! */
+    @Volatile var synchronizedPrimaryDiningMode: Boolean = false
+    /** Exact 3-minute (180.0s) active dining duration once ALL 105 personnel are seated. */
+    var synchronizedDiningDurationSec: Float = SYNCHRONIZED_DINING_DURATION_SEC
+    @Volatile var expectedPrimaryPersonnelCount: Int = 105; private set
+    @Volatile var arrivedAtCanteenPrimaryCount: Int = 0; private set
+    @Volatile var seatedPrimaryPersonnelCount: Int = 0; private set
+    @Volatile var allPrimaryPersonnelArrived: Boolean = false; private set
+    @Volatile var allPrimaryPersonnelSeated: Boolean = false; private set
+    @Volatile var synchronizedDiningTimerSec: Float = 0f; private set
+    @Volatile var synchronizedDiningCompleted: Boolean = false; private set
+
     val seatSlots: List<CanteenSeatSlot> = buildCanteenSeatCatalog()
 
-    // 4 orderly meal-pickup slots directly in front of the base_canteen serving counter (lz = -0.82 -> Z = 67.82)
+    // 8 wide-throughput meal-pickup slots along the expanded 33m stainless serving counter (lz = -3.9 -> world Z = 73.9)
     private val servingCounterSlots = listOf(
-        107.6f to 67.85f,
-        104.2f to 67.85f,
-        100.2f to 67.85f,
-        96.6f to 67.85f
+        121.0f to 73.6f,
+        117.2f to 73.6f,
+        113.4f to 73.6f,
+        109.6f to 73.6f,
+        106.4f to 73.6f,
+        102.6f to 73.6f,
+        98.8f to 73.6f,
+        95.0f to 73.6f
     )
-    private val servingSlotOccupants = arrayOfNulls<String>(4)
+    private val servingSlotOccupants = arrayOfNulls<String>(8)
     private val servingWaitQueue = ArrayDeque<String>()
 
-    // 4 orderly seated dining waves covering ALL 10 units (160 NPCs) while strictly respecting 48 dining chairs:
-    // Wave 0 (42): INFANTRY (21) + COMMANDOS (21)
-    // Wave 1 (42): FROGMEN (21) + MARKSMANSHIP (21)
-    // Wave 2 (43): ENDURANCE (21) + MAINTENANCE (11) + BALLISTIC (11)
-    // Wave 3 (33): MEDICAL (11) + NIGHT_SECURITY (11) + KITCHEN (11) (Kitchen serves Waves 0..2, then dines in Wave 3!)
     private var waveElapsedSec: Float = 0f
     private var waveSeatedHoldSec: Float = 0f
     private val completedWaveIndices = LinkedHashSet<Int>()
@@ -97,8 +111,8 @@ class DailyLunchRoutineCoordinator {
     private val unitWaveFinishedDining = LinkedHashSet<Int>()
 
     fun diningWaveForUnit(unit: BaseUnitId): Int = when (unit) {
-        BaseUnitId.INFANTRY, BaseUnitId.COMMANDOS -> 0
-        BaseUnitId.FROGMEN, BaseUnitId.MARKSMANSHIP -> 1
+        BaseUnitId.INFANTRY, BaseUnitId.FROGMEN -> 0
+        BaseUnitId.MARKSMANSHIP, BaseUnitId.COMMANDOS -> 1
         BaseUnitId.ENDURANCE, BaseUnitId.MAINTENANCE, BaseUnitId.BALLISTIC -> 2
         BaseUnitId.MEDICAL, BaseUnitId.NIGHT_SECURITY, BaseUnitId.KITCHEN -> 3
     }
@@ -112,11 +126,94 @@ class DailyLunchRoutineCoordinator {
 
     fun occupiedSeatCount(): Int = seatSlots.count { it.occupantNpcId != null }
 
-    /**
-     * ALL 10 military & support units (160 personnel) participate in the Daily Lunch Schedule
-     * via 4 staggered seated waves so Kitchen, Medical, and Night Security are NEVER omitted.
-     */
     fun isLunchParticipant(npc: NpcSoldier): Boolean = true
+
+    /**
+     * Part 7 Entry Point: Dispatches ALL FIVE primary military squads (105 personnel including all 5 commanders)
+     * simultaneously to the expanded 120-seat Military Restaurant (`base_canteen`).
+     */
+    fun beginSynchronizedAllSquadsDining(soldiers: List<NpcSoldier>, colliders: List<AABB>) {
+        synchronizedPrimaryDiningMode = true
+        phase = LunchRoutinePhase.STAGE_A_TO_CANTEEN
+        phaseElapsedSec = 0f
+        waveElapsedSec = 0f
+        waveSeatedHoldSec = 0f
+        activeDiningWaveIndex = 0
+        peakSimultaneousSeatedCount = 0
+        arrivedAtCanteenPrimaryCount = 0
+        seatedPrimaryPersonnelCount = 0
+        allPrimaryPersonnelArrived = false
+        allPrimaryPersonnelSeated = false
+        synchronizedDiningTimerSec = 0f
+        synchronizedDiningCompleted = false
+        completedWaveIndices.clear()
+        unitsServedToday.clear()
+        unitWaveFinishedDining.clear()
+        servingSlotOccupants.fill(null)
+        servingWaitQueue.clear()
+        for (seat in seatSlots) seat.occupantNpcId = null
+
+        val primaryMembers = soldiers.filter { it.unitId.isPrimaryTeam && it.transportState == PassengerTransportState.NONE }
+        expectedPrimaryPersonnelCount = primaryMembers.size.coerceAtLeast(1)
+
+        // Pre-assign every primary member (105 <= 120 seats) a deterministic unique seat grouped cleanly by squad!
+        val orderedPrimary = primaryMembers.sortedWith(
+            compareBy<NpcSoldier> { UnitBarracksRegistry.assignmentFor(it.unitId).marchOrderIndex }
+                .thenBy { if (it.isUnitLeader) 0 else 1 }
+                .thenBy { it.id }
+        )
+
+        for (npc in soldiers) {
+            npc.assignedCanteenSeat = null
+            npc.hasActiveWeapon = false
+            if (!npc.unitId.isPrimaryTeam) {
+                npc.lunchState = NpcLunchState.NORMAL_DUTY
+                npc.routeQueue.clear()
+            }
+        }
+
+        for ((idx, npc) in orderedPrimary.withIndex()) {
+            npc.formationState = NpcFormationState.NORMAL_DUTY
+            npc.nightState = NpcNightState.DAYTIME_NORMAL
+            npc.routeQueue.clear()
+            // Spread approach lanes gently across the wide North apron outside the door so 105 soldiers funnel smoothly
+            val laneOff = ((idx % 5) - 2) * 0.72f
+            val approachX = CANTEEN_DOOR_X + laneOff
+            val route = BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, approachX, CANTEEN_STAGING_Z, colliders)
+            for (wp in route) npc.routeQueue.addLast(wp)
+            npc.lunchState = NpcLunchState.WALKING_TO_CANTEEN
+            npc.routineActionTimer = 0f
+        }
+    }
+
+    /**
+     * Part 10: Immediately stops dining / restaurant movement when the 10-seconds-before-evening
+     * return-to-barracks trigger fires, releasing all chairs cleanly.
+     */
+    fun abortDiningForEveningReturn(soldiers: List<NpcSoldier>) {
+        phase = LunchRoutinePhase.INACTIVE
+        phaseElapsedSec = 0f
+        servingSlotOccupants.fill(null)
+        servingWaitQueue.clear()
+        for (seat in seatSlots) seat.occupantNpcId = null
+        for (npc in soldiers) {
+            npc.assignedCanteenSeat = null
+            npc.lunchState = NpcLunchState.NORMAL_DUTY
+            npc.routeQueue.clear()
+        }
+        diningSoldierCount = 0
+        queuingSoldierCount = 0
+        headingToCanteenCount = 0
+    }
+
+    fun isDiningExitComplete(soldiers: List<NpcSoldier>): Boolean {
+        val primary = soldiers.filter { it.unitId.isPrimaryTeam && it.transportState == PassengerTransportState.NONE }
+        return synchronizedDiningCompleted && primary.none {
+            it.lunchState == NpcLunchState.EATING_AT_TABLE ||
+                it.lunchState == NpcLunchState.STANDING_UP ||
+                it.lunchState == NpcLunchState.EXITING_CANTEEN
+        }
+    }
 
     fun update(
         dt: Float,
@@ -128,14 +225,17 @@ class DailyLunchRoutineCoordinator {
         colliders: List<AABB>,
         vehicles: List<DrivableVehicle>
     ) {
-        phaseElapsedSec += dt
-        waveElapsedSec += dt
+        val stepDt = dt.coerceIn(0f, 0.25f)
+        phaseElapsedSec += stepDt
+        waveElapsedSec += stepDt
 
-        val shouldRunLunch = isLunchWindow && !isNightTime
-        if (shouldRunLunch && (phase == LunchRoutinePhase.INACTIVE || phase == LunchRoutinePhase.STAGE_D_RETURN_TO_DUTY)) {
-            beginLunchTransition(soldiers, colliders)
-        } else if (!shouldRunLunch && phase != LunchRoutinePhase.INACTIVE && phase != LunchRoutinePhase.STAGE_D_RETURN_TO_DUTY) {
-            beginReturnToDuty(soldiers, colliders)
+        if (!synchronizedPrimaryDiningMode) {
+            val shouldRunLunch = isLunchWindow && !isNightTime
+            if (shouldRunLunch && (phase == LunchRoutinePhase.INACTIVE || phase == LunchRoutinePhase.STAGE_D_RETURN_TO_DUTY)) {
+                beginLunchTransition(soldiers, colliders)
+            } else if (!shouldRunLunch && phase != LunchRoutinePhase.INACTIVE && phase != LunchRoutinePhase.STAGE_D_RETURN_TO_DUTY) {
+                beginReturnToDuty(soldiers, colliders)
+            }
         }
 
         if (phase == LunchRoutinePhase.INACTIVE) {
@@ -151,63 +251,91 @@ class DailyLunchRoutineCoordinator {
         var queueCount = 0
         var diningCount = 0
         var returningCount = 0
+        var primaryArrivedAtRestaurant = 0
+        var primarySeatedAtTable = 0
 
         for (npc in soldiers) {
             if (!isLunchParticipant(npc)) continue
+            if (synchronizedPrimaryDiningMode && !npc.unitId.isPrimaryTeam) continue
+
             when (npc.lunchState) {
                 NpcLunchState.WALKING_TO_CANTEEN -> {
                     walkingCount++
                     BaseNavigationGraph.recalculatePedestrianRouteIfStalled(
-                        npc, CANTEEN_DOOR_X, CANTEEN_STAGING_Z, dt, 1.8f, colliders
+                        npc, CANTEEN_DOOR_X, CANTEEN_STAGING_Z, stepDt, 1.8f, colliders
                     )
+                    val distToDoor = hypot(CANTEEN_DOOR_X - npc.x, CANTEEN_STAGING_Z - npc.z)
                     val arrived = BaseNavigationGraph.followRouteWithFullCollision(
-                        npc = npc, dt = dt, speed = 2.45f,
-                        soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles
+                        npc = npc, dt = stepDt, speed = 2.65f,
+                        soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
+                        arrivalRadius = 1.65f,
+                        doorwayFunnelMode = distToDoor < 6.5f
                     )
-                    if (arrived) {
+                    if (arrived || distToDoor < 2.8f) {
                         npc.lunchState = NpcLunchState.WAITING_AT_CANTEEN_DOOR
                         npc.speedMps = 0f
                     }
                 }
                 NpcLunchState.WAITING_AT_CANTEEN_DOOR -> {
                     walkingCount++
-                    val doorOpen = BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors)
-                    npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, 0f, 1f - exp(-7f * dt))
-                    HumanoidPose.setIdle(npc.pose, worldTime, npc.phaseOffset, npc.hasActiveWeapon)
+                    if (npc.unitId.isPrimaryTeam) primaryArrivedAtRestaurant++
+                    val doorOpen = BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors, triggerRadius = 9.0f)
+                    npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, 0f, 1f - exp(-7f * stepDt))
+                    HumanoidPose.setIdle(npc.pose, worldTime, npc.phaseOffset, false)
                     if (doorOpen) {
                         npc.lunchState = NpcLunchState.ENTERING_CANTEEN
                         npc.routeQueue.clear()
-                        npc.routeQueue.addLast(CANTEEN_DOOR_X to 60.8f)
-                        npc.routeQueue.addLast(CANTEEN_DOOR_X to 63.6f)
-                        npc.routeQueue.addLast(CANTEEN_DOOR_X to 66.4f)
+                        npc.routeQueue.addLast(CANTEEN_DOOR_X to 59.8f)
+                        npc.routeQueue.addLast(CANTEEN_DOOR_X to 61.5f)
                     }
                 }
                 NpcLunchState.ENTERING_CANTEEN -> {
                     queueCount++
-                    BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors, triggerRadius = 6.5f)
-                    npc.y += (CANTEEN_FLOOR_Y - npc.y) * (1f - exp(-10f * dt))
+                    if (npc.unitId.isPrimaryTeam) primaryArrivedAtRestaurant++
+                    BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors, triggerRadius = 10.0f)
+                    npc.y += (CANTEEN_FLOOR_Y - npc.y) * (1f - exp(-10f * stepDt))
                     val arrived = BaseNavigationGraph.followRouteWithFullCollision(
-                        npc = npc, dt = dt, speed = 2.05f,
+                        npc = npc, dt = stepDt, speed = 2.55f,
                         soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
-                        arrivalRadius = 0.85f
+                        arrivalRadius = 0.95f,
+                        doorwayFunnelMode = true
                     )
-                    if (arrived) {
+                    if (arrived || npc.z >= 61.0f) {
                         npc.y = CANTEEN_FLOOR_Y
-                        npc.lunchState = NpcLunchState.QUEUING_AT_COUNTER
-                        if (!servingWaitQueue.contains(npc.id) && servingSlotOccupants.none { it == npc.id }) {
-                            servingWaitQueue.addLast(npc.id)
+                        if (synchronizedPrimaryDiningMode) {
+                            // Claim unique seat immediately upon clearing the doorway so all 105 stream down the central aisle & row walkways!
+                            val seat = claimUniqueSeat(npc.id)
+                            if (seat != null) {
+                                npc.assignedCanteenSeat = seat
+                                npc.lunchState = NpcLunchState.WALKING_TO_SEAT
+                                npc.routeQueue.clear()
+                                // Walk central aisle -> exact clear horizontal row walkway -> perpendicular step into chair
+                                npc.routeQueue.addLast(CANTEEN_DOOR_X to seat.aisleZ)
+                                npc.routeQueue.addLast(seat.seatX to seat.aisleZ)
+                                npc.routeQueue.addLast(seat.seatX to seat.seatZ)
+                            } else {
+                                npc.lunchState = NpcLunchState.QUEUING_AT_COUNTER
+                                if (!servingWaitQueue.contains(npc.id)) servingWaitQueue.addLast(npc.id)
+                            }
+                        } else {
+                            npc.lunchState = NpcLunchState.QUEUING_AT_COUNTER
+                            if (!servingWaitQueue.contains(npc.id) && servingSlotOccupants.none { it == npc.id }) {
+                                servingWaitQueue.addLast(npc.id)
+                            }
+                            assignNextFromServingQueue(soldiers)
                         }
-                        assignNextFromServingQueue(soldiers)
                     }
                 }
                 NpcLunchState.QUEUING_AT_COUNTER -> {
                     queueCount++
+                    if (npc.unitId.isPrimaryTeam) primaryArrivedAtRestaurant++
                     npc.y = CANTEEN_FLOOR_Y
                     if (npc.routeQueue.isNotEmpty()) {
                         val arrived = BaseNavigationGraph.followRouteWithFullCollision(
-                            npc = npc, dt = dt, speed = 1.85f,
+                            npc = npc, dt = stepDt, speed = 1.95f,
                             soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
-                            arrivalRadius = 0.36f
+                            arrivalRadius = 0.42f,
+                            doorwayFunnelMode = true
                         )
                         if (arrived && servingSlotOccupants.any { it == npc.id }) {
                             npc.lunchState = NpcLunchState.RECEIVING_MEAL
@@ -215,16 +343,17 @@ class DailyLunchRoutineCoordinator {
                             npc.speedMps = 0f
                         }
                     } else {
-                        npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, 0f, 1f - exp(-6f * dt))
+                        npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, 0f, 1f - exp(-6f * stepDt))
                         HumanoidPose.setIdle(npc.pose, worldTime, npc.phaseOffset, false)
                     }
                 }
                 NpcLunchState.RECEIVING_MEAL -> {
                     queueCount++
+                    if (npc.unitId.isPrimaryTeam) primaryArrivedAtRestaurant++
                     npc.y = CANTEEN_FLOOR_Y
-                    npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, 0f, 1f - exp(-9f * dt))
-                    npc.routineActionTimer += dt
-                    val dur = 1.4f
+                    npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, 0f, 1f - exp(-9f * stepDt))
+                    npc.routineActionTimer += stepDt
+                    val dur = 1.1f
                     HumanoidPose.setWeaponHandover(npc.pose, (npc.routineActionTimer / dur).coerceIn(0f, 1f))
                     if (npc.routineActionTimer >= dur) {
                         releaseServingSlot(npc.id)
@@ -234,11 +363,10 @@ class DailyLunchRoutineCoordinator {
                             npc.assignedCanteenSeat = seat
                             npc.lunchState = NpcLunchState.WALKING_TO_SEAT
                             npc.routeQueue.clear()
-                            npc.routeQueue.addLast(seat.aisleX to 67.2f)
-                            npc.routeQueue.addLast(seat.aisleX to seat.aisleZ)
+                            npc.routeQueue.addLast(CANTEEN_DOOR_X to seat.aisleZ)
+                            npc.routeQueue.addLast(seat.seatX to seat.aisleZ)
                             npc.routeQueue.addLast(seat.seatX to seat.seatZ)
                         } else {
-                            // Seat capacity protection: wait briefly at counter if all 48 chairs are full
                             npc.lunchState = NpcLunchState.QUEUING_AT_COUNTER
                             if (!servingWaitQueue.contains(npc.id)) servingWaitQueue.addLast(npc.id)
                         }
@@ -246,100 +374,126 @@ class DailyLunchRoutineCoordinator {
                 }
                 NpcLunchState.WALKING_TO_SEAT -> {
                     diningCount++
+                    if (npc.unitId.isPrimaryTeam) primaryArrivedAtRestaurant++
                     npc.y = CANTEEN_FLOOR_Y
+                    val seat = npc.assignedCanteenSeat
                     val arrived = BaseNavigationGraph.followRouteWithFullCollision(
-                        npc = npc, dt = dt, speed = 1.85f,
+                        npc = npc, dt = stepDt, speed = 2.45f,
                         soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
-                        arrivalRadius = 0.34f
+                        arrivalRadius = 0.42f,
+                        doorwayFunnelMode = true
                     )
-                    if (arrived) {
+                    val closeToChair = seat != null && hypot(seat.seatX - npc.x, seat.seatZ - npc.z) < 0.62f
+                    if (arrived || closeToChair) {
+                        if (seat != null) {
+                            npc.x = seat.seatX
+                            npc.z = seat.seatZ
+                        }
+                        npc.routeQueue.clear()
                         npc.lunchState = NpcLunchState.EATING_AT_TABLE
                         npc.routineActionTimer = 0f
                         npc.speedMps = 0f
+                        npc.isCurrentlyMoving = false
                         unitsServedToday.add(npc.unitId)
                     }
                 }
                 NpcLunchState.EATING_AT_TABLE -> {
                     diningCount++
-                    npc.routineActionTimer += dt
+                    if (npc.unitId.isPrimaryTeam) {
+                        primaryArrivedAtRestaurant++
+                        primarySeatedAtTable++
+                    }
+                    npc.routineActionTimer += stepDt
                     val seat = npc.assignedCanteenSeat
                     npc.y = CANTEEN_FLOOR_Y
                     if (seat != null) {
-                        npc.x += (seat.seatX - npc.x) * (1f - exp(-8f * dt))
-                        npc.z += (seat.seatZ - npc.z) * (1f - exp(-8f * dt))
-                        npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, seat.faceTableYawDeg, 1f - exp(-8f * dt))
+                        npc.x += (seat.seatX - npc.x) * (1f - exp(-8f * stepDt))
+                        npc.z += (seat.seatZ - npc.z) * (1f - exp(-8f * stepDt))
+                        npc.yawDeg = BaseNavigationGraph.lerpAngleDeg(npc.yawDeg, seat.faceTableYawDeg, 1f - exp(-8f * stepDt))
                     }
+                    npc.speedMps = 0f
+                    npc.isCurrentlyMoving = false
                     val cycle = (worldTime + npc.phaseOffset * 5.7f) % 18f
                     when {
                         cycle < 10.5f -> HumanoidPose.setEatingSeated(npc.pose, worldTime, npc.phaseOffset)
                         cycle < 13.8f -> HumanoidPose.setDrinkingSeated(npc.pose, worldTime, npc.phaseOffset)
                         else -> HumanoidPose.setTalkingSeated(npc.pose, worldTime, npc.phaseOffset)
                     }
-                    // Individual wave diner finishes meal after WAVE_DINING_DURATION_SEC and clears seat cleanly for next wave!
-                    val hasLaterWave = activeDiningWaveIndex < TOTAL_DINING_WAVES - 1
-                    if (hasLaterWave && npc.routineActionTimer >= WAVE_DINING_DURATION_SEC) {
-                        npc.lunchState = NpcLunchState.STANDING_UP
-                        npc.routineActionTimer = 0f
+                    // In wave mode ONLY, individual wave diner clears seat after WAVE_DINING_DURATION_SEC.
+                    // In synchronized primary dining mode (Part 7), NO ONE leaves early before the 3-minute group timer finishes!
+                    if (!synchronizedPrimaryDiningMode) {
+                        val hasLaterWave = activeDiningWaveIndex < TOTAL_DINING_WAVES - 1
+                        if (hasLaterWave && npc.routineActionTimer >= WAVE_DINING_DURATION_SEC) {
+                            npc.lunchState = NpcLunchState.STANDING_UP
+                            npc.routineActionTimer = 0f
+                        }
                     }
                 }
                 NpcLunchState.STANDING_UP -> {
                     returningCount++
                     npc.y = CANTEEN_FLOOR_Y
-                    npc.routineActionTimer += dt
+                    npc.routineActionTimer += stepDt
                     val dur = 0.8f
                     HumanoidPose.setStandUp(npc.pose, (npc.routineActionTimer / dur).coerceIn(0f, 1f), false)
                     if (npc.routineActionTimer >= dur) {
                         val seat = npc.assignedCanteenSeat
                         npc.routeQueue.clear()
                         if (seat != null) {
-                            npc.routeQueue.addLast(seat.aisleX to seat.aisleZ)
+                            npc.routeQueue.addLast(seat.seatX to seat.aisleZ)
                             npc.routeQueue.addLast(CANTEEN_DOOR_X to seat.aisleZ)
                             if (seat.occupantNpcId == npc.id) seat.occupantNpcId = null
                         }
                         npc.assignedCanteenSeat = null
-                        npc.routeQueue.addLast(CANTEEN_DOOR_X to 62.2f)
-                        npc.routeQueue.addLast(CANTEEN_DOOR_X to 57.0f)
-                        BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors, triggerRadius = 24f)
+                        npc.routeQueue.addLast(CANTEEN_DOOR_X to 60.4f)
+                        npc.routeQueue.addLast(CANTEEN_DOOR_X to CANTEEN_STAGING_Z)
+                        BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors, triggerRadius = 28f)
                         npc.lunchState = NpcLunchState.EXITING_CANTEEN
                     }
                 }
                 NpcLunchState.EXITING_CANTEEN -> {
                     returningCount++
-                    BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors, triggerRadius = 10f)
+                    BaseNavigationGraph.ensureDoorOpenForPassage(npc, CANTEEN_DOOR_ID, doors, triggerRadius = 12f)
                     val groundTargetY = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
                     if (npc.z < 59.5f) {
-                        npc.y += (groundTargetY - npc.y) * (1f - exp(-9f * dt))
+                        npc.y += (groundTargetY - npc.y) * (1f - exp(-9f * stepDt))
                     } else {
                         npc.y = CANTEEN_FLOOR_Y
                     }
                     val arrived = BaseNavigationGraph.followRouteWithFullCollision(
-                        npc = npc, dt = dt, speed = 2.20f,
+                        npc = npc, dt = stepDt, speed = 2.45f,
                         soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
-                        arrivalRadius = 0.95f
+                        arrivalRadius = 1.05f,
+                        doorwayFunnelMode = true
                     )
-                    if (arrived) {
+                    if (arrived || npc.z <= 57.4f) {
                         npc.y = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
                         npc.routeQueue.clear()
-                        for (wp in BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, npc.homeX, npc.homeZ, colliders)) {
-                            npc.routeQueue.addLast(wp)
+                        if (synchronizedPrimaryDiningMode) {
+                            // Clear dining state outside restaurant so afternoon rest/evening return can take over cleanly
+                            npc.lunchState = NpcLunchState.NORMAL_DUTY
+                            npc.speedMps = 0f
+                        } else {
+                            for (wp in BaseNavigationGraph.computePedestrianRoute(npc.x, npc.z, npc.homeX, npc.homeZ, colliders)) {
+                                npc.routeQueue.addLast(wp)
+                            }
+                            npc.lunchState = NpcLunchState.RETURNING_TO_POST
                         }
-                        npc.lunchState = NpcLunchState.RETURNING_TO_POST
                     }
                 }
                 NpcLunchState.RETURNING_TO_POST -> {
                     returningCount++
                     val groundTargetY = BaseNavigationGraph.sampleWorldGroundY(npc.x, npc.z)
-                    npc.y += (groundTargetY - npc.y) * (1f - exp(-8f * dt))
+                    npc.y += (groundTargetY - npc.y) * (1f - exp(-8f * stepDt))
                     BaseNavigationGraph.recalculatePedestrianRouteIfStalled(
-                        npc, npc.homeX, npc.homeZ, dt, 1.8f, colliders
+                        npc, npc.homeX, npc.homeZ, stepDt, 1.8f, colliders
                     )
                     val arrived = BaseNavigationGraph.followRouteWithFullCollision(
-                        npc = npc, dt = dt, speed = 2.45f,
+                        npc = npc, dt = stepDt, speed = 2.45f,
                         soldiers = soldiers, colliders = colliders, doors = doors, vehicles = vehicles,
                         arrivalRadius = 1.15f
                     )
                     val nearHome = npc.routeQueue.size <= 1 &&
-                        kotlin.math.hypot(npc.homeX - npc.x, npc.homeZ - npc.z) < 2.2f &&
+                        hypot(npc.homeX - npc.x, npc.homeZ - npc.z) < 2.2f &&
                         !npc.isCurrentlyMoving
                     if (arrived || nearHome) {
                         npc.lunchState = NpcLunchState.NORMAL_DUTY
@@ -365,10 +519,41 @@ class DailyLunchRoutineCoordinator {
         queuingSoldierCount = queueCount
         diningSoldierCount = diningCount
 
-        // Advance orderly 4-wave dining rotation while inside the lunch window (strictly <= 48 seats at once!)
+        // === Part 7: Strict All-105 Synchronized Dining Timer ===
+        if (synchronizedPrimaryDiningMode) {
+            arrivedAtCanteenPrimaryCount = primaryArrivedAtRestaurant
+            seatedPrimaryPersonnelCount = primarySeatedAtTable
+            allPrimaryPersonnelArrived = primaryArrivedAtRestaurant >= expectedPrimaryPersonnelCount
+            if (!synchronizedDiningCompleted) {
+                allPrimaryPersonnelSeated = primarySeatedAtTable >= expectedPrimaryPersonnelCount
+                if (allPrimaryPersonnelSeated) {
+                    phase = LunchRoutinePhase.STAGE_C_DINING
+                    // STRICT RULE: 3-minute dining timer increments ONLY while ALL 105 personnel are seated!
+                    synchronizedDiningTimerSec += stepDt
+                    if (synchronizedDiningTimerSec >= synchronizedDiningDurationSec) {
+                        synchronizedDiningCompleted = true
+                        phase = LunchRoutinePhase.STAGE_D_RETURN_TO_DUTY
+                        for (npc in soldiers) {
+                            if (npc.unitId.isPrimaryTeam && npc.lunchState == NpcLunchState.EATING_AT_TABLE) {
+                                npc.lunchState = NpcLunchState.STANDING_UP
+                                npc.routineActionTimer = 0f
+                            }
+                        }
+                    }
+                } else if (primaryArrivedAtRestaurant > 0 || queueCount > 0 || diningCount > 0) {
+                    phase = LunchRoutinePhase.STAGE_B_SERVING_QUEUE
+                }
+            } else if (phase == LunchRoutinePhase.STAGE_D_RETURN_TO_DUTY && returningCount == 0) {
+                finishLunchReturn(soldiers)
+            }
+            return
+        }
+
+        // Legacy 4-wave dining rotation when not in synchronized primary mode
+        val shouldRunLunch = isLunchWindow && !isNightTime
         if (shouldRunLunch && phase != LunchRoutinePhase.STAGE_D_RETURN_TO_DUTY && activeDiningWaveIndex < TOTAL_DINING_WAVES) {
             if (diningCount > 0) {
-                waveSeatedHoldSec += dt
+                waveSeatedHoldSec += stepDt
             }
             val activeWaveUnits = unitsInWave(activeDiningWaveIndex)
             val waveMembers = soldiers.filter { it.unitId in activeWaveUnits && it.nightState == NpcNightState.DAYTIME_NORMAL }
@@ -383,9 +568,7 @@ class DailyLunchRoutineCoordinator {
                     NpcLunchState.EATING_AT_TABLE
                 )
             }
-            // Start next wave walking across the base (~75-85s walk) once active wave has been dining for 18s
-            // or has finished eating; claimUniqueSeat strictly caps simultaneous seated diners at <= 48 chairs!
-            val readyForNextWave = (!anyWaveStillInboundOrEating && occupiedSeatCount() <= 16) ||
+            val readyForNextWave = (!anyWaveStillInboundOrEating && occupiedSeatCount() <= 40) ||
                 waveSeatedHoldSec >= 18.0f
             if (activeDiningWaveIndex < TOTAL_DINING_WAVES - 1 && readyForNextWave) {
                 completedWaveIndices.add(activeDiningWaveIndex)
@@ -397,7 +580,6 @@ class DailyLunchRoutineCoordinator {
             }
         }
 
-        // Advance high-level Lunch Routine phase cleanly for HUD & Command Room displays
         when (phase) {
             LunchRoutinePhase.STAGE_A_TO_CANTEEN -> {
                 if (queueCount > 0 || diningCount > 0) {
@@ -442,7 +624,6 @@ class DailyLunchRoutineCoordinator {
                 npc.routeQueue.clear()
             }
         }
-        // Dispatch Wave 0 first (Infantry 21 + Commandos 21 = 42 <= 48 seats!)
         dispatchDiningWave(0, soldiers, colliders)
     }
 
@@ -482,7 +663,7 @@ class DailyLunchRoutineCoordinator {
                     npc.assignedCanteenSeat = null
                     npc.routeQueue.clear()
                     npc.routeQueue.addLast(CANTEEN_DOOR_X to 63.5f)
-                    npc.routeQueue.addLast(CANTEEN_DOOR_X to 57.0f)
+                    npc.routeQueue.addLast(CANTEEN_DOOR_X to CANTEEN_STAGING_Z)
                     npc.lunchState = NpcLunchState.EXITING_CANTEEN
                 }
                 NpcLunchState.WALKING_TO_CANTEEN,
@@ -545,35 +726,42 @@ class DailyLunchRoutineCoordinator {
 
     companion object {
         const val CANTEEN_DOOR_ID = "base_canteen"
-        const val CANTEEN_DOOR_X = 102f
+        const val CANTEEN_CX = BuildingInteriorsBuilder.CANTEEN_CX // 108f
+        const val CANTEEN_CZ = BuildingInteriorsBuilder.CANTEEN_CZ // 70f
+        const val CANTEEN_DOOR_X = BuildingInteriorsBuilder.CANTEEN_CX // 108f
         const val CANTEEN_STAGING_Z = 56.8f
         const val CANTEEN_FLOOR_Y = 0.57f
         const val TOTAL_DINING_WAVES = 4
         const val WAVE_DINING_DURATION_SEC = 40.0f
+        const val SYNCHRONIZED_DINING_DURATION_SEC = 180.0f // Exact 3 minutes (180 seconds) once all 105 are seated
 
         /**
-         * Generates the exact 48 unique individual dining chairs inside expanded `base_canteen`
-         * (`cx=102, cz=67, width=32, depth=16, yaw=180°` -> `wx = 102 - lx`, `wz = 67 - lz`),
+         * Generates the exact 120 unique individual dining chairs inside expanded `base_canteen`
+         * (`cx=108, cz=70, width=44, depth=22, yaw=180°` -> `wx = 108 - lx`, `wz = 70 - lz`),
          * matching [BuildingInteriorsBuilder.buildCanteenInterior] millimeter-for-millimeter.
+         * Capacity (120 seats) strictly exceeds all 5 military squads simultaneously (105 personnel).
          */
         fun buildCanteenSeatCatalog(): List<CanteenSeatSlot> {
-            val list = ArrayList<CanteenSeatSlot>(48)
-            val tableLocalXs = floatArrayOf(-4.4f, 4.4f, -8.4f, 8.4f, -12.6f, 12.6f)
-            val tableLocalZs = floatArrayOf(1.35f, 4.35f)
+            val tableLocalXs = BuildingInteriorsBuilder.CANTEEN_TABLE_LOCAL_XS
+            val tableLocalZs = BuildingInteriorsBuilder.CANTEEN_TABLE_LOCAL_ZS
+            val list = ArrayList<CanteenSeatSlot>(tableLocalXs.size * tableLocalZs.size * 4)
             var idx = 0
-            for (tz in tableLocalZs) {
-                for (tx in tableLocalXs) {
-                    val aisleLocalX = if (tx < 0f) -2.2f else 2.2f
-                    val aisleWorldX = 102f - aisleLocalX
+            // Order seats from furthest rows & outer columns inward so early arrivals fill the back first without blocking aisles!
+            val orderedZs = tableLocalZs.sortedArray() // [0.6, 4.1, 7.6] -> furthest from north door first!
+            val orderedXs = tableLocalXs.sortedByDescending { kotlin.math.abs(it) }
+            for (tz in orderedZs) {
+                for (tx in orderedXs) {
+                    val aisleLocalX = if (tx < 0f) -1.2f else 1.2f
+                    val aisleWorldX = CANTEEN_CX - aisleLocalX
                     for (sideSign in floatArrayOf(-1f, 1f)) {
                         val seatLocalZ = tz + sideSign * 0.84f
-                        val aisleLocalZ = tz + sideSign * 1.18f
-                        val seatWorldZ = 67f - seatLocalZ
-                        val aisleWorldZ = 67f - aisleLocalZ
+                        val aisleLocalZ = tz + sideSign * 1.48f
+                        val seatWorldZ = CANTEEN_CZ - seatLocalZ
+                        val aisleWorldZ = CANTEEN_CZ - aisleLocalZ
                         val faceYaw = if (sideSign < 0f) 180f else 0f
-                        for (seatXOff in floatArrayOf(-0.68f, 0.68f)) {
+                        for (seatXOff in floatArrayOf(-0.64f, 0.64f)) {
                             idx++
-                            val seatWorldX = 102f - (tx + seatXOff)
+                            val seatWorldX = CANTEEN_CX - (tx + seatXOff)
                             list.add(
                                 CanteenSeatSlot(
                                     seatId = "canteen_seat_$idx",

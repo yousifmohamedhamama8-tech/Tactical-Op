@@ -205,10 +205,10 @@ class Update14SimulationTest {
                 formation.completedFormationCyclesCount >= day
             )
 
-            // 2. Midday Training (10:30)
+            // 2. Midday Training (12:30)
             repeat(60) {
                 worldTime += 0.1f
-                dailyLife.update(0.1f, 10.5f, npcManager.soldiers, emptyList(), doors)
+                dailyLife.update(0.1f, 12.5f, npcManager.soldiers, emptyList(), doors)
             }
             if (dailyLife.currentPhase == DailyRoutinePhase.MIDDAY_TRAINING) sawMiddayTrainingPhase = true
 

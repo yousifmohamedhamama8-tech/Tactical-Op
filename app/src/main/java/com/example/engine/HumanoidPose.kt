@@ -1104,6 +1104,103 @@ data class HumanoidPose(
             out.rightArmPitchDeg = -64f + rightGesture
             out.rightArmRollDeg = -14f
         }
+
+        /**
+         * Specialized Special Forces fitness sit-up animation on exercise mats:
+         * Supine back on mat with rhythmic abdominal crunch upward and bent knees.
+         */
+        fun setSitup(out: HumanoidPose, phase: Float) {
+            val crunch = (sin(phase) * 0.5f + 0.5f).coerceIn(0f, 1f)
+            out.bodyLayPitchDeg = -90f
+            out.pelvisOffsetY = 0.02f
+            out.torsoPitchDeg = 8f + crunch * 68f
+            out.headYawDeg = 0f
+            out.headPitchDeg = 12f + crunch * 14f
+            out.leftLegPitchDeg = -56f
+            out.rightLegPitchDeg = -56f
+            // Hands behind head / across upper chest during military sit-up crunch
+            out.leftArmPitchDeg = -128f + crunch * 16f
+            out.leftArmRollDeg = 28f
+            out.rightArmPitchDeg = -128f + crunch * 16f
+            out.rightArmRollDeg = -28f
+        }
+
+        /**
+         * Specialized Combat Divers underwater swimming animation:
+         * Streamlined horizontal body with breaststroke/fin-kick propulsion.
+         */
+        fun setUnderwaterSwim(out: HumanoidPose, phase: Float) {
+            val stroke = sin(phase)
+            val kick = sin(phase * 2.2f)
+            out.bodyLayPitchDeg = 86f
+            out.pelvisOffsetY = sin(phase * 0.8f) * 0.04f
+            out.torsoPitchDeg = 6f
+            out.headYawDeg = 0f
+            out.headPitchDeg = -18f
+            out.leftLegPitchDeg = 14f * kick
+            out.rightLegPitchDeg = -14f * kick
+            out.leftArmPitchDeg = -135f + stroke * 48f
+            out.leftArmRollDeg = 24f + abs(stroke) * 28f
+            out.rightArmPitchDeg = -135f + stroke * 48f
+            out.rightArmRollDeg = -24f - abs(stroke) * 28f
+        }
+
+        /**
+         * Specialized Shooting Squad kneeling marksmanship firing-line stance
+         * providing realistic stance variety alongside standing target practice.
+         */
+        fun setKneelingAim(out: HumanoidPose, phase: Float) {
+            val recoil = (sin(phase * 2.4f) - 0.82f).coerceAtLeast(0f) * 14f
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.34f
+            out.torsoPitchDeg = 12f - recoil * 0.35f
+            out.headYawDeg = -5f
+            out.headPitchDeg = 4f
+            out.leftLegPitchDeg = -74f
+            out.rightLegPitchDeg = 24f
+            out.leftArmPitchDeg = -76f - recoil * 0.5f
+            out.leftArmRollDeg = 18f
+            out.rightArmPitchDeg = -84f - recoil
+            out.rightArmRollDeg = -10f
+        }
+
+        /**
+         * Realistic two-phase getting-into-bed transition:
+         * - [0.00..0.38]: Sitting down smoothly on the side edge of the mattress.
+         * - [0.38..1.00]: Swinging legs up onto the bed and reclining smoothly from 0° to -90° horizontal supine.
+         */
+        fun setGettingIntoBed(out: HumanoidPose, progressRaw: Float) {
+            val p = progressRaw.coerceIn(0f, 1f)
+            if (p <= 0.38f) {
+                val sitFrac = (p / 0.38f).coerceIn(0f, 1f)
+                val smooth = sitFrac * sitFrac * (3f - 2f * sitFrac)
+                out.bodyLayPitchDeg = 0f
+                out.pelvisOffsetY = -0.34f * smooth
+                out.torsoPitchDeg = 10f * smooth
+                out.headYawDeg = 0f
+                out.headPitchDeg = 8f * smooth
+                out.leftLegPitchDeg = -80f * smooth
+                out.rightLegPitchDeg = -76f * smooth
+                out.leftArmPitchDeg = -26f * smooth
+                out.leftArmRollDeg = 12f * smooth
+                out.rightArmPitchDeg = -26f * smooth
+                out.rightArmRollDeg = -12f * smooth
+            } else {
+                val layFrac = ((p - 0.38f) / 0.62f).coerceIn(0f, 1f)
+                val smooth = layFrac * layFrac * (3f - 2f * layFrac)
+                out.bodyLayPitchDeg = -90f * smooth
+                out.pelvisOffsetY = -0.34f * (1f - smooth)
+                out.torsoPitchDeg = 10f * (1f - smooth)
+                out.headYawDeg = 0f
+                out.headPitchDeg = 8f * (1f - smooth) - 6f * smooth
+                out.leftLegPitchDeg = -80f * (1f - smooth) + 4f * smooth
+                out.rightLegPitchDeg = -76f * (1f - smooth) - 3f * smooth
+                out.leftArmPitchDeg = -26f * (1f - smooth) - 12f * smooth
+                out.leftArmRollDeg = 12f * (1f - smooth) + 10f * smooth
+                out.rightArmPitchDeg = -26f * (1f - smooth) - 16f * smooth
+                out.rightArmRollDeg = -12f * (1f - smooth) - 10f * smooth
+            }
+        }
     }
 }
 

@@ -369,6 +369,14 @@ class MilitaryBaseRenderer(
     }
 
     private fun initSkyQuad() {
+        if (skyVao != 0) {
+            GLES30.glDeleteVertexArrays(1, intArrayOf(skyVao), 0)
+            skyVao = 0
+        }
+        if (skyVbo != 0) {
+            GLES30.glDeleteBuffers(1, intArrayOf(skyVbo), 0)
+            skyVbo = 0
+        }
         val verts = floatArrayOf(
             -1f, -1f,
              3f, -1f,
@@ -392,7 +400,8 @@ class MilitaryBaseRenderer(
         GLES30.glBindVertexArray(0)
     }
 
-    private fun rebuildShadowMap(size: Int) {
+    private fun rebuildShadowMap(requestedSize: Int) {
+        val size = requestedSize.coerceIn(256, 2048)
         if (shadowFbo != 0) {
             GLES30.glDeleteFramebuffers(1, intArrayOf(shadowFbo), 0)
             shadowFbo = 0
@@ -426,7 +435,17 @@ class MilitaryBaseRenderer(
         GLES30.glDrawBuffers(1, intArrayOf(GLES30.GL_NONE), 0)
         GLES30.glReadBuffer(GLES30.GL_NONE)
 
-        val status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        var status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        if (status != GLES30.GL_FRAMEBUFFER_COMPLETE) {
+            // Fallback to 16-bit depth texture for virtual/software GLES 3.0 drivers
+            GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, shadowDepthTex)
+            GLES30.glTexImage2D(
+                GLES30.GL_TEXTURE_2D, 0, GLES30.GL_DEPTH_COMPONENT16,
+                size, size, 0, GLES30.GL_DEPTH_COMPONENT, GLES30.GL_UNSIGNED_SHORT, null
+            )
+            GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_DEPTH_ATTACHMENT, GLES30.GL_TEXTURE_2D, shadowDepthTex, 0)
+            status = GLES30.glCheckFramebufferStatus(GLES30.GL_FRAMEBUFFER)
+        }
         if (status == GLES30.GL_FRAMEBUFFER_COMPLETE) {
             shadowFboValid = true
         } else {
@@ -437,6 +456,7 @@ class MilitaryBaseRenderer(
     }
 
     override fun onDrawFrame(gl: GL10?) {
+        if (shaders.pbrProgram == 0 || shaders.skyProgram == 0) return
         val now = SystemClock.elapsedRealtimeNanos()
         val rawRealDt = ((now - lastFrameNanos) / 1e9f).coerceIn(0.001f, 0.50f)
         val dt = rawRealDt.coerceIn(0.001f, 0.05f)
@@ -616,6 +636,9 @@ class MilitaryBaseRenderer(
             isMainMenuMode = isMenuMode,
             focusCamX = controller.camTargetX,
             focusCamZ = controller.camTargetZ,
+            worldTimeHours = worldTimeController.worldTimeHours,
+            gameMinutesPerRealSecond = worldTimeController.gameMinutesPerRealSecond,
+            dailyLife = dailyLife,
             onSaluteSound = { audioEngine.playSaluteSnap() }
         )
         dailyLife.update(
@@ -707,7 +730,9 @@ class MilitaryBaseRenderer(
             0f, 1f, 0f
         )
         Matrix.multiplyMM(viewProjMatrix, 0, projMatrix, 0, viewMatrix, 0)
-        Matrix.invertM(invViewProjMatrix, 0, viewProjMatrix, 0)
+        if (!Matrix.invertM(invViewProjMatrix, 0, viewProjMatrix, 0)) {
+            Matrix.setIdentityM(invViewProjMatrix, 0)
+        }
         frustum.extractFromVP(viewProjMatrix)
 
         // 3. Directional Sun/Moon Light Ortho Shadow Matrix (centers on base panorama during Main Menu, player during Gameplay)

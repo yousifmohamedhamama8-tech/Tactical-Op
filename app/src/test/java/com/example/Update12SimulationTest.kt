@@ -278,8 +278,8 @@ class Update12SimulationTest {
     fun `6 daily soldier life covers all 5 schedule phases and populates all 5 midday training groups`() {
         val dailyLife = DailySoldierLifeCoordinator()
         assertEquals(DailyRoutinePhase.MORNING_PARADE, dailyLife.phaseForHour(7.0f))
-        assertEquals(DailyRoutinePhase.MIDDAY_TRAINING, dailyLife.phaseForHour(10.5f))
-        assertEquals(DailyRoutinePhase.AFTERNOON_MEALS_AND_REST, dailyLife.phaseForHour(14.0f))
+        assertEquals(DailyRoutinePhase.MIDDAY_TRAINING, dailyLife.phaseForHour(12.5f))
+        assertEquals(DailyRoutinePhase.AFTERNOON_MEALS_AND_REST, dailyLife.phaseForHour(14.5f))
         assertEquals(DailyRoutinePhase.EVENING_DUTIES, dailyLife.phaseForHour(18.0f))
         assertEquals(DailyRoutinePhase.NIGHT_BARRACKS, dailyLife.phaseForHour(23.0f))
 
@@ -287,7 +287,7 @@ class Update12SimulationTest {
         repeat(10) {
             dailyLife.update(
                 dt = 0.1f,
-                worldTimeHours = 10.5f,
+                worldTimeHours = 12.5f,
                 soldiers = npcMgr.soldiers,
                 staticColliders = emptyList()
             )

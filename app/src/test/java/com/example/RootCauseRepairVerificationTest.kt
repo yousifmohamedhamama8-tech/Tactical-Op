@@ -272,9 +272,9 @@ class RootCauseRepairVerificationTest {
         // All 10 units (160/160 NPCs) MUST participate — NEVER omit Medical, Kitchen, or Night Security
         assertEquals(160, mgr.soldiers.count { lunch.isLunchParticipant(it) })
         assertEquals(4, DailyLunchRoutineCoordinator.TOTAL_DINING_WAVES)
-        assertEquals(48, lunch.seatSlots.size)
+        assertEquals(120, lunch.seatSlots.size)
 
-        // Each wave must fit strictly within the 48 available dining chairs
+        // Each wave must fit strictly within the 120 available dining chairs
         var totalAcrossWaves = 0
         val coveredUnits = HashSet<BaseUnitId>()
         for (wave in 0 until DailyLunchRoutineCoordinator.TOTAL_DINING_WAVES) {
@@ -283,7 +283,7 @@ class RootCauseRepairVerificationTest {
             val waveHeadcount = mgr.soldiers.count { it.unitId in unitsInWave }
             totalAcrossWaves += waveHeadcount
             assertTrue(
-                "Wave $wave headcount ($waveHeadcount) exceeds 48 available dining chairs!",
+                "Wave $wave headcount ($waveHeadcount) exceeds 120 available dining chairs!",
                 waveHeadcount <= lunch.seatSlots.size
             )
         }
@@ -307,11 +307,11 @@ class RootCauseRepairVerificationTest {
                 vehicles = emptyList()
             )
             assertTrue(
-                "Occupied seats (${lunch.occupiedSeatCount()}) must never exceed 48",
-                lunch.occupiedSeatCount() <= 48
+                "Occupied seats (${lunch.occupiedSeatCount()}) must never exceed 120",
+                lunch.occupiedSeatCount() <= 120
             )
         }
-        assertTrue("Peak simultaneous seated diners must remain <= 48", lunch.peakSimultaneousSeatedCount <= 48)
+        assertTrue("Peak simultaneous seated diners must remain <= 120", lunch.peakSimultaneousSeatedCount <= 120)
     }
 
     @Test
@@ -321,11 +321,11 @@ class RootCauseRepairVerificationTest {
         assertEquals(900f, WorldTimeController.NIGHTTIME_REAL_SECONDS, 0.001f)
         assertEquals(1800f, WorldTimeController.FULL_CYCLE_REAL_SECONDS, 0.001f)
 
-        // Zero dead gap between 11:45 and 16:00 (13:30..14:00 is covered cleanly)
+        // Zero dead gap across Midday Training (11:30..14:15) and Afternoon Dining & Rest (14:15..16:00)
         val dailyLife = DailySoldierLifeCoordinator()
         assertEquals(DailyRoutinePhase.MIDDAY_TRAINING, dailyLife.phaseForHour(11.5f))
-        assertEquals(DailyRoutinePhase.AFTERNOON_MEALS_AND_REST, dailyLife.phaseForHour(11.8f))
-        assertEquals(DailyRoutinePhase.AFTERNOON_MEALS_AND_REST, dailyLife.phaseForHour(13.6f))
+        assertEquals(DailyRoutinePhase.MIDDAY_TRAINING, dailyLife.phaseForHour(12.5f))
+        assertEquals(DailyRoutinePhase.MIDDAY_TRAINING, dailyLife.phaseForHour(13.8f))
         assertEquals(DailyRoutinePhase.AFTERNOON_MEALS_AND_REST, dailyLife.phaseForHour(14.5f))
 
         // Exact 4 allowed Arabic time-period display labels ONLY

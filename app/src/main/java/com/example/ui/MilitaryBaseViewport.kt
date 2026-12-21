@@ -17,8 +17,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import android.os.Build
+import android.util.Log
 import android.view.Surface
 import android.view.SurfaceHolder
+import javax.microedition.khronos.egl.EGL10
+import javax.microedition.khronos.egl.EGLConfig
+import javax.microedition.khronos.egl.EGLDisplay
 import com.example.engine.AdvancedGraphicsSettings
 import com.example.engine.BaseAudioEngine
 import com.example.engine.DynamicWeatherController
@@ -78,7 +82,7 @@ fun MilitaryBaseViewport(
     val glSurfaceView = remember(context, renderer) {
         GLSurfaceView(context).apply {
             setEGLContextClientVersion(3)
-            setEGLConfigChooser(8, 8, 8, 8, 24, 0)
+            setEGLConfigChooser(ResilientEglConfigChooser())
             preserveEGLContextOnPause = true
             setRenderer(renderer)
             renderMode = GLSurfaceView.RENDERMODE_CONTINUOUSLY
@@ -151,5 +155,94 @@ fun MilitaryBaseViewport(
                     }
             )
         }
+    }
+}
+
+/**
+ * Resilient OpenGL ES 3.0 EGLConfigChooser that prefers RGBA8888 + 24-bit depth,
+ * and falls back gracefully to 16-bit depth / RGB888 / RGB565 / any ES3 or ES2 config
+ * so cloud/streaming Android emulators and budget GPUs never crash with
+ * `IllegalArgumentException: No config chosen`.
+ */
+internal class ResilientEglConfigChooser : GLSurfaceView.EGLConfigChooser {
+
+    companion object {
+        private const val TAG = "ResilientEglChooser"
+        private const val EGL_OPENGL_ES2_BIT = 0x0004
+        private const val EGL_OPENGL_ES3_BIT_KHR = 0x0040
+
+        internal val ATTRIBUTE_CANDIDATES: List<IntArray> = listOf(
+            buildSpec(8, 8, 8, 8, 24, EGL_OPENGL_ES3_BIT_KHR),
+            buildSpec(8, 8, 8, 8, 24, EGL_OPENGL_ES2_BIT),
+            buildSpec(8, 8, 8, 8, 16, EGL_OPENGL_ES3_BIT_KHR),
+            buildSpec(8, 8, 8, 8, 16, EGL_OPENGL_ES2_BIT),
+            buildSpec(8, 8, 8, 0, 24, EGL_OPENGL_ES2_BIT),
+            buildSpec(8, 8, 8, 0, 16, EGL_OPENGL_ES2_BIT),
+            buildSpec(5, 6, 5, 0, 16, EGL_OPENGL_ES2_BIT),
+            intArrayOf(
+                EGL10.EGL_RENDERABLE_TYPE, EGL_OPENGL_ES2_BIT,
+                EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
+                EGL10.EGL_NONE
+            )
+        )
+
+        private fun buildSpec(r: Int, g: Int, b: Int, a: Int, depth: Int, renderableType: Int): IntArray =
+            intArrayOf(
+                EGL10.EGL_RED_SIZE, r,
+                EGL10.EGL_GREEN_SIZE, g,
+                EGL10.EGL_BLUE_SIZE, b,
+                EGL10.EGL_ALPHA_SIZE, a,
+                EGL10.EGL_DEPTH_SIZE, depth,
+                EGL10.EGL_STENCIL_SIZE, 0,
+                EGL10.EGL_RENDERABLE_TYPE, renderableType,
+                EGL10.EGL_SURFACE_TYPE, EGL10.EGL_WINDOW_BIT,
+                EGL10.EGL_NONE
+            )
+    }
+
+    override fun chooseConfig(egl: EGL10, display: EGLDisplay): EGLConfig {
+        val numConfig = IntArray(1)
+        for ((index, spec) in ATTRIBUTE_CANDIDATES.withIndex()) {
+            if (!egl.eglChooseConfig(display, spec, null, 0, numConfig) || numConfig[0] <= 0) {
+                continue
+            }
+            val count = numConfig[0]
+            val configs = arrayOfNulls<EGLConfig>(count)
+            if (!egl.eglChooseConfig(display, spec, configs, count, numConfig)) {
+                continue
+            }
+            val selected = pickBestConfig(egl, display, configs)
+            if (selected != null) {
+                if (index > 1) {
+                    Log.w(TAG, "Selected fallback EGL config candidate #$index")
+                }
+                return selected
+            }
+        }
+        throw IllegalArgumentException("No compatible OpenGL ES EGLConfig found on display")
+    }
+
+    private fun pickBestConfig(egl: EGL10, display: EGLDisplay, configs: Array<EGLConfig?>): EGLConfig? {
+        var best: EGLConfig? = null
+        var bestScore = Int.MIN_VALUE
+        val value = IntArray(1)
+        for (cfg in configs) {
+            if (cfg == null) continue
+            val depth = getAttr(egl, display, cfg, EGL10.EGL_DEPTH_SIZE, value)
+            val r = getAttr(egl, display, cfg, EGL10.EGL_RED_SIZE, value)
+            val g = getAttr(egl, display, cfg, EGL10.EGL_GREEN_SIZE, value)
+            val b = getAttr(egl, display, cfg, EGL10.EGL_BLUE_SIZE, value)
+            val a = getAttr(egl, display, cfg, EGL10.EGL_ALPHA_SIZE, value)
+            val score = depth * 100 + (r + g + b) * 4 + a
+            if (score > bestScore) {
+                bestScore = score
+                best = cfg
+            }
+        }
+        return best
+    }
+
+    private fun getAttr(egl: EGL10, display: EGLDisplay, config: EGLConfig, attr: Int, out: IntArray): Int {
+        return if (egl.eglGetConfigAttrib(display, config, attr, out)) out[0] else 0
     }
 }

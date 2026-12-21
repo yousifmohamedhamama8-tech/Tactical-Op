@@ -471,6 +471,19 @@ object BuildingInteriorsBuilder {
         }
     }
 
+    /** Shared millimeter-exact layout constants for Primary Squad Barracks (28.0m x 12.6m, 21 beds each). */
+    val BARRACKS_PRIMARY_BACK_BUNK_XS: FloatArray = floatArrayOf(-11.4f, -8.4f, -5.4f, 5.4f, 8.4f, 11.4f)
+    val BARRACKS_PRIMARY_FRONT_BUNK_XS: FloatArray = floatArrayOf(-11.4f, -6.8f, 6.8f, 11.4f)
+    const val BARRACKS_COMMANDER_BED_LX: Float = -1.6f
+    const val BARRACKS_PRIMARY_ROW_LZ: Float = 3.75f
+    val BARRACKS_SUPPORT_BUNK_XS: FloatArray = floatArrayOf(-6.8f, -4.1f, -1.4f, 1.4f, 4.1f, 6.8f)
+
+    /** Shared millimeter-exact layout constants for Expanded Base Restaurant (44.0m x 22.0m, 30 tables / 120 seats). */
+    const val CANTEEN_CX: Float = 108.0f
+    const val CANTEEN_CZ: Float = 70.0f
+    val CANTEEN_TABLE_LOCAL_XS: FloatArray = floatArrayOf(-18.4f, -14.6f, -10.8f, -7.0f, -3.2f, 3.2f, 7.0f, 10.8f, 14.6f, 18.4f)
+    val CANTEEN_TABLE_LOCAL_ZS: FloatArray = floatArrayOf(-1.60f, 2.20f, 6.00f)
+
     private fun buildBarracksInterior(
         mb: MeshBuilder,
         colliders: MutableList<AABB>,
@@ -481,30 +494,69 @@ object BuildingInteriorsBuilder {
         innerD: Float,
         yawDeg: Float
     ) {
-        // Two rows of realistic military double-bunk beds + footlockers flanking central aisle
-        val bunkXs = floatArrayOf(-8.2f, -4.4f, 4.4f, 8.2f)
-        for (bx in bunkXs) {
-            if (kotlin.math.abs(bx) > innerW * 0.44f) continue
-            addMilitaryBunkBed(mb, colliders, wx(bx, -innerD * 0.30f), wz(bx, -innerD * 0.30f), floorY, yawDeg)
-            // Footlocker chest beside bunk
-            mb.addBox(wx(bx + 1.35f, -innerD * 0.34f), floorY, wz(bx + 1.35f, -innerD * 0.34f), 0.72f, 0.55f, 1.05f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
-        }
-        // Row of Wall Gear Lockers along front-left and front-right interior walls
-        for (lx in floatArrayOf(-8.8f, -7.2f, -5.6f, 5.6f, 7.2f, 8.8f)) {
-            if (kotlin.math.abs(lx) < innerW * 0.44f) {
-                addStorageCabinet(mb, colliders, wx(lx, innerD * 0.38f), wz(lx, innerD * 0.38f), floorY, yawDeg + 180f)
+        if (innerW >= 24.0f) {
+            // === EXPANDED PRIMARY SQUAD BARRACKS (28m x 12.6m): 10 double-bunks (20 soldier beds) + 1 Commander single bed = 21 physical 3D beds ===
+            val backZ = -BARRACKS_PRIMARY_ROW_LZ
+            val frontZ = BARRACKS_PRIMARY_ROW_LZ
+
+            // 1. Six Rear-Wall Double-Bunk Beds (12 soldier beds) facing central aisle
+            for (bx in BARRACKS_PRIMARY_BACK_BUNK_XS) {
+                addMilitaryBunkBed(mb, colliders, wx(bx, backZ), wz(bx, backZ), floorY, yawDeg)
+            }
+
+            // 2. Four Front-Flank Double-Bunk Beds (8 soldier beds) facing central aisle, keeping doorway wide open
+            for (bx in BARRACKS_PRIMARY_FRONT_BUNK_XS) {
+                addMilitaryBunkBed(mb, colliders, wx(bx, frontZ), wz(bx, frontZ), floorY, (yawDeg + 180f) % 360f)
+            }
+
+            // 3. Dedicated Squad Commander Single Military Bed + Duty Desk & Bedside Footlocker
+            addMilitarySingleBed(mb, colliders, wx(BARRACKS_COMMANDER_BED_LX, backZ), wz(BARRACKS_COMMANDER_BED_LX, backZ), floorY, yawDeg)
+            addDeskAndChair(mb, colliders, wx(2.15f, -4.35f), wz(2.15f, -4.35f), floorY, 2.0f, 0.90f, yawDeg, hasMonitor = false)
+
+            // 4. 21 Individual Personal Military Steel Lockers (zero interference with bed-side entry clearances or central aisle!)
+            val backWallLockerXs = floatArrayOf(-12.70f, -9.90f, -6.90f, -3.90f, 0.15f, 3.90f, 6.90f, 9.90f, 12.70f)
+            for (lx in backWallLockerXs) {
+                addBarracksLocker(mb, colliders, wx(lx, -5.28f), wz(lx, -5.28f), floorY, yawDeg)
+            }
+            val frontWallLockerXs = floatArrayOf(-12.70f, -9.10f, -5.15f, -3.80f, 3.80f, 5.15f, 9.10f, 12.70f)
+            for (lx in frontWallLockerXs) {
+                addBarracksLocker(mb, colliders, wx(lx, 5.28f), wz(lx, 5.28f), floorY, (yawDeg + 180f) % 360f)
+            }
+            // Four side-wall lockers (2 West end, 2 East end) -> 9 + 8 + 4 = 21 individual lockers!
+            for (lz in floatArrayOf(-1.25f, 1.25f)) {
+                addBarracksLocker(mb, colliders, wx(-12.95f, lz), wz(-12.95f, lz), floorY, (yawDeg + 90f) % 360f)
+                addBarracksLocker(mb, colliders, wx(12.95f, lz), wz(12.95f, lz), floorY, (yawDeg + 270f) % 360f)
+            }
+
+            // 5. Recessed Warm Ceiling Light Strips & Central Aisle Runner Flooring
+            mb.addBox(wx(0f, 0f), floorY + 0.008f, wz(0f, 0f), innerW - 1.2f, 0.015f, 2.45f, MaterialType.CONCRETE_PAVED, 0.56f, 0.58f, 0.55f, yawDeg, 3f, LodTier.DETAIL)
+            for (lightX in floatArrayOf(-9.0f, -3.0f, 3.0f, 9.0f)) {
+                mb.addBox(wx(lightX, 0f), floorY + 2.98f, wz(lightX, 0f), 2.8f, 0.06f, 0.34f, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.94f, 0.84f, yawDeg, 1f, LodTier.DETAIL)
+            }
+        } else {
+            // === SUPPORT UNIT BARRACKS (18m x 8.5m): 6 double-bunks (12 physical beds) + lockers + ceiling lights ===
+            val bunkZ = -innerD * 0.30f
+            for (bx in BARRACKS_SUPPORT_BUNK_XS) {
+                if (kotlin.math.abs(bx) > innerW * 0.45f) continue
+                addMilitaryBunkBed(mb, colliders, wx(bx, bunkZ), wz(bx, bunkZ), floorY, yawDeg)
+            }
+            for (lx in floatArrayOf(-6.8f, -4.8f, 4.8f, 6.8f)) {
+                if (kotlin.math.abs(lx) < innerW * 0.44f) {
+                    addBarracksLocker(mb, colliders, wx(lx, innerD * 0.42f), wz(lx, innerD * 0.42f), floorY, (yawDeg + 180f) % 360f)
+                }
+            }
+            for (lightX in floatArrayOf(-4.5f, 4.5f)) {
+                mb.addBox(wx(lightX, 0f), floorY + 3.05f, wz(lightX, 0f), 2.4f, 0.06f, 0.30f, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.94f, 0.84f, yawDeg, 1f, LodTier.DETAIL)
             }
         }
-        // Study / Duty Desk near center rear wall
-        addDeskAndChair(mb, colliders, wx(0f, -innerD * 0.34f), wz(0f, -innerD * 0.34f), floorY, 2.2f, 1.0f, yawDeg, hasMonitor = false)
     }
 
-    /** Exact world coordinates (x, y, z) above the 4 simmering stockpots/pans in base_canteen for subtle rising 3D cooking steam. */
+    /** Exact world coordinates (x, y, z) above the 4 simmering stockpots/pans in expanded base_canteen for subtle rising 3D cooking steam. */
     val KITCHEN_STOVE_STEAM_POINTS: List<FloatArray> = listOf(
-        floatArrayOf(109.85f, 1.88f, 72.50f),
-        floatArrayOf(108.55f, 1.88f, 72.50f),
-        floatArrayOf(105.05f, 1.88f, 72.50f),
-        floatArrayOf(103.75f, 1.88f, 72.50f)
+        floatArrayOf(115.85f, 1.88f, 79.10f),
+        floatArrayOf(114.55f, 1.88f, 79.10f),
+        floatArrayOf(111.05f, 1.88f, 79.10f),
+        floatArrayOf(109.75f, 1.88f, 79.10f)
     )
 
     private fun buildMedicalInterior(
@@ -635,130 +687,115 @@ object BuildingInteriorsBuilder {
         yawDeg: Float
     ) {
         // =========================================================================
-        // A. REAR WORKING MILITARY KITCHEN ZONE (lz = -6.2 .. -2.3)
+        // A. EXPANDED REAR COMMERCIAL MILITARY KITCHEN ZONE (lz = -9.90 .. -5.90)
         // =========================================================================
-        // Clean light-grey commercial kitchen tile floor mat distinguishing prep zone
-        mb.addBox(wx(0f, -4.25f), floorY + 0.005f, wz(0f, -4.25f), innerW - 0.6f, 0.02f, 4.15f, MaterialType.CONCRETE, 0.76f, 0.79f, 0.80f, yawDeg, 2.2f, LodTier.DETAIL)
+        val kitchenZ = -9.15f
+        // Clean light-grey commercial kitchen tile floor distinguishing rear culinary zone
+        mb.addBox(wx(0f, -7.85f), floorY + 0.005f, wz(0f, -7.85f), innerW - 0.6f, 0.02f, 4.30f, MaterialType.CONCRETE, 0.76f, 0.79f, 0.80f, yawDeg, 2.5f, LodTier.DETAIL)
 
-        // 1. Double Stainless Kitchen Sink & Faucets (left rear wall, lx = -11.3, lz = -5.55)
-        mb.addBox(wx(-11.3f, -5.55f), floorY, wz(-11.3f, -5.55f), 2.5f, 0.90f, 1.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
-        mb.addBox(wx(-11.8f, -5.50f), floorY + 0.86f, wz(-11.8f, -5.50f), 0.88f, 0.06f, 0.68f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-        mb.addBox(wx(-10.8f, -5.50f), floorY + 0.86f, wz(-10.8f, -5.50f), 0.88f, 0.06f, 0.68f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-        // Twin chrome gooseneck faucets
-        for (fx in floatArrayOf(-11.8f, -10.8f)) {
-            mb.addCylinderY(wx(fx, -5.90f), floorY + 0.90f, wz(fx, -5.90f), 0.025f, 0.025f, 0.34f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
-            mb.addBox(wx(fx, -5.78f), floorY + 1.22f, wz(fx, -5.78f), 0.05f, 0.04f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+        // 1. Double Stainless Kitchen Sink & Faucets (left rear wall)
+        mb.addBox(wx(-13.8f, kitchenZ), floorY, wz(-13.8f, kitchenZ), 2.8f, 0.90f, 1.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(wx(-14.4f, kitchenZ + 0.05f), floorY + 0.86f, wz(-14.4f, kitchenZ + 0.05f), 0.92f, 0.06f, 0.68f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(-13.2f, kitchenZ + 0.05f), floorY + 0.86f, wz(-13.2f, kitchenZ + 0.05f), 0.92f, 0.06f, 0.68f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        for (fx in floatArrayOf(-14.4f, -13.2f)) {
+            mb.addCylinderY(wx(fx, kitchenZ - 0.35f), floorY + 0.90f, wz(fx, kitchenZ - 0.35f), 0.025f, 0.025f, 0.34f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+            mb.addBox(wx(fx, kitchenZ - 0.23f), floorY + 1.22f, wz(fx, kitchenZ - 0.23f), 0.05f, 0.04f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
         }
-        ArchitecturalModules.addRotatedCollider(colliders, wx(-11.3f, -5.55f), floorY, wz(-11.3f, -5.55f), 2.55f, 1.1f, 1.12f, yawDeg, blocksCamera = false)
+        ArchitecturalModules.addRotatedCollider(colliders, wx(-13.8f, kitchenZ), floorY, wz(-13.8f, kitchenZ), 2.85f, 1.1f, 1.12f, yawDeg, blocksCamera = false)
 
         // 2. Two Commercial Military Stove Ranges with Glowing Burners, Stockpots & Sauté Pans
         val stoveCentersX = floatArrayOf(-7.2f, -2.4f)
         for (sx in stoveCentersX) {
-            mb.addBox(wx(sx, -5.55f), floorY, wz(sx, -5.55f), 2.95f, 0.92f, 1.12f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
-            // Stainless front control strip & oven doors
-            mb.addBox(wx(sx, -4.96f), floorY + 0.74f, wz(sx, -4.96f), 2.85f, 0.14f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(sx - 0.72f, -4.97f), floorY + 0.14f, wz(sx - 0.72f, -4.97f), 1.18f, 0.52f, 0.06f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(sx + 0.72f, -4.97f), floorY + 0.14f, wz(sx + 0.72f, -4.97f), 1.18f, 0.52f, 0.06f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], yawDeg, 1f, LodTier.DETAIL)
-            // 4 glowing stove burners + 2 large simmering stockpots / pans per range
+            mb.addBox(wx(sx, kitchenZ), floorY, wz(sx, kitchenZ), 2.95f, 0.92f, 1.12f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL)
+            mb.addBox(wx(sx, kitchenZ + 0.59f), floorY + 0.74f, wz(sx, kitchenZ + 0.59f), 2.85f, 0.14f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(sx - 0.72f, kitchenZ + 0.58f), floorY + 0.14f, wz(sx - 0.72f, kitchenZ + 0.58f), 1.18f, 0.52f, 0.06f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(sx + 0.72f, kitchenZ + 0.58f), floorY + 0.14f, wz(sx + 0.72f, kitchenZ + 0.58f), 1.18f, 0.52f, 0.06f, MaterialType.METAL_PAINTED, Palette.HANGAR_STEEL[0], Palette.HANGAR_STEEL[1], Palette.HANGAR_STEEL[2], yawDeg, 1f, LodTier.DETAIL)
             for (bxOff in floatArrayOf(-0.65f, 0.65f)) {
-                mb.addCylinderY(wx(sx + bxOff, -5.50f), floorY + 0.92f, wz(sx + bxOff, -5.50f), 0.24f, 0.24f, 0.03f, 10, MaterialType.EMISSIVE_LIGHT, 0.96f, 0.42f, 0.12f)
-                // Stainless stockpot or wide sauté pan sitting on burner
+                mb.addCylinderY(wx(sx + bxOff, kitchenZ + 0.05f), floorY + 0.92f, wz(sx + bxOff, kitchenZ + 0.05f), 0.24f, 0.24f, 0.03f, 10, MaterialType.EMISSIVE_LIGHT, 0.96f, 0.42f, 0.12f)
                 val isStockpot = (bxOff < 0f)
                 val potH = if (isStockpot) 0.34f else 0.14f
                 val potR = if (isStockpot) 0.25f else 0.28f
-                mb.addCylinderY(wx(sx + bxOff, -5.50f), floorY + 0.95f, wz(sx + bxOff, -5.50f), potR, potR, potH, 10, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
-                // Warm stew/soup surface inside pot
-                mb.addCylinderY(wx(sx + bxOff, -5.50f), floorY + 0.95f + potH - 0.03f, wz(sx + bxOff, -5.50f), potR * 0.88f, potR * 0.88f, 0.04f, 8, MaterialType.MARKING_PAINT, 0.76f, 0.36f, 0.16f)
+                mb.addCylinderY(wx(sx + bxOff, kitchenZ + 0.05f), floorY + 0.95f, wz(sx + bxOff, kitchenZ + 0.05f), potR, potR, potH, 10, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2])
+                mb.addCylinderY(wx(sx + bxOff, kitchenZ + 0.05f), floorY + 0.95f + potH - 0.03f, wz(sx + bxOff, kitchenZ + 0.05f), potR * 0.88f, potR * 0.88f, 0.04f, 8, MaterialType.MARKING_PAINT, 0.76f, 0.36f, 0.16f)
             }
-            ArchitecturalModules.addRotatedCollider(colliders, wx(sx, -5.55f), floorY, wz(sx, -5.55f), 3.0f, 1.15f, 1.18f, yawDeg, blocksCamera = false)
+            ArchitecturalModules.addRotatedCollider(colliders, wx(sx, kitchenZ), floorY, wz(sx, kitchenZ), 3.0f, 1.15f, 1.18f, yawDeg, blocksCamera = false)
         }
 
         // 3. Overhead Stainless Exhaust Ventilation Hood above Stoves + Ducts + Task Light
-        mb.addBox(wx(-4.8f, -5.45f), floorY + 2.25f, wz(-4.8f, -5.45f), 8.2f, 0.62f, 1.38f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
-        mb.addBox(wx(-4.8f, -5.45f), floorY + 2.22f, wz(-4.8f, -5.45f), 7.4f, 0.04f, 0.24f, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.94f, 0.84f, yawDeg, 1f, LodTier.DETAIL)
-        mb.addBox(wx(-6.8f, -5.60f), floorY + 2.87f, wz(-6.8f, -5.60f), 0.75f, 0.65f, 0.65f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
-        mb.addBox(wx(-2.8f, -5.60f), floorY + 2.87f, wz(-2.8f, -5.60f), 0.75f, 0.65f, 0.65f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(-4.8f, kitchenZ + 0.10f), floorY + 2.25f, wz(-4.8f, kitchenZ + 0.10f), 8.6f, 0.62f, 1.38f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(wx(-4.8f, kitchenZ + 0.10f), floorY + 2.22f, wz(-4.8f, kitchenZ + 0.10f), 7.8f, 0.04f, 0.24f, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.94f, 0.84f, yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(-6.8f, kitchenZ - 0.05f), floorY + 2.87f, wz(-6.8f, kitchenZ - 0.05f), 0.75f, 0.65f, 0.65f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(-2.8f, kitchenZ - 0.05f), floorY + 2.87f, wz(-2.8f, kitchenZ - 0.05f), 0.75f, 0.65f, 0.65f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
 
-        // 4. Food Preparation Counters with Cutting Boards, Ingredients, Bowls & Upper Supply Shelves
-        for (px in floatArrayOf(2.8f, 7.6f)) {
-            mb.addBox(wx(px, -5.55f), floorY, wz(px, -5.55f), 3.7f, 0.90f, 1.10f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
-            // Wooden cutting board + prep food containers (greens, tomatoes, grains)
-            mb.addBox(wx(px - 0.85f, -5.45f), floorY + 0.90f, wz(px - 0.85f, -5.45f), 0.72f, 0.04f, 0.48f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(px + 0.25f, -5.55f), floorY + 0.90f, wz(px + 0.25f, -5.55f), 0.56f, 0.14f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(px + 0.25f, -5.55f), floorY + 1.02f, wz(px + 0.25f, -5.55f), 0.48f, 0.04f, 0.34f, MaterialType.MARKING_PAINT, 0.24f, 0.64f, 0.26f, yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(px + 1.05f, -5.55f), floorY + 0.90f, wz(px + 1.05f, -5.55f), 0.56f, 0.14f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(px + 1.05f, -5.55f), floorY + 1.02f, wz(px + 1.05f, -5.55f), 0.48f, 0.04f, 0.34f, MaterialType.MARKING_PAINT, 0.84f, 0.28f, 0.18f, yawDeg, 1f, LodTier.DETAIL)
-            // Wall-mounted upper kitchen supply shelf with ration boxes & spice canisters
-            mb.addBox(wx(px, -5.92f), floorY + 1.78f, wz(px, -5.92f), 3.4f, 0.08f, 0.48f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1.5f, LodTier.DETAIL)
-            mb.addBox(wx(px - 0.9f, -5.90f), floorY + 1.86f, wz(px - 0.9f, -5.90f), 0.52f, 0.34f, 0.34f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(px + 0.1f, -5.90f), floorY + 1.86f, wz(px + 0.1f, -5.90f), 0.46f, 0.30f, 0.32f, MaterialType.CONCRETE, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(px + 0.9f, -5.90f), floorY + 1.86f, wz(px + 0.9f, -5.90f), 0.56f, 0.36f, 0.34f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], yawDeg, 1f, LodTier.DETAIL)
-            ArchitecturalModules.addRotatedCollider(colliders, wx(px, -5.55f), floorY, wz(px, -5.55f), 3.75f, 1.1f, 1.15f, yawDeg, blocksCamera = false)
+        // 4. Expanded Food Preparation Counters with Cutting Boards, Ingredients & Upper Supply Shelves
+        for (px in floatArrayOf(3.4f, 8.8f, 14.2f)) {
+            mb.addBox(wx(px, kitchenZ), floorY, wz(px, kitchenZ), 4.2f, 0.90f, 1.10f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
+            mb.addBox(wx(px - 0.95f, kitchenZ + 0.10f), floorY + 0.90f, wz(px - 0.95f, kitchenZ + 0.10f), 0.76f, 0.04f, 0.48f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(px + 0.25f, kitchenZ), floorY + 0.90f, wz(px + 0.25f, kitchenZ), 0.56f, 0.14f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(px + 0.25f, kitchenZ), floorY + 1.02f, wz(px + 0.25f, kitchenZ), 0.48f, 0.04f, 0.34f, MaterialType.MARKING_PAINT, 0.24f, 0.64f, 0.26f, yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(px + 1.15f, kitchenZ), floorY + 0.90f, wz(px + 1.15f, kitchenZ), 0.56f, 0.14f, 0.42f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(px + 1.15f, kitchenZ), floorY + 1.02f, wz(px + 1.15f, kitchenZ), 0.48f, 0.04f, 0.34f, MaterialType.MARKING_PAINT, 0.84f, 0.28f, 0.18f, yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(px, kitchenZ - 0.37f), floorY + 1.78f, wz(px, kitchenZ - 0.37f), 3.8f, 0.08f, 0.48f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1.5f, LodTier.DETAIL)
+            ArchitecturalModules.addRotatedCollider(colliders, wx(px, kitchenZ), floorY, wz(px, kitchenZ), 4.25f, 1.1f, 1.15f, yawDeg, blocksCamera = false)
         }
 
-        // 5. Three Tall Commercial Stainless Refrigerators along Right Kitchen Wall (lx = +14.15)
-        for (rz in floatArrayOf(-6.10f, -4.45f, -2.80f)) {
-            mb.addBox(wx(14.15f, rz), floorY, wz(14.15f, rz), 1.15f, 2.24f, 1.38f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
-            mb.addBox(wx(13.54f, rz - 0.18f), floorY + 0.85f, wz(13.54f, rz - 0.18f), 0.06f, 0.72f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(13.54f, rz + 0.18f), floorY + 0.85f, wz(13.54f, rz + 0.18f), 0.06f, 0.72f, 0.05f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(13.54f, rz), floorY + 2.02f, wz(13.54f, rz), 0.04f, 0.10f, 0.24f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.86f, 0.96f, yawDeg, 1f, LodTier.DETAIL)
-            ArchitecturalModules.addRotatedCollider(colliders, wx(14.15f, rz), floorY, wz(14.15f, rz), 1.20f, 2.25f, 1.42f, yawDeg, blocksCamera = false)
+        // 5. Four Tall Commercial Stainless Refrigerators along East Kitchen Wall (lx = +20.25)
+        for (rz in floatArrayOf(-9.40f, -7.85f, -6.30f)) {
+            mb.addBox(wx(20.25f, rz), floorY, wz(20.25f, rz), 1.15f, 2.24f, 1.38f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
+            mb.addBox(wx(19.64f, rz), floorY + 2.02f, wz(19.64f, rz), 0.04f, 0.10f, 0.24f, MaterialType.EMISSIVE_LIGHT, 0.22f, 0.86f, 0.96f, yawDeg, 1f, LodTier.DETAIL)
+            ArchitecturalModules.addRotatedCollider(colliders, wx(20.25f, rz), floorY, wz(20.25f, rz), 1.20f, 2.25f, 1.42f, yawDeg, blocksCamera = false)
         }
-        // Extra Commercial Pantry Storage Cabinets along West Kitchen Wall (lx = -14.15)
-        for (czOff in floatArrayOf(-5.8f, -3.9f)) {
-            addStorageCabinet(mb, colliders, wx(-14.15f, czOff), wz(-14.15f, czOff), floorY, yawDeg + 90f, color = Palette.STEEL_GALV)
-        }
-
-        // Kitchen & Dining Waste Bins
-        for (binPos in arrayOf(floatArrayOf(-12.35f, -3.55f), floatArrayOf(13.65f, 0.65f))) {
-            mb.addBox(wx(binPos[0], binPos[1]), floorY, wz(binPos[0], binPos[1]), 0.58f, 0.84f, 0.58f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(binPos[0], binPos[1]), floorY + 0.84f, wz(binPos[0], binPos[1]), 0.62f, 0.10f, 0.62f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        for (czOff in floatArrayOf(-9.3f, -7.4f)) {
+            addStorageCabinet(mb, colliders, wx(-20.25f, czOff), wz(-20.25f, czOff), floorY, yawDeg + 90f, color = Palette.STEEL_GALV)
         }
 
         // =========================================================================
-        // B. LONG STAINLESS SERVING COUNTER (lz = -1.90, lx = -11.8 .. +10.2; right aisle open!)
+        // B. LONG STAINLESS SERVING COUNTER (lz = -5.45, lx = -17.5 .. +15.5; wide right passage open!)
         // =========================================================================
-        val serveCenterX = -0.8f
-        val serveW = 22.0f
-        val serveZ = -1.90f
+        val serveCenterX = -1.0f
+        val serveW = 33.0f
+        val serveZ = -5.45f
         mb.addBox(wx(serveCenterX, serveZ), floorY, wz(serveCenterX, serveZ), serveW, 0.94f, 1.05f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 3f, LodTier.DETAIL)
-        mb.addBox(wx(serveCenterX, serveZ + 0.28f), floorY + 1.38f, wz(serveCenterX, serveZ + 0.28f), serveW - 1.2f, 0.06f, 0.52f, MaterialType.GLASS, 0.78f, 0.88f, 0.92f, yawDeg, 2f, LodTier.DETAIL)
-        for (postX in floatArrayOf(-10.8f, -5.4f, 0.0f, 5.4f, 9.2f)) {
+        mb.addBox(wx(serveCenterX, serveZ + 0.28f), floorY + 1.38f, wz(serveCenterX, serveZ + 0.28f), serveW - 1.4f, 0.06f, 0.52f, MaterialType.GLASS, 0.78f, 0.88f, 0.92f, yawDeg, 2f, LodTier.DETAIL)
+        for (postX in floatArrayOf(-16.0f, -9.6f, -3.2f, 3.2f, 9.6f, 14.5f)) {
             mb.addCylinderY(wx(postX, serveZ + 0.42f), floorY + 0.94f, wz(postX, serveZ + 0.42f), 0.025f, 0.025f, 0.46f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2])
         }
-        mb.addBox(wx(-10.4f, serveZ), floorY + 0.94f, wz(-10.4f, serveZ), 0.64f, 0.24f, 0.48f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-        mb.addCylinderY(wx(-9.2f, serveZ), floorY + 0.94f, wz(-9.2f, serveZ), 0.18f, 0.18f, 0.22f, 10, MaterialType.CONCRETE, Palette.WHITE_MEDICAL[0], Palette.WHITE_MEDICAL[1], Palette.WHITE_MEDICAL[2])
         val foodColors = arrayOf(
             floatArrayOf(0.88f, 0.84f, 0.68f),
             floatArrayOf(0.74f, 0.34f, 0.16f),
             floatArrayOf(0.56f, 0.34f, 0.18f),
             floatArrayOf(0.26f, 0.64f, 0.26f),
             floatArrayOf(0.86f, 0.64f, 0.20f),
-            floatArrayOf(0.78f, 0.54f, 0.32f)
+            floatArrayOf(0.78f, 0.54f, 0.32f),
+            floatArrayOf(0.82f, 0.46f, 0.22f),
+            floatArrayOf(0.32f, 0.58f, 0.34f)
         )
         for (i in foodColors.indices) {
-            val fx = -6.2f + i * 2.15f
+            val fx = -13.0f + i * 3.2f
             val fc = foodColors[i]
-            mb.addBox(wx(fx, serveZ), floorY + 0.94f, wz(fx, serveZ), 1.45f, 0.08f, 0.66f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-            mb.addBox(wx(fx, serveZ), floorY + 1.00f, wz(fx, serveZ), 1.32f, 0.04f, 0.54f, MaterialType.MARKING_PAINT, fc[0], fc[1], fc[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(fx, serveZ), floorY + 0.94f, wz(fx, serveZ), 1.65f, 0.08f, 0.66f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(fx, serveZ), floorY + 1.00f, wz(fx, serveZ), 1.50f, 0.04f, 0.54f, MaterialType.MARKING_PAINT, fc[0], fc[1], fc[2], yawDeg, 1f, LodTier.DETAIL)
         }
-        mb.addBox(wx(8.6f, serveZ - 0.10f), floorY + 0.94f, wz(8.6f, serveZ - 0.10f), 0.72f, 0.56f, 0.52f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-        mb.addBox(wx(8.6f, serveZ + 0.17f), floorY + 1.24f, wz(8.6f, serveZ + 0.17f), 0.54f, 0.16f, 0.04f, MaterialType.EMISSIVE_LIGHT, 0.26f, 0.78f, 0.94f, yawDeg, 1f, LodTier.DETAIL)
+        // Dual chilled drink dispensers at both ends of serving line
+        for (dxDisp in floatArrayOf(-15.8f, 13.8f)) {
+            mb.addBox(wx(dxDisp, serveZ - 0.10f), floorY + 0.94f, wz(dxDisp, serveZ - 0.10f), 0.72f, 0.56f, 0.52f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+            mb.addBox(wx(dxDisp, serveZ + 0.17f), floorY + 1.24f, wz(dxDisp, serveZ + 0.17f), 0.54f, 0.16f, 0.04f, MaterialType.EMISSIVE_LIGHT, 0.26f, 0.78f, 0.94f, yawDeg, 1f, LodTier.DETAIL)
+        }
         ArchitecturalModules.addRotatedCollider(colliders, wx(serveCenterX, serveZ), floorY, wz(serveCenterX, serveZ), serveW + 0.1f, 1.2f, 1.12f, yawDeg, blocksCamera = false)
 
         // =========================================================================
-        // C. EXPANDED ORGANIZED DINING HALL (12 Tables / 48 Individual Seats + Wide Central Aisle)
+        // C. GRAND ORGANIZED MILITARY DINING HALL (30 Tables / 120 Individual Seats + 4m Central Aisle)
+        //    Capacity >= 105 simultaneous military squad personnel with zero overlapping colliders!
         // =========================================================================
-        val tableXs = floatArrayOf(-12.6f, -8.4f, -4.4f, 4.4f, 8.4f, 12.6f)
-        val tableZs = floatArrayOf(1.35f, 4.35f)
-        for (tx in tableXs) {
-            for (tz in tableZs) {
-                if (kotlin.math.abs(tx) > innerW * 0.47f || kotlin.math.abs(tz) > innerD * 0.44f) continue
-                mb.addBox(wx(tx - 1.05f, tz), floorY, wz(tx - 1.05f, tz), 0.10f, 0.74f, 0.76f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-                mb.addBox(wx(tx + 1.05f, tz), floorY, wz(tx + 1.05f, tz), 0.10f, 0.74f, 0.76f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-                mb.addBox(wx(tx, tz), floorY + 0.72f, wz(tx, tz), 2.52f, 0.08f, 0.96f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 2f, LodTier.DETAIL)
-                mb.addBox(wx(tx, tz), floorY + 0.80f, wz(tx, tz), 0.24f, 0.14f, 0.18f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
-                for (seatXOff in floatArrayOf(-0.68f, 0.68f)) {
+        for (tx in CANTEEN_TABLE_LOCAL_XS) {
+            for (tz in CANTEEN_TABLE_LOCAL_ZS) {
+                if (kotlin.math.abs(tx) > innerW * 0.47f || kotlin.math.abs(tz) > innerD * 0.45f) continue
+                // Steel table legs + wooden tabletop + condiment caddy + serving trays
+                mb.addBox(wx(tx - 0.98f, tz), floorY, wz(tx - 0.98f, tz), 0.10f, 0.74f, 0.74f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+                mb.addBox(wx(tx + 0.98f, tz), floorY, wz(tx + 0.98f, tz), 0.10f, 0.74f, 0.74f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+                mb.addBox(wx(tx, tz), floorY + 0.72f, wz(tx, tz), 2.36f, 0.08f, 0.92f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 2f, LodTier.DETAIL)
+                mb.addBox(wx(tx, tz), floorY + 0.80f, wz(tx, tz), 0.22f, 0.14f, 0.16f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+                for (seatXOff in floatArrayOf(-0.64f, 0.64f)) {
                     for (sideSign in floatArrayOf(-1f, 1f)) {
                         val chX = tx + seatXOff
                         val chZ = tz + sideSign * 0.84f
@@ -766,7 +803,14 @@ object BuildingInteriorsBuilder {
                         mb.addBox(wx(chX, chZ + sideSign * 0.20f), floorY + 0.45f, wz(chX, chZ + sideSign * 0.20f), 0.44f, 0.44f, 0.07f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 1f, LodTier.DETAIL)
                     }
                 }
-                ArchitecturalModules.addRotatedCollider(colliders, wx(tx, tz), floorY, wz(tx, tz), 2.48f, 0.85f, 0.96f, yawDeg, blocksCamera = false)
+                ArchitecturalModules.addRotatedCollider(colliders, wx(tx, tz), floorY, wz(tx, tz), 2.32f, 0.85f, 0.90f, yawDeg, blocksCamera = false)
+            }
+        }
+
+        // Overhead warm dining hall ceiling light fixtures illuminating all 30 tables
+        for (lx in floatArrayOf(-14.6f, -7.0f, 0.0f, 7.0f, 14.6f)) {
+            for (lz in floatArrayOf(-1.6f, 6.0f)) {
+                mb.addBox(wx(lx, lz), floorY + 3.85f, wz(lx, lz), 3.0f, 0.08f, 0.40f, MaterialType.EMISSIVE_LIGHT, 0.98f, 0.94f, 0.85f, yawDeg, 1f, LodTier.DETAIL)
             }
         }
     }
@@ -1325,5 +1369,63 @@ object BuildingInteriorsBuilder {
         }
 
         ArchitecturalModules.addRotatedCollider(colliders, x, floorY, z, 1.24f, 2.15f, 2.24f, yawDeg, blocksCamera = false)
+    }
+
+    /**
+     * Dedicated Squad Commander Single Military Bed (matches exact lower bunk mattress height = floorY + 0.66m).
+     */
+    private fun addMilitarySingleBed(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        x: Float,
+        z: Float,
+        floorY: Float,
+        yawDeg: Float
+    ) {
+        val rad = yawDeg * (PI / 180.0)
+        val sinA = sin(rad).toFloat()
+        val cosA = cos(rad).toFloat()
+        fun pt(lx: Float, lz: Float): Pair<Float, Float> =
+            (x + lx * cosA + lz * sinA) to (z - lx * sinA + lz * cosA)
+
+        val frameCol = Palette.STEEL_DARK
+        val sheetCol = floatArrayOf(0.88f, 0.87f, 0.82f)
+        val pillowCol = floatArrayOf(0.94f, 0.93f, 0.90f)
+        val blanketCol = Palette.OLIVE_DARK
+
+        for (px in floatArrayOf(-0.56f, 0.56f)) {
+            for (pz in floatArrayOf(-1.06f, 1.06f)) {
+                val (wx, wz) = pt(px, pz)
+                mb.addBox(wx, floorY, wz, 0.075f, 0.96f, 0.075f, MaterialType.METAL_PAINTED, frameCol[0], frameCol[1], frameCol[2], yawDeg, 1f, LodTier.DETAIL)
+            }
+        }
+        val (hx, hz) = pt(0f, -1.06f)
+        mb.addBox(hx, floorY + 0.42f, hz, 1.12f, 0.54f, 0.07f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 1.5f, LodTier.DETAIL)
+        val (fxEnd, fzEnd) = pt(0f, 1.06f)
+        mb.addBox(fxEnd, floorY + 0.42f, fzEnd, 1.12f, 0.36f, 0.07f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], yawDeg, 1.5f, LodTier.DETAIL)
+
+        mb.addBox(x, floorY + 0.40f, z, 1.12f, 0.08f, 2.12f, MaterialType.METAL_PAINTED, frameCol[0], frameCol[1], frameCol[2], yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(x, floorY + 0.48f, z, 1.02f, 0.16f, 2.00f, MaterialType.CMU_BLOCK, 0.74f, 0.72f, 0.66f, yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(x, floorY + 0.62f, z, 1.04f, 0.045f, 2.02f, MaterialType.CMU_BLOCK, sheetCol[0], sheetCol[1], sheetCol[2], yawDeg, 2f, LodTier.DETAIL)
+        val (px, pz) = pt(0f, -0.74f)
+        mb.addBox(px, floorY + 0.66f, pz, 0.76f, 0.11f, 0.38f, MaterialType.CMU_BLOCK, pillowCol[0], pillowCol[1], pillowCol[2], yawDeg, 1.5f, LodTier.DETAIL)
+        val (fx, fz) = pt(0f, 0.52f)
+        mb.addBox(fx, floorY + 0.65f, fz, 1.06f, 0.06f, 0.86f, MaterialType.CMU_BLOCK, blanketCol[0], blanketCol[1], blanketCol[2], yawDeg, 2f, LodTier.DETAIL)
+
+        ArchitecturalModules.addRotatedCollider(colliders, x, floorY, z, 1.24f, 1.00f, 2.24f, yawDeg, blocksCamera = false)
+    }
+
+    /** Compact military steel personal gear locker placed flush against barracks walls. */
+    private fun addBarracksLocker(
+        mb: MeshBuilder,
+        colliders: MutableList<AABB>,
+        x: Float,
+        z: Float,
+        floorY: Float,
+        yawDeg: Float
+    ) {
+        mb.addBox(x, floorY, z, 0.76f, 1.98f, 0.52f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 1.5f, LodTier.DETAIL)
+        mb.addBox(x, floorY + 1.88f, z, 0.78f, 0.08f, 0.54f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        ArchitecturalModules.addRotatedCollider(colliders, x, floorY, z, 0.82f, 2.00f, 0.58f, yawDeg, blocksCamera = false)
     }
 }

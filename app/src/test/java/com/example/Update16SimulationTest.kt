@@ -101,8 +101,8 @@ class Update16SimulationTest {
         assertEquals("Total support commanders must be 5", 5, supportCommanders)
         assertEquals("Total unit commanders must be 10", 10, primaryCommanders + supportCommanders)
 
-        // Check 5: Exact parade positions 1..10 in exact order
-        assertEquals((1..10).toList(), BaseUnitId.entries.map { it.paradePositionNumber })
+        // Check 5: Exact parade positions 1..10 in exact march order
+        assertEquals((1..10).toList(), UnitBarracksRegistry.orderedUnits().map { it.paradePositionNumber })
 
         // Check 6: Re-calling populateBaseSoldiers() never creates duplicate NPC populations
         mgr.populateBaseSoldiers()
@@ -298,8 +298,8 @@ class Update16SimulationTest {
         assertFalse("Zero firearms may be carried during morning formation", anyWeaponInParade)
 
         // Check 19-20: Exact arrival order 1..10 AND exact departure order 1..10!
-        assertEquals("Arrival order MUST be exact 1..10", BaseUnitId.entries, formation.getArrivalOrderHistory())
-        assertEquals("Departure order MUST be exact 1..10", BaseUnitId.entries, formation.getDepartureOrderHistory())
+        assertEquals("Arrival order MUST be exact 1..10", UnitBarracksRegistry.orderedUnits(), formation.getArrivalOrderHistory())
+        assertEquals("Departure order MUST be exact 1..10", UnitBarracksRegistry.orderedUnits(), formation.getDepartureOrderHistory())
     }
 
     // =========================================================================
@@ -317,12 +317,12 @@ class Update16SimulationTest {
         assertEquals("Must define 5 exclusive training zones", 5, zones.size)
         val zoneByKind = zones.associateBy { it.kind }
 
-        // Simulate active MIDDAY_TRAINING (10:30 AM) until all 5 primary teams settle in their exclusive training facilities
+        // Simulate active MIDDAY_TRAINING (12:30 PM) until all 5 primary teams settle in their exclusive training facilities
         // and all 5 support units settle at their assigned workplaces / daytime rest.
         repeat(1200) {
             daily.update(
                 dt = 0.2f,
-                worldTimeHours = 10.5f,
+                worldTimeHours = 12.5f,
                 soldiers = mgr.soldiers,
                 staticColliders = emptyList(),
                 doors = emptyList()
@@ -331,11 +331,11 @@ class Update16SimulationTest {
 
         // Check 22: Strict 1-to-1 Primary Team -> Training Facility ownership (21 members each, ZERO cross-unit entry)
         val expectedOwners = mapOf(
-            TrainingGroupType.PUSHUPS to BaseUnitId.INFANTRY,
-            TrainingGroupType.WEIGHTLIFTING to BaseUnitId.COMMANDOS,
+            TrainingGroupType.RUNNING to BaseUnitId.INFANTRY,
             TrainingGroupType.SWIMMING_POOL to BaseUnitId.FROGMEN,
             TrainingGroupType.FICTIONAL_TARGET_RANGE to BaseUnitId.MARKSMANSHIP,
-            TrainingGroupType.RUNNING to BaseUnitId.ENDURANCE
+            TrainingGroupType.PUSHUPS to BaseUnitId.COMMANDOS,
+            TrainingGroupType.WEIGHTLIFTING to BaseUnitId.ENDURANCE
         )
         for ((group, ownerUnit) in expectedOwners) {
             assertEquals("Owner of $group must be $ownerUnit", ownerUnit, DailySoldierLifeCoordinator.unitForTrainingGroup(group))
@@ -346,28 +346,28 @@ class Update16SimulationTest {
         }
 
         // Verify spatial containment of each team inside its own exclusive facility bounds
-        val pushupZone = zoneByKind.getValue(TrainingFacilityKind.FITNESS_AND_PUSHUPS)
+        val trackZone = zoneByKind.getValue(TrainingFacilityKind.RUNNING_TRACK)
         val infantryMembers = mgr.soldiers.filter { it.unitId == BaseUnitId.INFANTRY }
-        assertTrue("Infantry must train inside Push-Up Area", infantryMembers.all { it.x in pushupZone.minX..pushupZone.maxX && it.z in pushupZone.minZ..pushupZone.maxZ })
+        assertTrue("Infantry must train inside Running Track", infantryMembers.all { it.x in trackZone.minX..trackZone.maxX && it.z in trackZone.minZ..trackZone.maxZ })
 
-        val gymZone = zoneByKind.getValue(TrainingFacilityKind.GENERAL_DRILL_OBSTACLES)
+        val pushupZone = zoneByKind.getValue(TrainingFacilityKind.FITNESS_AND_PUSHUPS)
         val commandoMembers = mgr.soldiers.filter { it.unitId == BaseUnitId.COMMANDOS }
-        assertTrue("Commandos must train inside Dedicated Gymnasium", commandoMembers.all { it.x in gymZone.minX..gymZone.maxX && it.z in gymZone.minZ..gymZone.maxZ })
+        assertTrue("Special Forces (Commandos) must train inside Push-Up Area", commandoMembers.all { it.x in pushupZone.minX..pushupZone.maxX && it.z in pushupZone.minZ..pushupZone.maxZ })
 
         val frogmenSwimmers = mgr.soldiers.filter { it.unitId == BaseUnitId.FROGMEN && !it.isUnitLeader }
-        assertTrue("Frogmen swimmers must swim inside recessed pool water", frogmenSwimmers.all { WorldExpansionTownsBuilder.SWIMMING_POOL.isInsideWater(it.x, it.z) })
+        assertTrue("Combat Divers (Frogmen) swimmers must swim inside recessed pool water", frogmenSwimmers.all { WorldExpansionTownsBuilder.SWIMMING_POOL.isInsideWater(it.x, it.z) })
         val nonFrogmenInWater = mgr.soldiers.count { it.unitId != BaseUnitId.FROGMEN && WorldExpansionTownsBuilder.SWIMMING_POOL.isInsideWater(it.x, it.z) }
         assertEquals("ZERO non-Frogmen soldiers may enter swimming pool water", 0, nonFrogmenInWater)
 
         val rangeZone = zoneByKind.getValue(TrainingFacilityKind.FICTIONAL_TARGET_RANGE)
         val marksmenMembers = mgr.soldiers.filter { it.unitId == BaseUnitId.MARKSMANSHIP }
-        assertTrue("Marksmanship must train inside Shooting Facility", marksmenMembers.all { it.x in rangeZone.minX..rangeZone.maxX && it.z in rangeZone.minZ..rangeZone.maxZ })
+        assertTrue("Shooting Squad (Marksmanship) must train inside Shooting Facility", marksmenMembers.all { it.x in rangeZone.minX..rangeZone.maxX && it.z in rangeZone.minZ..rangeZone.maxZ })
 
-        val trackZone = zoneByKind.getValue(TrainingFacilityKind.RUNNING_TRACK)
+        val gymZone = zoneByKind.getValue(TrainingFacilityKind.GENERAL_DRILL_OBSTACLES)
         val enduranceMembers = mgr.soldiers.filter { it.unitId == BaseUnitId.ENDURANCE }
-        assertTrue("Endurance must train inside Running Track", enduranceMembers.all { it.x in trackZone.minX..trackZone.maxX && it.z in trackZone.minZ..trackZone.maxZ })
+        assertTrue("Endurance Squad must train inside Weightlifting Gymnasium", enduranceMembers.all { it.x in gymZone.minX..gymZone.maxX && it.z in gymZone.minZ..gymZone.maxZ })
 
-        // Check 23: STRICT MARKSMANSHIP FIREARM RULE — ONLY Marksmanship non-commander soldiers hold rifles, ONLY here!
+        // Check 23: STRICT MARKSMANSHIP FIREARM RULE — ONLY Shooting Squad non-commander soldiers hold rifles, ONLY here!
         val armedAtTraining = mgr.soldiers.filter { it.hasActiveWeapon }
         assertEquals("Exactly 20 Marksmanship soldiers must hold training firearms at the shooting range", 20, armedAtTraining.size)
         assertTrue("ONLY Marksmanship Team soldiers may hold training firearms", armedAtTraining.all { it.unitId == BaseUnitId.MARKSMANSHIP && !it.isUnitLeader })
@@ -376,20 +376,20 @@ class Update16SimulationTest {
         val nightSecDay = mgr.soldiers.filter { it.unitId == BaseUnitId.NIGHT_SECURITY }
         assertTrue(
             "Night Security Unit must rest near Barracks 9 during daytime",
-            nightSecDay.all { hypot(it.x - (-121f), it.z - 3.5f) < 12f }
+            nightSecDay.all { hypot(it.x - (-126f), it.z - 3.5f) < 16f }
         )
         val maintStaff = mgr.soldiers.filter { it.unitId == BaseUnitId.MAINTENANCE }
         assertTrue("Maintenance Unit must operate at Mechanical Workshop (104, 22)", maintStaff.all { hypot(it.x - 104f, it.z - 22f) < 20f })
         val medicalStaff = mgr.soldiers.filter { it.unitId == BaseUnitId.MEDICAL }
         assertTrue("Medical Unit must operate at Military Hospital (64, 67)", medicalStaff.all { hypot(it.x - 64f, it.z - 67f) < 20f })
         val kitchenStaff = mgr.soldiers.filter { it.unitId == BaseUnitId.KITCHEN }
-        assertTrue("Kitchen Unit must operate at Restaurant Kitchen (102, 71)", kitchenStaff.all { hypot(it.x - 102f, it.z - 71f) < 20f })
+        assertTrue("Kitchen Unit must operate at Expanded Restaurant Kitchen (108, 77)", kitchenStaff.all { hypot(it.x - 108f, it.z - 77f) < 22f })
         val ballisticStaff = mgr.soldiers.filter { it.unitId == BaseUnitId.BALLISTIC }
         assertTrue("Ballistic Unit must operate at Ballistic Facility (70, -66)", ballisticStaff.all { hypot(it.x - 70f, it.z - (-66f)) < 20f })
 
         // Check 25: Leaving MIDDAY_TRAINING immediately clears ALL firearms (0 armed during lunch/rest/prayer/night)
-        daily.update(0.2f, 13.5f, mgr.soldiers, emptyList(), emptyList())
-        assertEquals("ZERO soldiers may carry firearms during lunch/rest!", 0, mgr.soldiers.count { it.hasActiveWeapon })
+        daily.update(0.2f, 14.5f, mgr.soldiers, emptyList(), emptyList())
+        assertEquals("ZERO soldiers may carry firearms during dining/rest!", 0, mgr.soldiers.count { it.hasActiveWeapon })
     }
 
     // =========================================================================
@@ -414,11 +414,11 @@ class Update16SimulationTest {
         // Check 28: Rest Hall expanded to 60 unique seats with zero duplicates
         assertEquals("Rest Hall must offer 60 unique seats", 60, BaseExpansionAndMosqueBuilder.REST_HALL_SEAT_SLOTS.size)
 
-        // Check 29: 170 unique bunk beds across all 10 unit barracks (22 x 5 primary + 12 x 5 support)
-        assertEquals("Bed catalog must have 170 unique beds across all 10 barracks", 170, night.bedSlots.size)
+        // Check 29: 165 unique physical beds across all 10 unit barracks (21 x 5 primary [20 bunks + 1 commander bed] + 12 x 5 support)
+        assertEquals("Bed catalog must have 165 unique beds across all 10 barracks", 165, night.bedSlots.size)
         assertEquals("All 10 barracks must exist in bed catalog", 10, night.bedSlots.map { it.barracksId }.toSet().size)
         for (i in 1..5) {
-            assertEquals("barracks_$i must have 22 beds for 21 primary team members", 22, night.bedSlots.count { it.barracksId == "barracks_$i" })
+            assertEquals("barracks_$i must have 21 physical beds for 21 primary squad members", 21, night.bedSlots.count { it.barracksId == "barracks_$i" })
         }
         for (i in 6..10) {
             assertEquals("barracks_$i must have 12 beds for 11 support unit members", 12, night.bedSlots.count { it.barracksId == "barracks_$i" })

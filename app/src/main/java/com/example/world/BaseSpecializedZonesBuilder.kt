@@ -38,45 +38,45 @@ object BaseSpecializedZonesBuilder {
         mb.addGroundQuad(-86f, 0.07f, 3f, 4.2f, 66f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
         mb.addGroundQuad(-86f, 0.07f, 3f, 64f, 4.2f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 3f)
 
-        // 4 Existing 2-Story Soldiers' Barracks Buildings (Preserved intact: Buildings 1..4)
-        val barracksPositions = listOf(
-            Triple(-105f, -15f, 0f),
-            Triple(-67f, -15f, 0f),
-            Triple(-105f, 22f, 180f),
-            Triple(-67f, 22f, 180f)
+        // 5 Full-Size 2-Story Primary Military Squad Barracks (barracks_1..5: 28.0m x 12.6m, 21 physical beds + 21 lockers each!)
+        val primarySquadBarracks = listOf(
+            Triple(-105f, -15f, 0f) to Triple("barracks_1", "BARRACKS 01 · INFANTRY", Palette.OLIVE_DRAB),
+            Triple(-67f, -15f, 0f) to Triple("barracks_2", "BARRACKS 02 · SPECIAL FORCES", Palette.OLIVE_DRAB),
+            Triple(-105f, 22f, 180f) to Triple("barracks_3", "BARRACKS 03 · COMBAT DIVERS", Palette.OLIVE_DRAB),
+            Triple(-67f, 22f, 180f) to Triple("barracks_4", "BARRACKS 04 · SHOOTING SQUAD", Palette.OLIVE_DRAB),
+            Triple(-105f, -35.2f, 0f) to Triple("barracks_5", "BARRACKS 05 · ENDURANCE SQUAD", Palette.OLIVE_DRAB)
         )
-        for ((idx, pos) in barracksPositions.withIndex()) {
+        for ((pos, meta) in primarySquadBarracks) {
             val (bx, bz, yaw) = pos
+            val (bId, bLabel, accent) = meta
             ArchitecturalModules.addDetailedBuilding(
                 mb = mb,
                 colliders = colliders,
                 cx = bx, cz = bz,
-                width = 24f, depth = 11.5f,
+                width = 28f, depth = 12.6f,
                 floors = 2, floorHeight = 3.25f,
                 yawDeg = yaw,
                 wallMat = MaterialType.CMU_BLOCK,
                 wallColor = Palette.CONCRETE_SAND,
                 trimColor = Palette.CONCRETE_MID,
-                accentColor = Palette.OLIVE_DRAB,
+                accentColor = accent,
                 hasBalconyWalkway = true,
                 hasEntrancePortico = true,
                 interiorType = BuildingInteriorType.BARRACKS,
-                buildingId = "barracks_${idx + 1}",
-                buildingLabel = "BARRACKS 0${idx + 1}",
+                buildingId = bId,
+                buildingLabel = bLabel,
                 doors = doors,
                 floorZones = floorZones
             )
         }
 
-        // Update 16: Dedicated Unit Barracks Annexes (barracks_5..barracks_10) so EVERY one of the 10 military & support units
-        // has its own dedicated enterable barracks building, doorway exit, assembly apron, and nightly bunk room.
+        // Dedicated Support Unit Barracks Annexes (barracks_6..barracks_10) preserved intact
         val dedicatedUnitAnnexes = listOf(
-            Triple(-105f, -31.5f, 0f) to Triple("barracks_5", "ENDURANCE BARRACKS", Palette.OLIVE_DRAB),
-            Triple(-67f, -31.5f, 0f) to Triple("barracks_6", "MAINTENANCE BARRACKS", Palette.STEEL_GALV),
+            Triple(-67f, -35.2f, 0f) to Triple("barracks_6", "MAINTENANCE BARRACKS", Palette.STEEL_GALV),
             Triple(-105f, 36.5f, 180f) to Triple("barracks_7", "MEDICAL BARRACKS", Palette.CONCRETE_LIGHT),
             Triple(-67f, 36.5f, 180f) to Triple("barracks_8", "KITCHEN BARRACKS", Palette.MARKING_YELLOW),
-            Triple(-126.5f, 3.5f, 90f) to Triple("barracks_9", "NIGHT SECURITY BARRACKS", Palette.OLIVE_DARK),
-            Triple(-126.5f, -19.0f, 90f) to Triple("barracks_10", "BALLISTIC UNIT BARRACKS", Palette.HAZARD_RED)
+            Triple(-130.0f, 3.5f, 90f) to Triple("barracks_9", "NIGHT SECURITY BARRACKS", Palette.OLIVE_DARK),
+            Triple(-130.0f, -19.0f, 90f) to Triple("barracks_10", "BALLISTIC UNIT BARRACKS", Palette.HAZARD_RED)
         )
         for ((pose, meta) in dedicatedUnitAnnexes) {
             val (bx, bz, yaw) = pose
@@ -727,14 +727,14 @@ object BaseSpecializedZonesBuilder {
         // (Bay 2 at 83.3, 67.2 holds the relocated drivable SV-9 Support/Medical Van!)
         addMedicalAmbulanceVehicle(mb, colliders, cx = 78.9f, cz = 67.2f, yawDeg = 180f)
 
-        // 3. EXPANDED BASE RESTAURANT & KITCHEN (cx = 102, cz = 67, width = 32, depth = 16 -> X: 86..118, Z: 59..75)
-        //    Houses 48 unique individual dining seats + expanded commercial military kitchen!
+        // 3. EXPANDED BASE MILITARY RESTAURANT & KITCHEN (cx = 108, cz = 70, width = 44, depth = 22 -> X: 86..130, Z: 59..81)
+        //    Houses 30 tables / 120 unique individual dining seats (>= 105 simultaneous squad personnel) + commercial kitchen!
         ArchitecturalModules.addDetailedBuilding(
             mb = mb,
             colliders = colliders,
-            cx = 102f, cz = 67f,
-            width = 32f, depth = 16f,
-            floors = 1, floorHeight = 4.4f,
+            cx = 108f, cz = 70f,
+            width = 44f, depth = 22f,
+            floors = 1, floorHeight = 4.6f,
             yawDeg = 180f,
             wallMat = MaterialType.CMU_BLOCK,
             wallColor = Palette.CONCRETE_SAND,
@@ -747,8 +747,10 @@ object BaseSpecializedZonesBuilder {
             doors = doors,
             floorZones = floorZones
         )
-        // Outdoor Covered Mess Terrace Tables flanking Canteen entrance (clear of central entry aisle X=102)
-        for (px in floatArrayOf(92f, 112f)) {
+        // Wide unobstructed paved entry walkway leading from South Cross Avenue into Restaurant North Portico
+        mb.addGroundQuad(108f, 0.056f, 56.2f, 7.6f, 5.4f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        // Outdoor Covered Mess Terrace Tables flanking Canteen entrance (clear of central entry aisle X=108)
+        for (px in floatArrayOf(96f, 120f)) {
             mb.addBox(px, 0.72f, 56.6f, 2.4f, 0.12f, 1.0f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
             mb.addBox(px, 0.42f, 55.8f, 2.4f, 0.10f, 0.34f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
             mb.addBox(px, 0.42f, 57.4f, 2.4f, 0.10f, 0.34f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
@@ -801,14 +803,14 @@ object BaseSpecializedZonesBuilder {
         VehicleAndPropModules.addFuelTank(mb, colliders, 110.0f, 94.5f, 0f)
         VehicleAndPropModules.addFuelTank(mb, colliders, 114.5f, 94.5f, 0f)
 
-        // Small Maintenance Shed cleanly on East margin of Support Sector (clear of Helipad & Ambulance Bays)
-        mb.addBox(122f, 0f, 77f, 6.2f, 3.1f, 4.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
-        colliders.add(AABB(118.8f, 0f, 74.6f, 125.2f, 3.2f, 79.4f))
+        // Small Maintenance Shed cleanly on East margin of Utility Compound (clear of expanded Canteen & Logistics Road)
+        mb.addBox(126.5f, 0f, 94.0f, 6.2f, 3.1f, 4.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
+        colliders.add(AABB(123.3f, 0f, 91.6f, 129.7f, 3.2f, 96.4f))
 
-        // Landscaping around Hospital & Canteen (strictly clear of Ambulance Bays & Helipad!)
+        // Landscaping around Hospital & Expanded Canteen (strictly clear of Ambulance Bays, Helipad & Canteen walls!)
         ArchitecturalModules.addTree(mb, 75.5f, 78.2f, 0.95f, cypress = true)
-        ArchitecturalModules.addTree(mb, 86.5f, 78.2f, 0.95f, cypress = false)
-        ArchitecturalModules.addTree(mb, 121.0f, 64.0f, 1.05f, cypress = true)
+        ArchitecturalModules.addTree(mb, 84.5f, 78.2f, 0.95f, cypress = false)
+        ArchitecturalModules.addTree(mb, 131.5f, 77.5f, 1.05f, cypress = true)
 
         return mb.buildAndUpload()
     }

@@ -85,8 +85,8 @@ object BaseNavigationGraph {
         NavNode("motor_pool_road", 62f, 24f),                                     // 22
         NavNode("motor_pool_south", 78f, 48f),                                    // 23
         NavNode("medical_approach", 64f, 56.8f),                                  // 24
-        NavNode("canteen_road", 102f, 48f),                                       // 25
-        NavNode("canteen_approach", 102f, 56.8f),                                 // 26
+        NavNode("canteen_road", 108f, 48f),                                       // 25
+        NavNode("canteen_approach", 108f, 56.8f),                                 // 26
         // 27..29: North Perimeter Strategic Roads & Supply Storage Approach
         NavNode("airdef_road", -72f, -44f),                                       // 27
         NavNode("missile_road", 70f, -44f),                                       // 28
@@ -111,23 +111,23 @@ object BaseNavigationGraph {
         NavNode("logistics_outbound", 132f, 65.5f),                               // 44
         // 45..58: Complete Barracks 5..10 Doors & Unobstructed Internal Corridors
         NavNode("barracks_north_annex", -86f, -24.5f, vehicleAllowed = false),    // 45
-        NavNode("barracks_door_5", -105f, -25.8f, vehicleAllowed = false),        // 46
-        NavNode("barracks_door_6", -67f, -25.8f, vehicleAllowed = false),         // 47
+        NavNode("barracks_door_5", -105f, -27.2f, vehicleAllowed = false),        // 46
+        NavNode("barracks_door_6", -67f, -29.2f, vehicleAllowed = false),         // 47
         NavNode("west_spine_b56", -44f, -24.5f),                                  // 48
-        NavNode("barracks_south_annex", -86f, 28.5f, vehicleAllowed = false),     // 49
-        NavNode("barracks_door_7", -105f, 30.2f, vehicleAllowed = false),         // 50
-        NavNode("barracks_door_8", -67f, 30.2f, vehicleAllowed = false),          // 51
-        NavNode("west_spine_b78", -44f, 28.5f),                                   // 52
-        NavNode("barracks_west_north", -118f, -24.5f, vehicleAllowed = false),    // 53
-        NavNode("barracks_door_10", -120.8f, -19.0f, vehicleAllowed = false),     // 54
-        NavNode("barracks_west_b1", -118f, -6.2f, vehicleAllowed = false),        // 55
-        NavNode("barracks_door_9", -120.8f, 3.5f, vehicleAllowed = false),        // 56
-        NavNode("barracks_west_lane", -118f, 13.0f, vehicleAllowed = false),      // 57
-        NavNode("barracks_west_south", -118f, 28.5f, vehicleAllowed = false),     // 58
+        NavNode("barracks_south_annex", -86f, 29.8f, vehicleAllowed = false),     // 49
+        NavNode("barracks_door_7", -105f, 30.8f, vehicleAllowed = false),         // 50
+        NavNode("barracks_door_8", -67f, 30.8f, vehicleAllowed = false),          // 51
+        NavNode("west_spine_b78", -44f, 29.8f),                                   // 52
+        NavNode("barracks_west_north", -122.0f, -24.5f, vehicleAllowed = false),  // 53
+        NavNode("barracks_door_10", -124.2f, -19.0f, vehicleAllowed = false),     // 54
+        NavNode("barracks_west_b1", -122.0f, -6.2f, vehicleAllowed = false),      // 55
+        NavNode("barracks_door_9", -124.2f, 3.5f, vehicleAllowed = false),        // 56
+        NavNode("barracks_west_lane", -122.0f, 13.0f, vehicleAllowed = false),    // 57
+        NavNode("barracks_west_south", -122.0f, 29.8f, vehicleAllowed = false),   // 58
         // 59..64: Explicit West Perimeter Wall Portals (Mosque Z=18, Aquatic Z=84)
-        NavNode("barracks_west_mosque", -118f, 18.0f, vehicleAllowed = false),    // 59
+        NavNode("barracks_west_mosque", -122.0f, 18.0f, vehicleAllowed = false),  // 59
         NavNode("west_portal_mosque", -140f, 18.0f, vehicleAllowed = false),      // 60
-        NavNode("barracks_west_ave", -118f, 48.0f),                               // 61
+        NavNode("barracks_west_ave", -122.0f, 48.0f),                             // 61
         NavNode("training_nw_corner", -132.5f, 75.5f, vehicleAllowed = false),    // 62
         NavNode("west_portal_aquatic_e", -132.5f, 84.0f, vehicleAllowed = false), // 63
         NavNode("west_portal_aquatic", -140f, 84.0f, vehicleAllowed = false),     // 64
@@ -146,7 +146,7 @@ object BaseNavigationGraph {
         NavNode("maint_road_east", 86.0f, 24.0f),                                 // 75
         NavNode("maint_workshop_door", 102.0f, 22.0f, vehicleAllowed = false),    // 76
         NavNode("hospital_door", 64.0f, 62.0f, vehicleAllowed = false),           // 77
-        NavNode("canteen_door", 102.0f, 62.0f, vehicleAllowed = false),           // 78
+        NavNode("canteen_door", 108.0f, 61.5f, vehicleAllowed = false),           // 78
         NavNode("ballistic_gate", 70.0f, -56.0f, vehicleAllowed = false),         // 79
         // 80..92: Night Security Perimeter, Watchtower & Gate Pedestrian Corridors
         NavNode("central_gate_mid", 0f, 106f),                                    // 80
@@ -345,6 +345,89 @@ object BaseNavigationGraph {
         toZ: Float,
         colliders: List<AABB> = emptyList()
     ): List<Pair<Float, Float>> {
+        // Expanded Military Restaurant (base_canteen: cx=108, cz=70, W=44, D=22 -> X:86..130, Z:59..81)
+        // has ONE North doorway at (108, 59). Route indoor exits via clear row walkways -> central aisle -> door!
+        val startInCanteen = fromX in 86.2f..129.8f && fromZ in 59.1f..80.8f
+        val goalInCanteen = toX in 86.2f..129.8f && toZ in 59.1f..80.8f
+        if (startInCanteen && !goalInCanteen) {
+            // Exact clear horizontal walkways midway between table rows at world Z = 64.0, 67.8, 71.6
+            // and north wall (59.42) / serving counter (75.45): 1.45m clearance on both sides!
+            val rowWalkways = floatArrayOf(62.0f, 65.9f, 69.7f, 73.5f)
+            val bestAisleZ = rowWalkways.minBy { kotlin.math.abs(it - fromZ) }
+            val exitWaypoints = ArrayList<Pair<Float, Float>>(6)
+            if (kotlin.math.abs(fromX - 108.0f) > 2.2f) {
+                exitWaypoints.add(fromX to bestAisleZ)
+                exitWaypoints.add(108.0f to bestAisleZ)
+            }
+            exitWaypoints.add(108.0f to 60.4f)
+            exitWaypoints.add(108.0f to 56.8f)
+            exitWaypoints.addAll(computePedestrianRoute(108.0f, 56.8f, toX, toZ, colliders))
+            return exitWaypoints
+        }
+
+        // Swimming Pool compound is fully enclosed by a 2.0m security fence (X:-182..-152.8, Z:74..94)
+        // with ONE controlled East Gate at X=-152.8, Z=84.0 (Z:81.7..86.3). Route strictly via the deck & East Gate!
+        val startInPoolCompound = fromX in -182.6f..-152.5f && fromZ in 73.4f..94.6f
+        val goalInPoolCompound = toX in -182.6f..-152.5f && toZ in 73.4f..94.6f
+        if (startInPoolCompound && !goalInPoolCompound) {
+            val exitWaypoints = ArrayList<Pair<Float, Float>>(6)
+            val pool = WorldExpansionTownsBuilder.SWIMMING_POOL
+            val effectiveEdge = when {
+                fromX > pool.waterMaxX + 0.2f -> 3 // East deck
+                fromX < pool.waterMinX - 0.2f -> 2 // West deck
+                fromZ < pool.waterMinZ - 0.2f -> 0 // North deck
+                fromZ > pool.waterMaxZ + 0.2f -> 1 // South deck
+                else -> {
+                    // Inside water basin: match exact nearest-edge pushout used by resolveAllObstacles
+                    val dTop = kotlin.math.abs(fromZ - (pool.waterMinZ - 0.6f))
+                    val dBot = kotlin.math.abs(fromZ - (pool.waterMaxZ + 0.6f))
+                    val dLeft = kotlin.math.abs(fromX - (pool.waterMinX - 0.6f))
+                    val dRight = kotlin.math.abs(fromX - (pool.waterMaxX + 0.6f))
+                    when (minOf(dTop, dBot, dLeft, dRight)) {
+                        dTop -> 0
+                        dBot -> 1
+                        dLeft -> 2
+                        else -> 3
+                    }
+                }
+            }
+            when (effectiveEdge) {
+                0 -> { // North deck -> East corner -> East gate (avoids NW hut if far west)
+                    if (fromX < -176.2f) {
+                        exitWaypoints.add(-178.4f to 91.2f)
+                        exitWaypoints.add(-154.8f to 91.2f)
+                    } else {
+                        exitWaypoints.add(fromX.coerceIn(-175.5f, -155.2f) to 76.6f)
+                        exitWaypoints.add(-154.8f to 76.6f)
+                    }
+                }
+                1 -> { // South deck -> East corner -> East gate
+                    exitWaypoints.add(fromX.coerceIn(-175.5f, -155.2f) to 91.2f)
+                    exitWaypoints.add(-154.8f to 91.2f)
+                }
+                2 -> { // West deck -> South-West -> South deck -> East gate (clears NW hut)
+                    exitWaypoints.add(-178.4f to 91.2f)
+                    exitWaypoints.add(-154.8f to 91.2f)
+                }
+                else -> Unit // Already on East deck
+            }
+            exitWaypoints.add(-154.8f to 84.0f)
+            exitWaypoints.add(-151.0f to 84.0f)
+            val tail = computePedestrianRoute(-151.0f, 84.0f, toX, toZ, colliders)
+            exitWaypoints.addAll(tail)
+            return exitWaypoints
+        }
+        if (!startInPoolCompound && goalInPoolCompound) {
+            val approach = ArrayList(computePedestrianRoute(fromX, fromZ, -151.0f, 84.0f, colliders))
+            approach.add(-154.8f to 84.0f)
+            when {
+                toZ < 79.0f -> approach.add(-154.8f to 76.6f)
+                toZ > 89.0f -> approach.add(-154.8f to 91.4f)
+            }
+            approach.add(toX to toZ)
+            return approach
+        }
+
         val baseRoute = runDijkstra(
             fromX = fromX,
             fromZ = fromZ,
