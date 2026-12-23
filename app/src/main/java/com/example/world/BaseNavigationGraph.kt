@@ -348,7 +348,7 @@ object BaseNavigationGraph {
         colliders: List<AABB> = emptyList()
     ): List<Pair<Float, Float>> {
         // Expanded Military Restaurant (base_canteen: cx=108, cz=70, W=44, D=22 -> X:86..130, Z:59..81)
-        // has ONE North doorway at (108, 59). Route indoor exits via clear row walkways -> central aisle -> door!
+        // has ONE North doorway at (108, 59). Route indoor exits AND entries via clear walkways & open staff passage!
         val startInCanteen = fromX in 86.2f..129.8f && fromZ in 59.1f..80.8f
         val goalInCanteen = toX in 86.2f..129.8f && toZ in 59.1f..80.8f
         if (startInCanteen && !goalInCanteen) {
@@ -374,6 +374,44 @@ object BaseNavigationGraph {
             exitWaypoints.add(108.0f to 56.8f)
             exitWaypoints.addAll(computePedestrianRoute(108.0f, 56.8f, toX, toZ, colliders))
             return exitWaypoints
+        }
+        if (!startInCanteen && goalInCanteen) {
+            val enterWaypoints = ArrayList<Pair<Float, Float>>(10)
+            enterWaypoints.addAll(computePedestrianRoute(fromX, fromZ, 108.0f, 56.8f, colliders))
+            enterWaypoints.add(108.0f to 60.4f)
+            if (toZ >= 74.9f) {
+                // Kitchen stations behind the serving counter: enter via wide central aisle -> open passage at X = 90.4!
+                enterWaypoints.add(108.0f to 73.5f)
+                enterWaypoints.add(90.4f to 73.5f)
+                enterWaypoints.add(90.4f to 77.2f)
+                enterWaypoints.add(toX.coerceIn(89.2f, 126.5f) to 77.2f)
+            } else {
+                val rowWalkways = floatArrayOf(62.0f, 65.9f, 69.7f, 73.5f)
+                val bestAisleZ = rowWalkways.minBy { kotlin.math.abs(it - toZ) }
+                enterWaypoints.add(108.0f to bestAisleZ)
+                enterWaypoints.add(toX to bestAisleZ)
+            }
+            enterWaypoints.add(toX to toZ)
+            return enterWaypoints
+        }
+
+        // Military Hospital (medical_clinic: cx=64, cz=67, W=24, D=15 -> X:52..76, Z:59.5..74.5)
+        // has its unobstructed North doorway at (64.0, 59.5). Route hospital staff cleanly through the doorway!
+        val startInHospital = fromX in 52.2f..75.8f && fromZ in 59.6f..74.4f
+        val goalInHospital = toX in 52.2f..75.8f && toZ in 59.6f..74.4f
+        if (startInHospital && !goalInHospital) {
+            val exitWaypoints = ArrayList<Pair<Float, Float>>(6)
+            exitWaypoints.add(64.0f to 62.2f)
+            exitWaypoints.add(64.0f to 57.6f)
+            exitWaypoints.addAll(computePedestrianRoute(64.0f, 57.6f, toX, toZ, colliders))
+            return exitWaypoints
+        }
+        if (!startInHospital && goalInHospital) {
+            val enterWaypoints = ArrayList<Pair<Float, Float>>(6)
+            enterWaypoints.addAll(computePedestrianRoute(fromX, fromZ, 64.0f, 57.6f, colliders))
+            enterWaypoints.add(64.0f to 61.8f)
+            enterWaypoints.add(toX to toZ)
+            return enterWaypoints
         }
 
         // Swimming Pool compound is fully enclosed by a 2.0m security fence (X:-182..-152.8, Z:74..94)

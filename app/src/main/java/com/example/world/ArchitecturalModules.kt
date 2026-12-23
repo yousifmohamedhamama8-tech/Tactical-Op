@@ -519,67 +519,257 @@ object ArchitecturalModules {
         addRotatedCollider(colliders, cx, 0f, cz, width + 0.8f, topY, depth + 0.8f, yawDeg)
     }
 
+    data class WatchtowerSpec(
+        val id: String,
+        val cx: Float,
+        val cz: Float,
+        val yawDeg: Float,
+        val deckY: Float = WATCHTOWER_DECK_Y,
+        val midLandingY: Float = WATCHTOWER_MID_LANDING_Y
+    ) {
+        private fun toWorld(lx: Float, lz: Float): Pair<Float, Float> {
+            val rad = yawDeg * (PI / 180.0)
+            val cosA = cos(rad).toFloat()
+            val sinA = sin(rad).toFloat()
+            return (cx + lx * cosA + lz * sinA) to (cz - lx * sinA + lz * cosA)
+        }
+
+        val guardWorldPos: Pair<Float, Float> get() = toWorld(0f, 0.92f)
+        val hmgWorldPos: Pair<Float, Float> get() = toWorld(0f, 2.05f)
+        val stairBottomWorldPos: Pair<Float, Float> get() = toWorld(1.05f, -2.55f)
+        val midLandingEastWorldPos: Pair<Float, Float> get() = toWorld(1.05f, -7.25f)
+        val midLandingWestWorldPos: Pair<Float, Float> get() = toWorld(-1.05f, -7.25f)
+        val stairTopEntryWorldPos: Pair<Float, Float> get() = toWorld(-1.05f, -2.10f)
+        val deckCenterWorldPos: Pair<Float, Float> get() = toWorld(0f, 0f)
+    }
+
+    const val WATCHTOWER_DECK_Y = 5.20f
+    const val WATCHTOWER_MID_LANDING_Y = 2.60f
+    const val WATCHTOWER_ROOF_BASE_Y = 7.95f
+
     /**
-     * Elevated military security watchtower with reinforced legs, catwalk, railings,
-     * armored panoramic observation cabin, floodlights, and antenna.
+     * Authoritative 8 main perimeter watchtowers oriented so local +Z faces outward over the
+     * perimeter wall (HMG & Guard security arc) and local -Z faces inward (accessible switchback stairs).
+     */
+    val PERIMETER_WATCHTOWERS: List<WatchtowerSpec> = listOf(
+        WatchtowerSpec("wt_nw", -136f, -116f, yawDeg = 180f),
+        WatchtowerSpec("wt_ne", 136f, -116f, yawDeg = 180f),
+        WatchtowerSpec("wt_sw", -136f, 116f, yawDeg = 0f),
+        WatchtowerSpec("wt_se", 136f, 116f, yawDeg = 0f),
+        WatchtowerSpec("wt_north_mid", 0f, -116f, yawDeg = 180f),
+        WatchtowerSpec("wt_west_mid", -136f, 0f, yawDeg = -90f),
+        WatchtowerSpec("wt_east_mid", 136f, 0f, yawDeg = 90f),
+        WatchtowerSpec("wt_south_mid", -46f, 116f, yawDeg = 0f)
+    )
+
+    /**
+     * Complete Redesigned Military Security Watchtower (Part 9):
+     * - Sturdy 4-column structural base with diagonal bracing (open ground footprint, ZERO blocking solid box)
+     * - Player-accessible U-turn switchback steel staircase (Flight 1: Y=0->2.6m, Mid-Landing: Y=2.6m,
+     *   Flight 2: Y=2.6->5.2m) with actual 3D steps, handrails, and non-overlapping EnterableFloorZones
+     * - Elevated Armored Guard Platform (5.4m x 5.4m at Y = 5.2m, solid underside) with ballistic half-parapets
+     *   and height-filtered protective railings leaving the 1.9m top stair entry opening clear
+     * - Complete solid overhanging weatherproof military roof (6.4m x 6.4m, skipBottom = false), 4 floodlights,
+     *   comms mast, and red aviation beacon
+     * - Physically mounted Anti-Vehicle Heavy Machine Gun on bolted front parapet tripod pedestal with gun shield,
+     *   heavy barrel, muzzle brake, ammo box, and twin spade grips.
      */
     fun addWatchtower(
         mb: MeshBuilder,
         colliders: MutableList<AABB>,
         cx: Float,
         cz: Float,
-        yawDeg: Float = 0f
+        yawDeg: Float = 0f,
+        floorZones: MutableList<EnterableFloorZone>? = null
     ) {
-        val deckY = 7.4f
-        val cabinH = 2.9f
-        val legSpread = 1.95f
+        val deckY = WATCHTOWER_DECK_Y          // 5.20f
+        val midY = WATCHTOWER_MID_LANDING_Y    // 2.60f
+        val roofY = WATCHTOWER_ROOF_BASE_Y     // 7.95f
+        val legSpread = 2.35f
 
-        // Concrete base pad
-        mb.addBox(cx, 0f, cz, 5.2f, 0.45f, 5.2f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], yawDeg, 3f)
+        val rad = yawDeg * (PI / 180.0)
+        val cosA = cos(rad).toFloat()
+        val sinA = sin(rad).toFloat()
+        fun wx(lx: Float, lz: Float): Float = cx + lx * cosA + lz * sinA
+        fun wz(lx: Float, lz: Float): Float = cz - lx * sinA + lz * cosA
 
-        // 4 Reinforced concrete corner columns
-        val offsets = arrayOf(-legSpread to -legSpread, legSpread to -legSpread, -legSpread to legSpread, legSpread to legSpread)
-        for ((ox, oz) in offsets) {
-            mb.addBox(cx + ox, 0.45f, cz + oz, 0.46f, deckY - 0.45f, 0.46f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 2.5f)
+        // 1. Concrete Foundation Apron (flush walkable pad Y=0..0.06m covering tower legs & stair landing)
+        mb.addGroundQuad(wx(0f, -2.5f), 0.04f, wz(0f, -2.5f), 6.4f, 12.2f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], yawDeg, 4f)
+
+        // 2. Four Sturdy Reinforced Concrete/Steel Corner Columns (thin individual colliders only!)
+        val legOffsets = arrayOf(-legSpread to -legSpread, legSpread to -legSpread, -legSpread to legSpread, legSpread to legSpread)
+        for ((ox, oz) in legOffsets) {
+            val px = wx(ox, oz)
+            val pz = wz(ox, oz)
+            mb.addBox(px, 0f, pz, 0.54f, 0.42f, 0.54f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], yawDeg, 1.5f)
+            mb.addBox(px, 0.42f, pz, 0.40f, deckY - 0.72f, 0.40f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], yawDeg, 2.5f)
+            addRotatedCollider(colliders, px, 0f, pz, 0.44f, deckY - 0.15f, 0.44f, yawDeg)
         }
-        // Mid-tower concrete bracing ring & central stair core
-        mb.addBox(cx, 3.8f, cz, 4.3f, 0.32f, 4.3f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f, LodTier.DETAIL)
-        mb.addBox(cx, 0.45f, cz, 1.8f, deckY - 0.45f, 1.8f, MaterialType.CMU_BLOCK, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 3f)
+        // Perimeter steel cross-bracing beams at mid-height on West, East & South sides (leaves North stair bay wide open!)
+        mb.addBox(wx(0f, legSpread), midY - 0.12f, wz(0f, legSpread), 4.7f, 0.24f, 0.22f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, skipBottom = false)
+        mb.addBox(wx(-legSpread, 0f), midY - 0.12f, wz(-legSpread, 0f), 0.22f, 0.24f, 4.7f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, skipBottom = false)
+        mb.addBox(wx(legSpread, 0f), midY - 0.12f, wz(legSpread, 0f), 0.22f, 0.24f, 4.7f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, skipBottom = false)
 
-        // Cantilevered steel/concrete catwalk deck
-        mb.addBox(cx, deckY, cz, 6.2f, 0.34f, 6.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 3f)
+        // 3. Accessible U-Turn Switchback Steel Staircase (local -Z side, facing inward into base)
+        //    - Flight 1 (East): lx = +1.05, lz = -2.85 (Y=0.0) -> -6.45 (Y=2.60) — 12 solid 3D treads
+        //    - Mid-Landing:     lx in [-1.95..+1.95], lz in [-8.05..-6.45], Y = 2.60m + 2 support legs + railings
+        //    - Flight 2 (West): lx = -1.05, lz = -6.45 (Y=2.60) -> -2.70 (Y=5.20) — 12 solid 3D treads
+        val flightSteps = 12
+        for (i in 0 until flightSteps) {
+            val frac = (i + 0.5f) / flightSteps.toFloat()
+            val stepY1 = frac * midY
+            val stepZ1 = -2.85f - frac * 3.60f
+            mb.addBox(wx(1.05f, stepZ1), stepY1 - 0.12f, wz(1.05f, stepZ1), 1.56f, 0.14f, 0.34f, MaterialType.METAL_CORRUGATED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1.5f, LodTier.DETAIL, skipBottom = false)
+            // Flight 1 outer handrail posts
+            if (i % 3 == 0) {
+                mb.addBox(wx(1.82f, stepZ1), stepY1, wz(1.82f, stepZ1), 0.06f, 0.96f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+                mb.addBox(wx(0.28f, stepZ1), stepY1, wz(0.28f, stepZ1), 0.06f, 0.96f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+            }
+            val stepY2 = midY + frac * (deckY - midY)
+            val stepZ2 = -6.45f + frac * 3.75f
+            mb.addBox(wx(-1.05f, stepZ2), stepY2 - 0.12f, wz(-1.05f, stepZ2), 1.56f, 0.14f, 0.36f, MaterialType.METAL_CORRUGATED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1.5f, LodTier.DETAIL, skipBottom = false)
+            if (i % 3 == 0) {
+                mb.addBox(wx(-1.82f, stepZ2), stepY2, wz(-1.82f, stepZ2), 0.06f, 0.96f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+                mb.addBox(wx(-0.28f, stepZ2), stepY2, wz(-0.28f, stepZ2), 0.06f, 0.96f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+            }
+        }
+        // Mid-Landing platform slab (Y = 2.60m, solid underside) + 4 thin steel legs + perimeter guard rail
+        mb.addBox(wx(0f, -7.25f), midY - 0.22f, wz(0f, -7.25f), 3.90f, 0.22f, 1.66f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], yawDeg, 2.5f, skipBottom = false)
+        for (mlx in floatArrayOf(-1.80f, 1.80f)) {
+            for (mlz in floatArrayOf(-7.95f, -6.55f)) {
+                val lxW = wx(mlx, mlz)
+                val lzW = wz(mlx, mlz)
+                mb.addBox(lxW, 0f, lzW, 0.18f, midY - 0.22f, 0.18f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+            }
+        }
+        // Mid-Landing outer safety rails (rear -Z, West, East)
+        mb.addBox(wx(0f, -8.02f), midY + 0.95f, wz(0f, -8.02f), 3.90f, 0.08f, 0.08f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 2f, LodTier.DETAIL)
+        mb.addBox(wx(-1.90f, -7.25f), midY + 0.95f, wz(-1.90f, -7.25f), 0.08f, 0.08f, 1.62f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(1.90f, -7.25f), midY + 0.95f, wz(1.90f, -7.25f), 0.08f, 0.08f, 1.62f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+        for (postX in floatArrayOf(-1.88f, 0f, 1.88f)) {
+            mb.addBox(wx(postX, -8.02f), midY, wz(postX, -8.02f), 0.07f, 0.98f, 0.07f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL)
+        }
+        // Height-filtered rear safety rail collider on mid-landing (never blocks ground walking!)
+        addRotatedCollider(colliders, wx(0f, -8.12f), midY, wz(0f, -8.12f), 3.95f, 1.15f, 0.20f, yawDeg, blocksCamera = false)
 
-        // Perimeter catwalk safety railings (4 sides)
-        val railY = deckY + 1.15f
-        val rOff = 2.98f
-        mb.addBox(cx, railY, cz + rOff, 6.1f, 0.08f, 0.08f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(cx, railY, cz - rOff, 6.1f, 0.08f, 0.08f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(cx + rOff, railY, cz, 0.08f, 0.08f, 6.1f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(cx - rOff, railY, cz, 0.08f, 0.08f, 6.1f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
-        for ((ox, oz) in offsets) {
-            mb.addBox(cx + ox * 1.52f, deckY + 0.34f, cz + oz * 1.52f, 0.10f, 0.9f, 0.10f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+        // 4. Elevated Armored Guard Platform Deck (5.4m x 5.4m, top surface at Y = 5.20m, SOLID underside!)
+        mb.addBox(cx, deckY - 0.34f, cz, 5.50f, 0.34f, 5.50f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], yawDeg, 3f, skipBottom = false)
+        // Non-slip steel floor plating on guard deck
+        mb.addGroundQuad(cx, deckY + 0.015f, cz, 5.10f, 5.10f, MaterialType.CONCRETE_PAVED, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], yawDeg, 3f)
+
+        // 5. Armored Half-Parapets & Protective Safety Railings around Elevated Platform
+        //    (Leaves 1.90m wide stair entry opening on North edge lx in [-2.05..-0.15] completely clear!)
+        val parapetH = 1.04f
+        // Front (+Z outward) ballistic armor parapet
+        mb.addBox(wx(0f, 2.58f), deckY, wz(0f, 2.58f), 5.36f, parapetH, 0.24f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], yawDeg, 3f, skipBottom = false)
+        mb.addBox(wx(0f, 2.58f), deckY + parapetH, wz(0f, 2.58f), 5.44f, 0.08f, 0.30f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f, LodTier.DETAIL, skipBottom = false)
+        addRotatedCollider(colliders, wx(0f, 2.62f), deckY, wz(0f, 2.62f), 5.40f, 1.25f, 0.28f, yawDeg, blocksCamera = false)
+        // West (-X) ballistic parapet & safety rail
+        mb.addBox(wx(-2.58f, 0f), deckY, wz(-2.58f, 0f), 0.24f, parapetH, 5.36f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], yawDeg, 3f, skipBottom = false)
+        addRotatedCollider(colliders, wx(-2.62f, 0f), deckY, wz(-2.62f, 0f), 0.28f, 1.25f, 5.40f, yawDeg, blocksCamera = false)
+        // East (+X) ballistic parapet & safety rail
+        mb.addBox(wx(2.58f, 0f), deckY, wz(2.58f, 0f), 0.24f, parapetH, 5.36f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], yawDeg, 3f, skipBottom = false)
+        addRotatedCollider(colliders, wx(2.62f, 0f), deckY, wz(2.62f, 0f), 0.28f, 1.25f, 5.40f, yawDeg, blocksCamera = false)
+        // North (-Z) parapet + rail ONLY on East section lx in [-0.15..+2.65] (center lx=+1.25, width=2.80m)
+        mb.addBox(wx(1.25f, -2.58f), deckY, wz(1.25f, -2.58f), 2.80f, parapetH, 0.24f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], yawDeg, 2f, skipBottom = false)
+        addRotatedCollider(colliders, wx(1.25f, -2.62f), deckY, wz(1.25f, -2.62f), 2.80f, 1.25f, 0.28f, yawDeg, blocksCamera = false)
+        // Corner & upper roof support steel posts on elevated platform (Y = 5.20..7.95m, headroom = 2.75m!)
+        for ((ox, oz) in arrayOf(-2.48f to -2.48f, 2.48f to -2.48f, -2.48f to 2.48f, 2.48f to 2.48f)) {
+            mb.addBox(wx(ox, oz), deckY, wz(ox, oz), 0.24f, roofY - deckY, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 2f)
         }
 
-        // Armored Observation Cabin (lower armor wall + panoramic glass strip + upper fascia)
-        mb.addBox(cx, deckY + 0.34f, cz, 4.1f, 1.15f, 4.1f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 3f)
-        mb.addBox(cx, deckY + 1.49f, cz, 3.96f, 1.15f, 3.96f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 1.5f)
-        // Corner cabin mullions
-        for ((ox, oz) in offsets) {
-            mb.addBox(cx + ox * 1.02f, deckY + 1.49f, cz + oz * 1.02f, 0.24f, 1.25f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+        // 6. Complete Solid Overhanging Military Roof Canopy (6.4m x 6.4m, skipBottom = false on EVERY slab!)
+        mb.addBox(cx, roofY - 0.04f, cz, 6.20f, 0.06f, 6.20f, MaterialType.CONCRETE, 0.82f, 0.82f, 0.78f, yawDeg, 3f, skipBottom = false)
+        mb.addBox(cx, roofY, cz, 6.45f, 0.28f, 6.45f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 3f, skipBottom = false)
+        mb.addBox(cx, roofY + 0.28f, cz, 5.50f, 0.30f, 5.50f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_ROOF[0], Palette.HANGAR_ROOF[1], Palette.HANGAR_ROOF[2], yawDeg, 3f, skipBottom = false)
+        mb.addBox(cx, roofY + 0.58f, cz, 4.10f, 0.26f, 4.10f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 2f, skipBottom = false)
+        // Overhead warm guard-post ceiling lamp under solid soffit
+        mb.addBox(cx, roofY - 0.12f, cz, 1.35f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
+        // 4 Corner Perimeter Searchlights + Comms Mast & Red Aviation Beacon
+        for ((ox, oz) in arrayOf(-2.85f to -2.85f, 2.85f to -2.85f, -2.85f to 2.85f, 2.85f to 2.85f)) {
+            mb.addBox(wx(ox, oz), roofY - 0.18f, wz(ox, oz), 0.34f, 0.22f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_COOL[0], Palette.LAMP_COOL[1], Palette.LAMP_COOL[2], yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
         }
-        // Overhanging Roof Canopy
-        val roofY = deckY + 0.34f + cabinH - 0.25f
-        mb.addBox(cx, roofY, cz, 5.6f, 0.32f, 5.6f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_ROOF[0], Palette.HANGAR_ROOF[1], Palette.HANGAR_ROOF[2], 0f, 3f)
-        mb.addBox(cx, roofY + 0.32f, cz, 4.4f, 0.30f, 4.4f, MaterialType.METAL_CORRUGATED, Palette.HANGAR_ROOF[0], Palette.HANGAR_ROOF[1], Palette.HANGAR_ROOF[2], 0f, 3f)
+        mb.addCylinderY(wx(1.1f, -1.1f), roofY + 0.84f, wz(1.1f, -1.1f), 0.07f, 0.04f, 3.0f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], LodTier.DETAIL)
+        mb.addBox(wx(1.1f, -1.1f), roofY + 3.84f, wz(1.1f, -1.1f), 0.26f, 0.26f, 0.26f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
 
-        // 4 Corner Searchlights + Comms Mast & Red Beacon
-        for ((ox, oz) in offsets) {
-            mb.addBox(cx + ox * 1.32f, roofY - 0.14f, cz + oz * 1.32f, 0.34f, 0.24f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_COOL[0], Palette.LAMP_COOL[1], Palette.LAMP_COOL[2], 0f, 1f, LodTier.DETAIL)
+        // 7. Physically Mounted Anti-Vehicle Heavy Machine Gun (HMG) on Front Parapet Pedestal (lx = 0, lz = +2.05)
+        val pedX = wx(0f, 2.05f)
+        val pedZ = wz(0f, 2.05f)
+        // Heavy bolted steel pedestal column & base flange on deck
+        mb.addCylinderY(pedX, deckY, pedZ, 0.24f, 0.24f, 0.08f, 8, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+        mb.addCylinderY(pedX, deckY + 0.08f, pedZ, 0.10f, 0.09f, 1.14f, 8, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], LodTier.DETAIL)
+        // Cradle mount yoke & armored gun shield facing outward (+Z)
+        mb.addBox(wx(0f, 2.05f), deckY + 1.20f, wz(0f, 2.05f), 0.34f, 0.14f, 0.28f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(wx(0f, 2.26f), deckY + 1.06f, wz(0f, 2.26f), 0.92f, 0.64f, 0.08f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], yawDeg, 1.5f, LodTier.DETAIL, skipBottom = false)
+        // Heavy anti-vehicle receiver, top cover, cooling shroud, long barrel & perforated muzzle brake
+        mb.addBox(wx(0f, 2.02f), deckY + 1.32f, wz(0f, 2.02f), 0.20f, 0.22f, 0.88f, MaterialType.METAL_PAINTED, 0.14f, 0.16f, 0.18f, yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(wx(0f, 2.74f), deckY + 1.37f, wz(0f, 2.74f), 0.11f, 0.11f, 0.64f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(wx(0f, 3.24f), deckY + 1.39f, wz(0f, 3.24f), 0.07f, 0.07f, 0.62f, MaterialType.METAL_PAINTED, 0.12f, 0.14f, 0.16f, yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(wx(0f, 3.58f), deckY + 1.37f, wz(0f, 3.58f), 0.13f, 0.11f, 0.16f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
+        // Side-mounted olive ammunition box & twin rear spade grips
+        mb.addBox(wx(-0.24f, 2.04f), deckY + 1.24f, wz(-0.24f, 2.04f), 0.22f, 0.24f, 0.34f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], yawDeg, 1f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(wx(-0.12f, 1.54f), deckY + 1.34f, wz(-0.12f, 1.54f), 0.05f, 0.18f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+        mb.addBox(wx(0.12f, 1.54f), deckY + 1.34f, wz(0.12f, 1.54f), 0.05f, 0.18f, 0.06f, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], yawDeg, 1f, LodTier.DETAIL)
+
+        // 8. Register Non-Overlapping Walkable Floor Zones for Seamless Player Climbing (Y = 0 -> 2.6 -> 5.2m!)
+        if (floorZones != null) {
+            // Flight 1 (East: lz = -2.85 -> -6.45, Y = 0.0 -> 2.60) + East Mid-Landing (lz = -6.45..-8.05, Y = 2.60)
+            floorZones.add(
+                EnterableFloorZone(
+                    buildingName = "WATCHTOWER STAIRS",
+                    cx = wx(1.05f, -7.25f),
+                    cz = wz(1.05f, -7.25f),
+                    halfW = 0.90f,
+                    halfD = 0.80f,
+                    yawDeg = yawDeg,
+                    floorY = midY,
+                    rampDepth = 3.60f,
+                    frontRampHalfWidth = 0.90f,
+                    rampStartY = 0f
+                )
+            )
+            // West Mid-Landing connector (lx in [-1.95..+0.20], lz in [-8.05..-6.45], Y = 2.60)
+            floorZones.add(
+                EnterableFloorZone(
+                    buildingName = "WATCHTOWER LANDING",
+                    cx = wx(-0.95f, -7.25f),
+                    cz = wz(-0.95f, -7.25f),
+                    halfW = 1.10f,
+                    halfD = 0.80f,
+                    yawDeg = yawDeg,
+                    floorY = midY,
+                    rampDepth = 0f
+                )
+            )
+            // Flight 2 (West: lz = -6.45 -> -2.70, Y = 2.60 -> 5.20)
+            floorZones.add(
+                EnterableFloorZone(
+                    buildingName = "WATCHTOWER STAIRS",
+                    cx = wx(-1.05f, -2.55f),
+                    cz = wz(-1.05f, -2.55f),
+                    halfW = 0.90f,
+                    halfD = 0.15f,
+                    yawDeg = yawDeg + 180f,
+                    floorY = deckY,
+                    rampDepth = 3.75f,
+                    frontRampHalfWidth = 0.90f,
+                    rampStartY = midY
+                )
+            )
+            // Elevated Guard Platform Deck (5.4m x 5.4m, Y = 5.20m)
+            floorZones.add(
+                EnterableFloorZone(
+                    buildingName = "WATCHTOWER",
+                    cx = cx,
+                    cz = cz,
+                    halfW = 2.68f,
+                    halfD = 2.68f,
+                    yawDeg = yawDeg,
+                    floorY = deckY,
+                    rampDepth = 0f
+                )
+            )
         }
-        mb.addCylinderY(cx + 0.8f, roofY + 0.62f, cz - 0.8f, 0.08f, 0.04f, 3.2f, 6, MaterialType.METAL_PAINTED, Palette.STEEL_GALV[0], Palette.STEEL_GALV[1], Palette.STEEL_GALV[2], LodTier.DETAIL)
-        mb.addBox(cx + 0.8f, roofY + 3.82f, cz - 0.8f, 0.26f, 0.26f, 0.26f, MaterialType.EMISSIVE_LIGHT, Palette.BEACON_RED[0], Palette.BEACON_RED[1], Palette.BEACON_RED[2], 0f, 1f, LodTier.DETAIL)
-
-        colliders.add(AABB(cx - 2.6f, 0f, cz - 2.6f, cx + 2.6f, roofY + 0.6f, cz + 2.6f))
     }
 
     /**

@@ -134,11 +134,11 @@ class RootCauseRepairVerificationTest {
             FormationPhase.ALIGNED_FORMATION,
             formation.phase
         )
-        assertEquals("All 10 units must be released sequentially", 10, releaseTimes.size)
-        assertEquals("All 10 units must reach validated parade formation", 10, arrivalTimes.size)
+        assertEquals("All 8 military parade units must be released sequentially", 8, releaseTimes.size)
+        assertEquals("All 8 military parade units must reach validated parade formation", 8, arrivalTimes.size)
 
         // Verify strict ordering + real >= 3.0s delay AFTER previous unit physically completed arrival
-        val order = BaseUnitId.entries.sortedBy { UnitBarracksRegistry.assignmentFor(it).marchOrderIndex }
+        val order = UnitBarracksRegistry.eightUnitParadeOrder()
         for (idx in 1 until order.size) {
             val prevUnit = order[idx - 1]
             val nextUnit = order[idx]
@@ -151,15 +151,15 @@ class RootCauseRepairVerificationTest {
             )
         }
 
-        // Verify zero teleportation across entire 10-unit sequential march
+        // Verify zero teleportation across entire 8-unit sequential march
         assertTrue(
             "Single-frame movement exceeded physical walk limit (possible teleport): maxJump=$maxSingleFrameJump",
             maxSingleFrameJump <= 1.25f
         )
 
-        // Verify EVERY single unit passed real physical member-arrival validation (160/160 standing in formation)
-        assertEquals(160, mgr.soldiers.count { it.formationState == NpcFormationState.STANDING_FORMATION })
-        for (unit in BaseUnitId.entries) {
+        // Verify EVERY single military parade unit passed real physical member-arrival validation (138/138 standing in formation)
+        assertEquals(138, mgr.soldiers.count { it.formationState == NpcFormationState.STANDING_FORMATION })
+        for (unit in order) {
             val validation = formation.validateUnitOnParade(unit, mgr.soldiers)
             assertTrue("Unit $unit must pass full member formation validation", validation.isValid)
         }

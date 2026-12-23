@@ -78,6 +78,7 @@ class DailyMilitaryLifecycleCoordinator {
     private val visitedStatesHistory = ArrayList<DailyMilitaryLifecycleState>(32)
     private var trainingSyncHoldSec: Float = 0f
     private var hasStartedDayOnce: Boolean = false
+    private var lastObservedWorldHour: Float = -1f
 
     fun visitedStatesSnapshot(): List<DailyMilitaryLifecycleState> = visitedStatesHistory.toList()
 
@@ -108,6 +109,7 @@ class DailyMilitaryLifecycleCoordinator {
         trainingSyncHoldSec = 0f
         eveningReturnTriggeredAtSecondsRemaining = -1f
         hasStartedDayOnce = false
+        lastObservedWorldHour = -1f
         visitedStatesHistory.clear()
         state = DailyMilitaryLifecycleState.NextDay
     }
@@ -149,6 +151,13 @@ class DailyMilitaryLifecycleCoordinator {
         lunchRoutine.synchronizedPrimaryDiningMode = true
 
         val h = ((worldTimeHours % 24f) + 24f) % 24f
+        val prevHour = lastObservedWorldHour
+        lastObservedWorldHour = h
+        val manualJumpBackwardToMorning = prevHour >= WorldTimeController.MIDDAY_DEPARTURE_HOUR &&
+            h >= WorldTimeController.DAY_START_HOUR &&
+            h < WorldTimeController.MIDDAY_DEPARTURE_HOUR &&
+            (prevHour - h) > 0.5f
+
         val secsToEvening = WorldTimeController.secondsUntilEveningSleep(h, gameMinutesPerRealSecond)
         val withinEveningLead = WorldTimeController.isWithinEveningReturnLeadWindow(
             hours = h,
@@ -173,6 +182,49 @@ class DailyMilitaryLifecycleCoordinator {
             lunchRoutine.abortDiningForEveningReturn(soldiers)
             nightlyRoutine.beginCoordinatedBarracksReturn(soldiers, colliders)
             transitionTo(DailyMilitaryLifecycleState.ReturningToBarracks)
+            return
+        }
+
+        // === PART 2: MANUAL BACKWARD TIME JUMP RECONCILIATION (Afternoon/Evening -> Morning) ===
+        // Exclude Sleeping so normal overnight wrap (Sleeping -> 06:00) naturally completes the day and increments counters.
+        if (manualJumpBackwardToMorning &&
+            !isCoordinatedMorningActive() &&
+            state != DailyMilitaryLifecycleState.NextDay &&
+            state != DailyMilitaryLifecycleState.Sleeping
+        ) {
+            dailyLife?.trainingStartAuthorized = false
+            dailyLife?.externalTrainingActiveOverride = false
+            dailyLife?.suppressAutonomousPrimaryActivities = false
+            lunchRoutine.abortDiningForEveningReturn(soldiers)
+            if (nightlyRoutine.phase != NightRoutinePhase.DAYTIME) {
+                nightlyRoutine.triggerMorningWakeUp(soldiers, colliders)
+            }
+            morningFormation.abortForEveningReturn(soldiers)
+            morningFormation.notifyNewDay(currentDayNumber)
+            transitionTo(DailyMilitaryLifecycleState.NextDay)
+        }
+
+        // === PART 2: AUTOMATIC MIDDAY DISMISSAL & MANUAL TIME-CHANGE RECONCILIATION ===
+        // Whether time advances naturally to midday (11:30+) OR the player manually sets time to Midday/Afternoon
+        // in Settings while squads are still gathering, marching, or standing in morning parade:
+        // AUTOMATICALLY dismiss all 8 squads sequentially 1..8 WITHOUT pressing the manual dismissal button!
+        val isPreDepartureMorningState = state == DailyMilitaryLifecycleState.NextDay ||
+            state == DailyMilitaryLifecycleState.GatheringOutsideBarracks ||
+            state == DailyMilitaryLifecycleState.WaitingForAllSquads ||
+            state == DailyMilitaryLifecycleState.MovingToParadeGround ||
+            state == DailyMilitaryLifecycleState.MorningFormation ||
+            state == DailyMilitaryLifecycleState.WaitingForMidday
+        if (isMorningOrDaytime && h >= WorldTimeController.MIDDAY_DEPARTURE_HOUR && isPreDepartureMorningState) {
+            hasStartedDayOnce = true
+            trainingSyncHoldSec = 0f
+            if (nightlyRoutine.phase != NightRoutinePhase.DAYTIME) {
+                nightlyRoutine.triggerMorningWakeUp(soldiers, colliders)
+            }
+            morningFormation.releaseMiddayDeparture(soldiers, colliders, forceFromAnyPhase = true)
+            dailyLife?.externalTrainingActiveOverride = true
+            dailyLife?.trainingStartAuthorized = false
+            dailyLife?.suppressAutonomousPrimaryActivities = false
+            transitionTo(DailyMilitaryLifecycleState.MovingToTraining)
             return
         }
 

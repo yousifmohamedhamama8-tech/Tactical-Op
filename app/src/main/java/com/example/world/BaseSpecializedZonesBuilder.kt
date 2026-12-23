@@ -125,10 +125,10 @@ object BaseSpecializedZonesBuilder {
         for (sx in floatArrayOf(-3.6f, 3.6f)) {
             mb.addBox(armX + sx, 0.18f, armZ - 0.1f, 0.24f, 3.0f, 3.5f, MaterialType.CMU_BLOCK, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 2f)
         }
-        mb.addBox(armX, 3.18f, armZ + 0.15f, 8.0f, 0.26f, 4.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        mb.addBox(armX, 3.18f, armZ + 0.15f, 8.0f, 0.26f, 4.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, skipBottom = false)
         // Yellow tactical armory header stripe & illuminated overhead strip
         mb.addBox(armX, 3.02f, armZ + 2.38f, 6.2f, 0.22f, 0.12f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(armX, 3.06f, armZ + 0.55f, 4.8f, 0.08f, 0.20f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(armX, 3.06f, armZ + 0.55f, 4.8f, 0.08f, 0.20f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL, skipBottom = false)
         // Handover Counter Desk along front edge (open standing walkway at Z = -16.8..-17.5)
         mb.addBox(armX, 0.18f, armZ + 1.05f, 6.2f, 0.96f, 0.68f, MaterialType.METAL_PAINTED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2.5f)
         mb.addBox(armX, 1.14f, armZ + 1.05f, 6.4f, 0.08f, 0.82f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 2f, LodTier.DETAIL)
@@ -159,10 +159,10 @@ object BaseSpecializedZonesBuilder {
         }
 
         // Upgraded Permanent Pitched Shade Pavilion & Benches in north barracks courtyard
-        mb.addBox(-86f, 2.75f, -10f, 8.2f, 0.20f, 5.2f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(-86f, 2.95f, -10f, 7.2f, 0.24f, 4.0f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(-86f, 3.19f, -10f, 6.2f, 0.20f, 2.4f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(-86f, 2.68f, -10f, 2.6f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(-86f, 2.75f, -10f, 8.2f, 0.20f, 5.2f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(-86f, 2.95f, -10f, 7.2f, 0.24f, 4.0f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 2f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(-86f, 3.19f, -10f, 6.2f, 0.20f, 2.4f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(-86f, 2.68f, -10f, 2.6f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL, skipBottom = false)
         for (px in floatArrayOf(-89.4f, -82.6f)) {
             for (pz in floatArrayOf(-12.1f, -7.9f)) {
                 mb.addBox(px, 0f, pz, 0.24f, 2.75f, 0.24f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
@@ -776,34 +776,34 @@ object BaseSpecializedZonesBuilder {
         // outdoor dining terrace pavilions flanking the wide unobstructed entrance aisle!
         // =========================================================================
         val cantRoofBaseY = 4.92f
-        // Overhanging perimeter eaves & olive fascia cornice wrapping the full 44m x 22m hall
-        mb.addBox(108f, cantRoofBaseY, 70f, 45.6f, 0.30f, 23.6f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 5f)
+        // Overhanging perimeter eaves & olive fascia cornice wrapping the full 44m x 22m hall (solid underside)
+        mb.addBox(108f, cantRoofBaseY, 70f, 45.6f, 0.30f, 23.6f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 5f, skipBottom = false)
         // Stepped pitched architectural roof tiers covering the entire dining hall & kitchen
-        mb.addBox(108f, cantRoofBaseY + 0.30f, 70f, 44.2f, 0.42f, 20.4f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 5f)
-        mb.addBox(108f, cantRoofBaseY + 0.72f, 70f, 42.4f, 0.46f, 15.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 5f)
-        mb.addBox(108f, cantRoofBaseY + 1.18f, 70f, 39.6f, 0.44f, 9.6f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 4f)
+        mb.addBox(108f, cantRoofBaseY + 0.30f, 70f, 44.2f, 0.42f, 20.4f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 5f, skipBottom = false)
+        mb.addBox(108f, cantRoofBaseY + 0.72f, 70f, 42.4f, 0.46f, 15.6f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 5f, skipBottom = false)
+        mb.addBox(108f, cantRoofBaseY + 1.18f, 70f, 39.6f, 0.44f, 9.6f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 4f, skipBottom = false)
         // Central raised clerestory skylight ridge & weatherproof cap (brings natural light & crisp silhouette)
         mb.addBox(108f, cantRoofBaseY + 1.62f, 70f, 34.0f, 0.56f, 4.4f, MaterialType.GLASS, Palette.GLASS_TINT[0], Palette.GLASS_TINT[1], Palette.GLASS_TINT[2], 0f, 4f, LodTier.DETAIL)
-        mb.addBox(108f, cantRoofBaseY + 2.18f, 70f, 35.2f, 0.24f, 5.2f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 4f)
+        mb.addBox(108f, cantRoofBaseY + 2.18f, 70f, 35.2f, 0.24f, 5.2f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 4f, skipBottom = false)
         // Exterior architectural facade pilasters along North & South walls (strictly flush with outer walls, zero path obstruction)
         for (pilX in floatArrayOf(86.4f, 95.0f, 103.4f, 112.6f, 121.0f, 129.6f)) {
             mb.addBox(pilX, 0.20f, 58.85f, 0.46f, 4.72f, 0.34f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f, LodTier.DETAIL)
             mb.addBox(pilX, 0.20f, 81.15f, 0.46f, 4.72f, 0.34f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f, LodTier.DETAIL)
         }
         // Entrance portico sign band & overhead warm welcoming light over main doorway (X = 108, Z = 58.6)
-        mb.addBox(108f, 3.85f, 58.45f, 6.8f, 0.62f, 0.24f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(108f, 3.68f, 57.6f, 3.6f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(108f, 3.85f, 58.45f, 6.8f, 0.62f, 0.24f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(108f, 3.68f, 57.6f, 3.6f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL, skipBottom = false)
 
         // Permanent Covered Outdoor Mess Terrace Pavilions flanking Canteen entrance (clear of central entry aisle X=108)
         for (px in floatArrayOf(96f, 120f)) {
             // Paved terrace pad
             mb.addGroundQuad(px, 0.055f, 56.6f, 7.2f, 4.6f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 2f)
-            // Permanent pitched terrace roof & fascia overhang
-            mb.addBox(px, 3.28f, 56.6f, 7.6f, 0.22f, 4.9f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
-            mb.addBox(px, 3.50f, 56.6f, 6.8f, 0.24f, 3.7f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 3f)
-            mb.addBox(px, 3.74f, 56.6f, 5.8f, 0.18f, 2.0f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f)
+            // Permanent pitched terrace roof & fascia overhang (solid underside!)
+            mb.addBox(px, 3.28f, 56.6f, 7.6f, 0.22f, 4.9f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, skipBottom = false)
+            mb.addBox(px, 3.50f, 56.6f, 6.8f, 0.24f, 3.7f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 3f, skipBottom = false)
+            mb.addBox(px, 3.74f, 56.6f, 5.8f, 0.18f, 2.0f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 2f, skipBottom = false)
             // Overhead warm terrace light
-            mb.addBox(px, 3.20f, 56.6f, 2.6f, 0.08f, 0.32f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(px, 3.20f, 56.6f, 2.6f, 0.08f, 0.32f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL, skipBottom = false)
             // 4 sturdy perimeter columns strictly at outer corners outside seating & walkways
             for (cxOff in floatArrayOf(-3.35f, 3.35f)) {
                 for (czOff in floatArrayOf(-2.05f, 2.05f)) {

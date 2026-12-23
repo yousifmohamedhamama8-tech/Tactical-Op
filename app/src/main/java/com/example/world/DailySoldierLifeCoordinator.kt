@@ -275,11 +275,18 @@ class DailySoldierLifeCoordinator {
             totalSoldiersInTraining = 0
         }
 
+        // Parts 6 & 7: Kitchen (11) & Hospital (11) staff work actively inside the Restaurant Kitchen
+        // and Military Hospital throughout ALL daytime working hours (including morning parade & dining!),
+        // automatically stopping and returning to barracks_8 & barracks_7 when evening return begins.
+        if (newPhase != DailyRoutinePhase.NIGHT_BARRACKS) {
+            updateKitchenAndHospitalStaff(stepDt, soldiers, staticColliders, doors, vehicles)
+        }
+
         if (suppressAutonomousPrimaryActivities) {
             activePrayerParticipantsCount = 0
             activeRestingSoldiersCount = 0
-            // While coordinated dining or evening return is active, keep support workplaces updated when idle
-            updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true)
+            // While coordinated dining or evening return is active, keep remaining support workplaces updated when idle
+            updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true, includeKitchenAndMedical = false)
             return
         }
 
@@ -313,7 +320,7 @@ class DailySoldierLifeCoordinator {
             } else {
                 // While lunch waves rotate (11:45..13:30), keep support units not currently dining active at posts
                 activeRestingSoldiersCount = 0
-                updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true)
+                updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true, includeKitchenAndMedical = false)
             }
             return
         } else {
@@ -323,7 +330,7 @@ class DailySoldierLifeCoordinator {
         if (newPhase != DailyRoutinePhase.MIDDAY_TRAINING) {
             // During evening duties (18:00..21:00) keep support staff smoothly at their workplaces
             if (newPhase == DailyRoutinePhase.EVENING_DUTIES) {
-                updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = false)
+                updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = false, includeKitchenAndMedical = false)
             }
             return
         }
@@ -512,11 +519,81 @@ class DailySoldierLifeCoordinator {
             }
         }
 
-        // Drive the 5 Support Units at their assigned workplaces (and Unit 9 daytime rest at Barracks 9)
-        updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true)
+        // Drive the remaining Support Units at their assigned workplaces (and Unit 9 daytime rest at Barracks 9)
+        updateSupportWorkplaces(stepDt, soldiers, staticColliders, doors, vehicles, allowNightSecurityRest = true, includeKitchenAndMedical = false)
 
         activeTrainingGroupCounts = counts
         totalSoldiersInTraining = inTraining
+    }
+
+    /**
+     * Parts 6 & 7: Dedicated active daytime routine for Kitchen (11) & Hospital (11) staff.
+     * Leaves barracks_8 & barracks_7 in the morning, walks via pedestrian routes through auto-opening
+     * restaurant & hospital doors to their assigned interior workstations, and performs active cooking,
+     * food prep, serving, cleaning, and medical examination/supervision animations throughout working hours.
+     */
+    private fun updateKitchenAndHospitalStaff(
+        stepDt: Float,
+        soldiers: List<NpcSoldier>,
+        staticColliders: List<AABB>,
+        doors: List<InteractiveDoor>,
+        vehicles: List<DrivableVehicle>
+    ) {
+        for (s in soldiers) {
+            if (s.unitId != BaseUnitId.KITCHEN && s.unitId != BaseUnitId.MEDICAL) continue
+            if (s.formationState != NpcFormationState.NORMAL_DUTY) continue
+            if (s.lunchState != NpcLunchState.NORMAL_DUTY) continue
+            if (s.nightState != NpcNightState.DAYTIME_NORMAL) continue
+            if (s.transportState != PassengerTransportState.NONE) continue
+
+            s.isDrivenByDailyLife = true
+            s.hasActiveWeapon = false
+            s.scheduleState = SequentialFormationState.TRAINING_ACTIVE
+
+            // Automatically open the facility entrance door as staff approach or enter!
+            if (s.unitId == BaseUnitId.KITCHEN) {
+                BaseNavigationGraph.ensureDoorOpenForPassage(s, "base_canteen", doors, triggerRadius = 8.5f)
+            } else {
+                BaseNavigationGraph.ensureDoorOpenForPassage(s, "medical_clinic", doors, triggerRadius = 8.5f)
+            }
+
+            val dist = hypot(s.homeX - s.x, s.homeZ - s.z)
+            if (dist > 0.62f) {
+                walkWithPedestrianRouteAndCollision(
+                    s = s, targetX = s.homeX, targetZ = s.homeZ, moveSpeed = 2.38f, dt = stepDt,
+                    soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                    allowSwimmingPool = false,
+                    doorwayFunnelMode = dist < 3.5f
+                )
+            } else {
+                s.x = s.homeX
+                s.z = s.homeZ
+                s.routeQueue.clear()
+                s.y = BaseNavigationGraph.sampleWorldGroundY(s.x, s.z)
+                s.yawDeg = lerpAngleDeg(s.yawDeg, s.homeYawDeg, 1f - exp(-7f * stepDt))
+                s.isCurrentlyMoving = false
+                s.speedMps = 0f
+                val t = elapsedSec + s.phaseOffset
+                if (s.unitId == BaseUnitId.MEDICAL) {
+                    s.state = if (s.isUnitLeader) NpcState.SUPERVISING else NpcState.MEDICAL_EXAMINING
+                    if (s.isUnitLeader) applySupervisorPose(s.pose, t * 2f)
+                    else HumanoidPose.setMedicalExamine(s.pose, elapsedSec, s.phaseOffset)
+                } else {
+                    s.state = when (s.role) {
+                        NpcRole.KITCHEN_SERVING_STAFF -> NpcState.SERVING_COUNTER
+                        NpcRole.KITCHEN_CLEANING_STAFF -> NpcState.CLEANING_KITCHEN
+                        NpcRole.KITCHEN_PREP_STAFF -> NpcState.FOOD_PREP
+                        else -> NpcState.COOKING_STOVE
+                    }
+                    when (s.role) {
+                        NpcRole.KITCHEN_SERVING_STAFF -> HumanoidPose.setServingMeal(s.pose, elapsedSec, s.phaseOffset)
+                        NpcRole.KITCHEN_CLEANING_STAFF -> HumanoidPose.setCleaningCounter(s.pose, elapsedSec, s.phaseOffset)
+                        NpcRole.KITCHEN_PREP_STAFF -> HumanoidPose.setCookingPrep(s.pose, elapsedSec, s.phaseOffset)
+                        else -> HumanoidPose.setCookingStir(s.pose, elapsedSec, s.phaseOffset)
+                    }
+                }
+            }
+        }
     }
 
     private fun updateSupportWorkplaces(
@@ -525,10 +602,12 @@ class DailySoldierLifeCoordinator {
         staticColliders: List<AABB>,
         doors: List<InteractiveDoor>,
         vehicles: List<DrivableVehicle>,
-        allowNightSecurityRest: Boolean
+        allowNightSecurityRest: Boolean,
+        includeKitchenAndMedical: Boolean = true
     ) {
         for (s in soldiers) {
             if (s.unitId.isPrimaryTeam) continue
+            if (!includeKitchenAndMedical && (s.unitId == BaseUnitId.KITCHEN || s.unitId == BaseUnitId.MEDICAL)) continue
             if (s.formationState != NpcFormationState.NORMAL_DUTY) continue
             if (s.lunchState != NpcLunchState.NORMAL_DUTY) continue
             if (s.nightState != NpcNightState.DAYTIME_NORMAL) continue

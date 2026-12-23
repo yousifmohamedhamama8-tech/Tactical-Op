@@ -18,7 +18,7 @@ import kotlin.math.sin
 object BaseCoreZonesBuilder {
 
     // Exact Parade Ground & Command Platform architectural constants (JVM-verifiable)
-    const val MAINTENANCE_WHITE_LINE_CENTER_X = -29.0f
+    const val MAINTENANCE_WHITE_LINE_CENTER_X = -14.5f
     const val MAINTENANCE_WHITE_LINE_Z = 34.4f
     const val MAINTENANCE_WHITE_LINE_WIDTH = 9.0f
 
@@ -327,7 +327,10 @@ object BaseCoreZonesBuilder {
     /**
      * AREA B: Continuous Reinforced Perimeter Wall, 8 Watchtowers, Security Lights & Service Gates.
      */
-    fun buildPerimeterChunk(colliders: MutableList<AABB>): SectorRenderChunk {
+    fun buildPerimeterChunk(
+        colliders: MutableList<AABB>,
+        floorZones: MutableList<EnterableFloorZone>? = null
+    ): SectorRenderChunk {
         val mb = MeshBuilder("area_b_perimeter_security")
         val hw = BaseSectorsMetadata.BASE_HALF_W // 140
         val hd = BaseSectorsMetadata.BASE_HALF_D // 120
@@ -352,7 +355,7 @@ object BaseCoreZonesBuilder {
             mb.addBox(hw, 0f, pz, 1.4f, 6.4f, 1.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f)
             colliders.add(AABB(hw - 0.8f, 0f, pz - 0.7f, hw + 0.8f, 6.4f, pz + 0.7f))
         }
-        mb.addBox(hw, 5.8f, 48.0f, 1.5f, 0.75f, 12.8f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        mb.addBox(hw, 5.8f, 48.0f, 1.5f, 0.75f, 12.8f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, skipBottom = false)
         mb.addBox(hw + 0.78f, 6.0f, 48.0f, 0.10f, 0.36f, 8.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
         mb.addBox(hw - 0.78f, 6.0f, 48.0f, 0.10f, 0.36f, 8.8f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
         // Update 15 Dual-Lane Logistics Complex Security Portal Gantry (Z: 54.5..69.5, center divider island at Z = 62.0)
@@ -360,27 +363,17 @@ object BaseCoreZonesBuilder {
         colliders.add(AABB(hw - 0.8f, 0f, 68.9f, hw + 0.8f, 6.4f, 70.3f))
         mb.addBox(hw, 0f, 62.0f, 2.2f, 0.45f, 1.1f, MaterialType.CONCRETE, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
         colliders.add(AABB(hw - 1.1f, 0f, 61.4f, hw + 1.1f, 1.0f, 62.6f))
-        mb.addBox(hw, 5.8f, 61.8f, 1.5f, 0.75f, 16.2f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        mb.addBox(hw, 5.8f, 61.8f, 1.5f, 0.75f, 16.2f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, skipBottom = false)
         // Matching West Annex Internal Portal Archway at (-hw, 48) connecting seamlessly into West Annex & Mosque
         for (pz in floatArrayOf(42.2f, 53.8f)) {
             mb.addBox(-hw, 0f, pz, 1.4f, 6.4f, 1.2f, MaterialType.CONCRETE, Palette.CONCRETE_DARK[0], Palette.CONCRETE_DARK[1], Palette.CONCRETE_DARK[2], 0f, 2f)
             colliders.add(AABB(-hw - 0.8f, 0f, pz - 0.7f, -hw + 0.8f, 6.4f, pz + 0.7f))
         }
-        mb.addBox(-hw, 5.8f, 48.0f, 1.5f, 0.75f, 12.8f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
+        mb.addBox(-hw, 5.8f, 48.0f, 1.5f, 0.75f, 12.8f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, skipBottom = false)
 
-        // 8 Elevated Perimeter Watchtowers (4 corners + 4 mid-flanks)
-        val towerCoords = listOf(
-            -hw + 4f to -hd + 4f,
-            hw - 4f to -hd + 4f,
-            -hw + 4f to hd - 4f,
-            hw - 4f to hd - 4f,
-            0f to -hd + 4f,
-            -hw + 4f to 0f,
-            hw - 4f to 0f,
-            -46f to hd - 4f
-        )
-        for ((tx, tz) in towerCoords) {
-            ArchitecturalModules.addWatchtower(mb, colliders, tx, tz)
+        // 8 Redesigned Accessible Perimeter Watchtowers (Part 9: U-turn stairs, solid deck & roof, mounted anti-vehicle HMG)
+        for (spec in ArchitecturalModules.PERIMETER_WATCHTOWERS) {
+            ArchitecturalModules.addWatchtower(mb, colliders, spec.cx, spec.cz, spec.yawDeg, floorZones)
         }
 
         // Security Floodlight Poles ringing the inner patrol road
@@ -426,9 +419,10 @@ object BaseCoreZonesBuilder {
         mb.addGroundQuad(34f, 0.08f, 23f, 0.32f, 31f, MaterialType.MARKING_PAINT, Palette.MARKING_WHITE[0], Palette.MARKING_WHITE[1], Palette.MARKING_WHITE[2], 0f, 4f, LodTier.DETAIL)
 
         // Battalion formation drill lines & exact per-unit painted white front-rank alignment lines
-        // (Guarantees Maintenance Squad at (-29.0, 34.4) and all other 7 parade units stand squarely on their white line!)
-        for (assignment in UnitBarracksRegistry.ASSIGNMENTS.values) {
-            val lineW = (assignment.paradeHalfWidth * 2f + 0.60f).coerceAtLeast(8.8f)
+        // for all 8 parade units (Maintenance at (-14.5, 34.4), Ballistic at (0.0, 34.4), Night Security at (+14.5, 34.4))
+        for (unit in UnitBarracksRegistry.eightUnitParadeOrder()) {
+            val assignment = UnitBarracksRegistry.assignmentFor(unit)
+            val lineW = (assignment.paradeHalfWidth * 2f + 0.60f).coerceAtLeast(9.0f)
             mb.addGroundQuad(
                 assignment.paradeCenterX,
                 0.082f,
@@ -475,23 +469,25 @@ object BaseCoreZonesBuilder {
         mb.addBox(0f, 2.11f, 7.62f, 1.08f, 0.09f, 0.68f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 1f, LodTier.DETAIL)
         mb.addBox(0f, 1.62f, 7.92f, 0.42f, 0.42f, 0.04f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
 
-        // Permanent Pitched Military Pavilion Roof (overhang W=19.6m, D=5.8m, Y=4.28..5.65m)
-        // Underside soffit + primary steel fascia cornice
-        mb.addBox(0f, PARADE_PLATFORM_ROOF_BASE_Y, 6.2f, PARADE_PLATFORM_ROOF_WIDTH, 0.24f, PARADE_PLATFORM_ROOF_DEPTH, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 4f)
-        mb.addBox(0f, 4.46f, 6.2f, PARADE_PLATFORM_ROOF_WIDTH + 0.18f, 0.28f, PARADE_PLATFORM_ROOF_DEPTH + 0.18f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 4f)
+        // Permanent Pitched Military Pavilion Roof (overhang W=19.6m, D=5.8m, Y=4.28..5.68m)
+        // CRITICAL: skipBottom = false on ALL roof & soffit layers so the ceiling is 100% solid and weatherproof from below!
+        mb.addBox(0f, PARADE_PLATFORM_ROOF_BASE_Y, 6.2f, PARADE_PLATFORM_ROOF_WIDTH, 0.24f, PARADE_PLATFORM_ROOF_DEPTH, MaterialType.CONCRETE, Palette.CONCRETE_LIGHT[0], Palette.CONCRETE_LIGHT[1], Palette.CONCRETE_LIGHT[2], 0f, 4f, skipBottom = false)
+        // Finished interior ceiling soffit panel + perimeter olive steel fascia trim
+        mb.addBox(0f, PARADE_PLATFORM_ROOF_BASE_Y - 0.04f, 6.2f, PARADE_PLATFORM_ROOF_WIDTH - 0.30f, 0.06f, PARADE_PLATFORM_ROOF_DEPTH - 0.30f, MaterialType.CONCRETE, 0.86f, 0.85f, 0.82f, 0f, 4f, skipBottom = false)
+        mb.addBox(0f, 4.46f, 6.2f, PARADE_PLATFORM_ROOF_WIDTH + 0.22f, 0.30f, PARADE_PLATFORM_ROOF_DEPTH + 0.22f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 4f, skipBottom = false)
         // Stepped pitched architectural pavilion roof decks + crowned central ridge beam
-        mb.addBox(0f, 4.74f, 6.2f, 18.2f, 0.28f, 4.7f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 4f)
-        mb.addBox(0f, 5.02f, 6.2f, 16.4f, 0.28f, 3.4f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 4f)
-        mb.addBox(0f, 5.30f, 6.2f, 14.6f, 0.24f, 1.9f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f)
-        mb.addBox(0f, 5.54f, 6.2f, 14.2f, 0.14f, 0.52f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
+        mb.addBox(0f, 4.74f, 6.2f, 18.4f, 0.28f, 4.8f, MaterialType.METAL_CORRUGATED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 4f, skipBottom = false)
+        mb.addBox(0f, 5.02f, 6.2f, 16.6f, 0.28f, 3.5f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DRAB[0], Palette.OLIVE_DRAB[1], Palette.OLIVE_DRAB[2], 0f, 4f, skipBottom = false)
+        mb.addBox(0f, 5.30f, 6.2f, 14.8f, 0.24f, 2.0f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 3f, skipBottom = false)
+        mb.addBox(0f, 5.54f, 6.2f, 14.2f, 0.14f, 0.56f, MaterialType.METAL_PAINTED, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL, skipBottom = false)
         // Front central ceremonial command crest & gold trim band facing the Parade Ground
-        mb.addBox(0f, 4.52f, 9.20f, 18.6f, 0.08f, 0.06f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(0f, 4.92f, 9.16f, 3.8f, 0.72f, 0.16f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, LodTier.DETAIL)
-        mb.addBox(0f, 5.04f, 9.26f, 1.35f, 0.44f, 0.06f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL)
+        mb.addBox(0f, 4.52f, 9.22f, 18.8f, 0.08f, 0.06f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 2f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(0f, 4.92f, 9.18f, 3.8f, 0.72f, 0.16f, MaterialType.METAL_PAINTED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, LodTier.DETAIL, skipBottom = false)
+        mb.addBox(0f, 5.04f, 9.28f, 1.35f, 0.44f, 0.06f, MaterialType.MARKING_PAINT, Palette.MARKING_YELLOW[0], Palette.MARKING_YELLOW[1], Palette.MARKING_YELLOW[2], 0f, 1f, LodTier.DETAIL, skipBottom = false)
 
-        // Overhead warm LED ceiling lights mounted beneath the pavilion soffit (illuminating Commander & Bugler)
+        // Overhead warm LED ceiling lights mounted beneath the solid pavilion soffit (illuminating Commander & Bugler)
         for (lx in floatArrayOf(-6.2f, -2.2f, 2.2f, 6.2f)) {
-            mb.addBox(lx, 4.20f, 6.2f, 1.9f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL)
+            mb.addBox(lx, 4.16f, 6.2f, 1.9f, 0.08f, 0.34f, MaterialType.EMISSIVE_LIGHT, Palette.LAMP_WARM[0], Palette.LAMP_WARM[1], Palette.LAMP_WARM[2], 0f, 1f, LodTier.DETAIL, skipBottom = false)
         }
 
         // Sturdy Perimeter Support Columns with concrete plinth bases & capitals (strictly outside all 3 stairways!)
@@ -554,8 +550,9 @@ object BaseCoreZonesBuilder {
         for ((px, pz) in PARADE_LIGHT_MAST_POSITIONS) {
             ArchitecturalModules.addStreetlight(mb, px, pz, if (px < 0) 90f else -90f, height = 9.5f)
         }
-        for (bx in -32..32 step 8) {
-            ArchitecturalModules.addBollard(mb, bx.toFloat(), 40.6f)
+        // Central southern decorative bollards only — leave SW (-38..-24) and SE (+24..+38) Parade Exit Corridors 100% open!
+        for (bx in floatArrayOf(-16f, -8f, 0f, 8f, 16f)) {
+            ArchitecturalModules.addBollard(mb, bx, 40.6f)
         }
 
         // === AREA C: MAIN ADMINISTRATION COMPLEX / HQ (X: -40..+40, Z: -38..-4) ===

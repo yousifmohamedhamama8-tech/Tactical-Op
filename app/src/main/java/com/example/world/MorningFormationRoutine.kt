@@ -250,6 +250,9 @@ object UnitBarracksRegistry {
             dutyDestX = -91.0f, dutyDestZ = 56.5f
         ),
         // === 5 SUPPORT UNITS (10 personnel + 1 commander each = 11) ===
+        // Row 3 on Parade Ground (Z = 34.4): Maintenance at X = -14.5 (exact white line!),
+        // Ballistic at X = 0.0, Night Security at X = +14.5 — leaves wide SW & SE Exit Corridors 100% open!
+        // Medical & Kitchen work directly in Hospital & Restaurant Kitchen during daytime (not in automatic morning parade).
         UnitBarracksAssignment(
             unit = BaseUnitId.MAINTENANCE,
             barracksId = "barracks_6",
@@ -260,7 +263,7 @@ object UnitBarracksRegistry {
             assemblyOriginX = -67f, assemblyOriginZ = -26.5f,
             assemblyFacingYawDeg = 90f,
             marchOrderIndex = 5,
-            paradeCenterX = -29.0f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            paradeCenterX = -14.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_MAINTENANCE,
             commanderUniform = SoldierAppearance.UNIT_MAINTENANCE_CMD,
             activityZoneId = "workplace_mechanical_workshop",
@@ -276,7 +279,7 @@ object UnitBarracksRegistry {
             assemblyOriginX = -105f, assemblyOriginZ = 31.1f,
             assemblyFacingYawDeg = 90f,
             marchOrderIndex = 8,
-            paradeCenterX = 14.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            paradeCenterX = -26.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_MEDICAL,
             commanderUniform = SoldierAppearance.UNIT_MEDICAL_CMD,
             activityZoneId = "workplace_military_hospital",
@@ -292,7 +295,7 @@ object UnitBarracksRegistry {
             assemblyOriginX = -67f, assemblyOriginZ = 31.1f,
             assemblyFacingYawDeg = 90f,
             marchOrderIndex = 9,
-            paradeCenterX = 29.0f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            paradeCenterX = 26.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_KITCHEN,
             commanderUniform = SoldierAppearance.UNIT_KITCHEN_CMD,
             activityZoneId = "workplace_restaurant_kitchen",
@@ -308,7 +311,7 @@ object UnitBarracksRegistry {
             assemblyOriginX = -122.6f, assemblyOriginZ = 3.5f,
             assemblyFacingYawDeg = 90f,
             marchOrderIndex = 7,
-            paradeCenterX = 0.0f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            paradeCenterX = 14.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_NIGHT_SECURITY,
             commanderUniform = SoldierAppearance.UNIT_NIGHT_SECURITY_CMD,
             activityZoneId = "workplace_security_barracks_day_rest",
@@ -324,7 +327,7 @@ object UnitBarracksRegistry {
             assemblyOriginX = -122.6f, assemblyOriginZ = -19.0f,
             assemblyFacingYawDeg = 90f,
             marchOrderIndex = 6,
-            paradeCenterX = -14.5f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
+            paradeCenterX = 0.0f, paradeFrontZ = 34.4f, paradeHalfWidth = 4.2f,
             unitUniform = SoldierAppearance.UNIT_BALLISTIC,
             commanderUniform = SoldierAppearance.UNIT_BALLISTIC_CMD,
             activityZoneId = "workplace_ballistic_facility",
@@ -528,6 +531,13 @@ class MorningFormationCoordinator {
      * on the Parade Ground after morning briefing until [releaseMiddayDeparture] is invoked at scheduled midday.
      */
     @Volatile var holdAtParadeUntilExternalRelease: Boolean = false
+    /**
+     * Authoritative 8-Squad Morning Parade mode (Parts 3, 6, 7):
+     * All 8 military squads (Infantry, Combat Divers, Shooting, Special Forces, Endurance,
+     * Maintenance, Ballistic Missile, Night Security = 138 personnel) attend morning parade,
+     * while Kitchen (11) & Hospital (11) staff immediately report to their facilities during working hours.
+     */
+    @Volatile var eightSquadParadeOnly: Boolean = true
     @Volatile var allPrimarySquadsAssembledAtBarracks: Boolean = false; private set
     @Volatile var allEightUnitsAssembledAtBarracks: Boolean = false; private set
     @Volatile var postAssemblyWaitElapsedSec: Float = 0f; private set
@@ -666,20 +676,45 @@ class MorningFormationCoordinator {
         startFreshMorningSequence(soldiers, colliders)
     }
 
-    fun releaseMiddayDeparture(soldiers: List<NpcSoldier>, colliders: List<AABB> = emptyList()) {
+    fun releaseMiddayDeparture(
+        soldiers: List<NpcSoldier>,
+        colliders: List<AABB> = emptyList(),
+        forceFromAnyPhase: Boolean = false
+    ) {
         if (isCommanderSummonActive) return
-        if (phase == FormationPhase.ALIGNED_FORMATION ||
+        if (phase == FormationPhase.DISPERSING) return // Idempotent: never re-trigger or duplicate dismissal!
+        val canRelease = forceFromAnyPhase ||
+            phase == FormationPhase.ALIGNED_FORMATION ||
             (phase == FormationPhase.GATHERING && isAllEightUnitsOnParade())
-        ) {
+        if (canRelease) {
             paradeWaitingForMidday = false
             sharedHoldCountdownActive = false
             isAutoDismissCountdownRunning = false
             subordinateCommanderState = SubordinateCommanderState.AT_GROUND_LEVEL
             morningCycleCompletedToday = true
             completedFormationCyclesCount++
+            if (forceFromAnyPhase && orderedActiveUnits.isEmpty()) {
+                orderedActiveUnits = activeParadeUnitOrder()
+            }
+            if (forceFromAnyPhase) {
+                val activeSet = activeParadeUnitOrder().toSet()
+                for (npc in soldiers) {
+                    if (npc.unitId in activeSet && npc.transportState == PassengerTransportState.NONE) {
+                        val dest = dutyDestinationFor(npc)
+                        if (hypot(dest.first - npc.x, dest.second - npc.z) > 3.0f &&
+                            npc.formationState == NpcFormationState.NORMAL_DUTY
+                        ) {
+                            npc.formationState = NpcFormationState.STANDING_FORMATION
+                        }
+                    }
+                }
+            }
             beginSequentialFormationDismissal(soldiers, colliders)
         }
     }
+
+    private fun activeParadeUnitOrder(): List<BaseUnitId> =
+        if (eightSquadParadeOnly) UnitBarracksRegistry.eightUnitParadeOrder() else UnitBarracksRegistry.orderedUnits()
 
     fun abortForEveningReturn(soldiers: List<NpcSoldier>) {
         if (isCommanderSummonActive) return
@@ -931,7 +966,6 @@ class MorningFormationCoordinator {
         }
         manualOverrideTimer = 0f
         assignedSlots.clear()
-        expectedCount = 0
         for (npc in soldiers) {
             npc.hasActiveWeapon = false
             if (npc.formationState != NpcFormationState.NORMAL_DUTY) {
@@ -944,6 +978,9 @@ class MorningFormationCoordinator {
         }
         if (phase != FormationPhase.INACTIVE) {
             beginSequentialFormationDismissal(soldiers)
+        } else {
+            presentCount = 0
+            expectedCount = 0
         }
     }
 
@@ -969,12 +1006,18 @@ class MorningFormationCoordinator {
     fun getAssignedSlotsSnapshot(): List<FormationSlot> = assignedSlots.values.toList()
 
     /**
-     * Update 16: ALL 160 organized military & support unit personnel participate in morning formation!
-     * (Excluded: boarded vehicle passengers only.)
+     * Authoritative Morning Parade participation check:
+     * - During automatic daily morning parade with [eightSquadParadeOnly] == true:
+     *   ALL 8 military squads (138 personnel) attend parade; Kitchen (11) & Medical (11) go directly to work.
+     * - During manual Commander Summon: any explicitly summoned unit participates (including Kitchen/Medical if summoned).
      */
     fun isFormationParticipant(npc: NpcSoldier): Boolean {
         if (npc.transportState != PassengerTransportState.NONE) return false
         if (npc.id == subordinateCommanderNpc.id) return false
+        if (isCommanderSummonActive) return true
+        if (eightSquadParadeOnly) {
+            return npc.unitId in UnitBarracksRegistry.eightUnitParadeOrder()
+        }
         return true
     }
 
@@ -1237,7 +1280,7 @@ class MorningFormationCoordinator {
             return
         }
 
-        // === AUTOMATIC DAILY MORNING FORMATION & STRICT 1..10 SEQUENTIAL DEPARTURE ===
+        // === AUTOMATIC DAILY MORNING FORMATION & STRICT SEQUENTIAL DEPARTURE ===
         if (isNightTime) {
             morningCycleCompletedToday = false
             if (phase != FormationPhase.INACTIVE && phase != FormationPhase.DISPERSING) {
@@ -1247,8 +1290,13 @@ class MorningFormationCoordinator {
                 for (u in BaseUnitId.entries) unitStates[u] = SequentialFormationState.INACTIVE
             }
         } else {
-            // Once a morning formation starts, NEVER abort mid-march when isMorningWindow closes at 08:15!
-            val shouldStart = (isMorningWindow && !morningCycleCompletedToday) || manualOverrideTimer > 0f
+            // When DailyMilitaryLifecycleCoordinator manages schedule (holdAtParadeUntilExternalRelease),
+            // it explicitly calls forceStartMorningAssembly / releaseMiddayDeparture so zero conflicting orders occur.
+            val shouldStart = if (holdAtParadeUntilExternalRelease) {
+                manualOverrideTimer > 0f
+            } else {
+                (isMorningWindow && !morningCycleCompletedToday) || manualOverrideTimer > 0f
+            }
             if (shouldStart && phase == FormationPhase.INACTIVE) {
                 startFreshMorningSequence(soldiers, colliders)
             }
@@ -1352,6 +1400,8 @@ class MorningFormationCoordinator {
                 npc.scheduleState = SequentialFormationState.ASSEMBLING_AT_BARRACKS
                 continue
             }
+            val assignForDoor = UnitBarracksRegistry.assignmentFor(u)
+            BaseNavigationGraph.ensureDoorOpenForPassage(npc, assignForDoor.barracksId, doors, triggerRadius = 6.5f)
             val reached = moveNpcSafelyWithRoute(
                 npc, colPos.first, colPos.second, BARRACKS_ASSEMBLY_SPEED_MPS,
                 clampedDt, soldiers, colliders, doors, vehicles, isMarching = true
@@ -1426,7 +1476,7 @@ class MorningFormationCoordinator {
             unitReleaseCadenceTimerSec = 0f
             validatedParadeUnits.clear()
             completedUnitsOnParadeCount = 0
-            orderedActiveUnits = UnitBarracksRegistry.orderedUnits().filter { u ->
+            orderedActiveUnits = activeParadeUnitOrder().filter { u ->
                 assignedSlots.values.any { it.unitId == u }
             }
 
@@ -1469,7 +1519,7 @@ class MorningFormationCoordinator {
         updateSubordinateCommanderPose(clampedDt, worldTime, speaking = false, descending = false)
 
         if (orderedActiveUnits.isEmpty()) {
-            orderedActiveUnits = UnitBarracksRegistry.orderedUnits().filter { u ->
+            orderedActiveUnits = activeParadeUnitOrder().filter { u ->
                 assignedSlots.values.any { it.unitId == u }
             }
         }
@@ -1742,7 +1792,7 @@ class MorningFormationCoordinator {
         }
 
         if (orderedActiveUnits.isEmpty()) {
-            orderedActiveUnits = UnitBarracksRegistry.orderedUnits()
+            orderedActiveUnits = activeParadeUnitOrder()
         }
         dismissalUnitElapsedSec += clampedDt
         val currentDismissUnit = orderedActiveUnits.getOrNull(activeDismissalUnitIndex)
@@ -1750,14 +1800,18 @@ class MorningFormationCoordinator {
 
         var currentDismissMembers = 0
         var currentDismissArrivedAtDest = 0
+        var totalActiveParadeMembers = 0
+        var remainingOnParadeOrDeparting = 0
 
         for (npc in soldiers) {
+            val uIdx = orderedActiveUnits.indexOf(npc.unitId)
+            if (uIdx >= 0) totalActiveParadeMembers++
             if (npc.formationState == NpcFormationState.NORMAL_DUTY) continue
             npc.hasActiveWeapon = false // Weapons only equip at Marksmanship Range once training starts!
-            val uIdx = orderedActiveUnits.indexOf(npc.unitId)
 
             // STRICT SEQUENTIAL DEPARTURE: Units k+1..10 remain cleanly in formation on parade ground!
             if (currentDismissUnit != null && uIdx > activeDismissalUnitIndex) {
+                if (uIdx >= 0) remainingOnParadeOrDeparting++
                 npc.formationState = NpcFormationState.STANDING_FORMATION
                 npc.scheduleState = SequentialFormationState.WAITING_FOR_DEPARTURE
                 unitStates[npc.unitId] = SequentialFormationState.WAITING_FOR_DEPARTURE
@@ -1783,6 +1837,7 @@ class MorningFormationCoordinator {
                     currentDismissArrivedAtDest++
                 }
             } else {
+                if (uIdx >= 0) remainingOnParadeOrDeparting++
                 npc.formationState = NpcFormationState.RETURNING_TO_DUTY
                 npc.scheduleState = SequentialFormationState.MARCHING_TO_TRAINING
                 if (npc.unitId == currentDismissUnit) {
@@ -1790,6 +1845,8 @@ class MorningFormationCoordinator {
                 }
             }
         }
+        expectedCount = totalActiveParadeMembers
+        presentCount = remainingOnParadeOrDeparting.coerceIn(0, totalActiveParadeMembers)
 
         // Real Arrival Validation: Wait until EVERY member of currentDismissUnit physically reaches its destination
         // (ZERO teleportation!) + mandatory 3.0s release delay before releasing the next unit.
@@ -1946,7 +2003,7 @@ class MorningFormationCoordinator {
         arrivalValidatedUnits.clear()
         departureOrderHistory.clear()
         if (orderedActiveUnits.isEmpty()) {
-            orderedActiveUnits = UnitBarracksRegistry.orderedUnits()
+            orderedActiveUnits = activeParadeUnitOrder()
         }
         val firstDismiss = orderedActiveUnits.firstOrNull()
         currentlyDismissingUnit = firstDismiss
@@ -1957,9 +2014,14 @@ class MorningFormationCoordinator {
                 SequentialFormationState.WAITING_FOR_DEPARTURE
             }
         }
+        var totalActive = 0
+        var activeRemaining = 0
         for (npc in soldiers) {
+            val inOrder = npc.unitId in orderedActiveUnits
+            if (inOrder) totalActive++
             npc.hasActiveWeapon = false
             if (npc.formationState != NpcFormationState.NORMAL_DUTY) {
+                if (inOrder) activeRemaining++
                 npc.routeQueue.clear()
                 if (firstDismiss == null || npc.unitId == firstDismiss) {
                     npc.formationState = NpcFormationState.RETURNING_TO_DUTY
@@ -1972,6 +2034,8 @@ class MorningFormationCoordinator {
                 }
             }
         }
+        expectedCount = totalActive
+        presentCount = activeRemaining.coerceIn(0, totalActive)
     }
 
     /**
@@ -2004,6 +2068,11 @@ class MorningFormationCoordinator {
         }
     }
 
+    /**
+     * Dedicated Parade ENTRANCE Corridor routing:
+     * Marching units enter strictly from the West Gateways (`Z = 16.4, 24.9, 31.8`) —
+     * completely separated from the South-West and South-East Parade Exit Corridors!
+     */
     private fun computeFrontParadeMarchRoute(
         fromX: Float,
         fromZ: Float,
@@ -2012,11 +2081,10 @@ class MorningFormationCoordinator {
         colliders: List<AABB> = emptyList()
     ): List<Pair<Float, Float>> {
         val out = ArrayList<Pair<Float, Float>>(8)
-        // Route strictly via BaseNavigationGraph pedestrian corridors into the nearest Parade Gateway (Z >= 16.4)
         val (gateX, gateZ) = when {
             fromX < -40f && slotZ <= 20.5f -> -37.5f to 16.4f
             fromX < -40f && slotZ <= 29.5f -> -37.5f to 24.9f
-            fromX < -40f -> -37.5f to 34.4f
+            fromX < -40f -> -37.5f to 31.8f
             slotX < -10f -> -36.5f to 41.2f
             slotX > 10f -> 36.5f to 41.2f
             else -> 0f to 41.2f
@@ -2036,6 +2104,12 @@ class MorningFormationCoordinator {
         return out
     }
 
+    /**
+     * Dedicated Parade EXIT Corridor routing (Part 1):
+     * Departing squads leave via wide, unobstructed South-West (`X = -30.5 -> (-37.5, 41.2)`)
+     * or South-East (`X = +30.5 -> (+37.5, 41.2)`) exit corridors using clear inter-row cross-aisles
+     * (`Z = 21.0, 30.2, 39.8`) so departing squads NEVER collide with standing units or entrance lanes!
+     */
     private fun computeFrontParadeExitRoute(
         fromX: Float,
         fromZ: Float,
@@ -2043,18 +2117,38 @@ class MorningFormationCoordinator {
         destZ: Float,
         colliders: List<AABB> = emptyList()
     ): List<Pair<Float, Float>> {
-        val out = ArrayList<Pair<Float, Float>>(8)
-        val clampedZ = fromZ.coerceIn(16.4f, 41.2f)
-        val (gateX, gateZ) = when {
-            destX < -42f && clampedZ < 36.0f -> -37.5f to clampedZ
-            destX > 42f && clampedZ < 36.0f -> 37.5f to clampedZ
-            else -> fromX.coerceIn(-36f, 36f) to 41.2f
-        }
-        out.add(gateX to gateZ)
-        val tail = BaseNavigationGraph.computePedestrianRoute(gateX, gateZ, destX, destZ, colliders)
-        for (wp in tail) {
-            if (!BaseNavigationGraph.isBehindParadePlatform(wp.first, wp.second)) {
-                out.add(wp)
+        val out = ArrayList<Pair<Float, Float>>(10)
+        val onParadeGround = fromX in -37.2f..37.2f && fromZ in 11.0f..40.8f
+        if (onParadeGround) {
+            val useWestExit = destX < 0f
+            val exitAvenueX = if (useWestExit) -30.5f else 30.5f
+            val portalX = if (useWestExit) -37.5f else 37.5f
+            val portalZ = 41.2f
+            val aisleZ = when {
+                fromZ < 20.5f -> 21.0f
+                fromZ < 29.8f -> 30.2f
+                else -> 39.8f
+            }
+            out.add(fromX to aisleZ)
+            if (kotlin.math.abs(fromX - exitAvenueX) > 1.2f) {
+                out.add(exitAvenueX to aisleZ)
+            }
+            if (aisleZ < 39.5f) {
+                out.add(exitAvenueX to 39.8f)
+            }
+            out.add(portalX to portalZ)
+            val tail = BaseNavigationGraph.computePedestrianRoute(portalX, portalZ, destX, destZ, colliders)
+            for (wp in tail) {
+                if (!BaseNavigationGraph.isBehindParadePlatform(wp.first, wp.second)) {
+                    out.add(wp)
+                }
+            }
+        } else {
+            val direct = BaseNavigationGraph.computePedestrianRoute(fromX, fromZ, destX, destZ, colliders)
+            for (wp in direct) {
+                if (!BaseNavigationGraph.isBehindParadePlatform(wp.first, wp.second)) {
+                    out.add(wp)
+                }
             }
         }
         val last = out.lastOrNull()

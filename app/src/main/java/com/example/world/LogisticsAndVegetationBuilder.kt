@@ -100,15 +100,16 @@ object LogisticsAndVegetationBuilder {
         addMilitaryForklift(mb, colliders, cx = 24.0f, cz = 68.5f, yawDeg = 180f)
         addMilitaryForklift(mb, colliders, cx = 44.5f, cz = 64.5f, yawDeg = -135f)
 
-        // Troop Transport Waiting Area Shelter Bench (West of Parade / East of Barracks at X = -33, Z = 36)
-        mb.addGroundQuad(-24f, 0.045f, 34f, 24f, 9f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 4f)
-        mb.addBox(-34f, 0.04f, 37.5f, 6.4f, 0.14f, 2.4f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 2f)
-        mb.addBox(-34f, 2.65f, 37.5f, 6.8f, 0.18f, 2.8f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f)
-        for (sx in floatArrayOf(-37.0f, -31.0f)) {
-            mb.addBox(sx, 0.16f, 38.4f, 0.18f, 2.5f, 0.18f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
+        // Troop Transport Waiting Area Shelter Bench (Relocated cleanly OFF the Central Parade Ground
+        // to the West Spine roadside bay at X = -51.5, Z = 43.0 — leaves the South-West Parade Exit Corridor 100% open!)
+        mb.addGroundQuad(-51.5f, 0.045f, 42.8f, 8.2f, 4.2f, MaterialType.CONCRETE_PAVED, Palette.PAVEMENT_SLAB[0], Palette.PAVEMENT_SLAB[1], Palette.PAVEMENT_SLAB[2], 0f, 3f)
+        mb.addBox(-51.5f, 0.04f, 43.0f, 6.4f, 0.14f, 2.4f, MaterialType.CONCRETE, Palette.CONCRETE_MID[0], Palette.CONCRETE_MID[1], Palette.CONCRETE_MID[2], 0f, 2f)
+        mb.addBox(-51.5f, 2.65f, 43.0f, 6.8f, 0.18f, 2.8f, MaterialType.METAL_CORRUGATED, Palette.OLIVE_DARK[0], Palette.OLIVE_DARK[1], Palette.OLIVE_DARK[2], 0f, 2f, skipBottom = false)
+        for (sx in floatArrayOf(-54.5f, -48.5f)) {
+            mb.addBox(sx, 0.16f, 43.9f, 0.18f, 2.5f, 0.18f, MaterialType.METAL_PAINTED, Palette.STEEL_DARK[0], Palette.STEEL_DARK[1], Palette.STEEL_DARK[2], 0f, 1f, LodTier.DETAIL)
         }
-        mb.addBox(-34f, 0.52f, 37.8f, 5.4f, 0.10f, 0.52f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
-        colliders.add(AABB(-37.5f, 0f, 36.2f, -30.5f, 2.8f, 38.8f))
+        mb.addBox(-51.5f, 0.52f, 43.3f, 5.4f, 0.10f, 0.52f, MaterialType.WOOD_TRAINING, Palette.WOOD_OBSTACLE[0], Palette.WOOD_OBSTACLE[1], Palette.WOOD_OBSTACLE[2], 0f, 1.5f, LodTier.DETAIL)
+        colliders.add(AABB(-55.0f, 0f, 41.7f, -48.0f, 2.8f, 44.3f))
 
         // =========================================================================
         // 2. PHASE 10 IMPROVED BASE LANDSCAPE, TREES, BUSH CLUSTERS & DESERT VEGETATION

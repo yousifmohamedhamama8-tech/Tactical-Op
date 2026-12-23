@@ -274,7 +274,7 @@ class MilitaryBaseRenderer(
         // 1. All 10 locked military base zones + Phase 09 Military Airfield (SEC-K)
         staticChunks.add(BaseCoreZonesBuilder.buildTerrainAndRoadsChunk())
         staticChunks.add(BaseCoreZonesBuilder.buildMainEntranceChunk(worldColliders))
-        staticChunks.add(BaseCoreZonesBuilder.buildPerimeterChunk(worldColliders))
+        staticChunks.add(BaseCoreZonesBuilder.buildPerimeterChunk(worldColliders, enterableFloorZones))
         staticChunks.add(BaseCoreZonesBuilder.buildHqAndParadeChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
         staticChunks.add(BaseSpecializedZonesBuilder.buildBarracksChunk(worldColliders, interactiveDoors, enterableFloorZones))
         staticChunks.add(BaseSpecializedZonesBuilder.buildVehicleGarageChunk(worldColliders, interactiveDoors, enterableFloorZones, interactiveStations))
@@ -1306,6 +1306,44 @@ class MilitaryBaseRenderer(
                 bugleProp = props.brassBugleProp,
                 holdingBugleAtLips = npcManager.morningBugler.holdingBugleAtLips,
                 carryingBugleAtSide = npcManager.morningBugler.carryingBugleAtSide
+            ).let { draws += it.first; tris += it.second }
+        }
+
+        // B1A-3. Part 9: Dedicated Watchtower Heavy Machine Gun (HMG) Guards on ALL Perimeter & Expanded Watchtowers
+        //        Kept strictly separate from npcManager.soldiers (preserves exact 160 organized unit personnel with zero duplicates!)
+        val wtGuardRig = props.soldierRigs[SoldierAppearance.UNIT_NIGHT_SECURITY]
+            ?: props.soldierRigs[SoldierAppearance.GUARD_HEAVY]
+            ?: props.playerRig
+        val wtGuardPose = HumanoidPose()
+        val allWatchtowerSpecs = com.example.world.ArchitecturalModules.PERIMETER_WATCHTOWERS +
+            com.example.world.BaseExpansionAndMosqueBuilder.EXPANDED_WATCHTOWERS.mapIndexed { i, (tx, tz) ->
+                com.example.world.ArchitecturalModules.WatchtowerSpec(
+                    id = "wt_exp_$i",
+                    cx = tx,
+                    cz = tz,
+                    yawDeg = if (tz < 0f) 180f else 0f
+                )
+            }
+        for ((idx, wtSpec) in allWatchtowerSpecs.withIndex()) {
+            val (gx, gz) = wtSpec.guardWorldPos
+            val distSq = (gx - controller.camPosX) * (gx - controller.camPosX) + (gz - controller.camPosZ) * (gz - controller.camPosZ)
+            if (distSq > 220f * 220f) continue
+            HumanoidPose.setMountedMachineGunGuard(wtGuardPose, elapsedSeconds, idx * 0.85f)
+            drawHumanoid(
+                rig = wtGuardRig,
+                rifleProp = props.fictionalRifleProp,
+                toolboxProp = null,
+                muzzleFlashProp = null,
+                x = gx,
+                y = wtSpec.deckY,
+                z = gz,
+                yawDeg = wtSpec.yawDeg,
+                pose = wtGuardPose,
+                holdingWeapon = false,
+                stowedOnBack = true,
+                carryingToolbox = false,
+                shadowPass = shadowPass,
+                useLod = distSq > 95f * 95f
             ).let { draws += it.first; tris += it.second }
         }
 

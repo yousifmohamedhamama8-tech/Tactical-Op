@@ -1241,6 +1241,27 @@ data class HumanoidPose(
             out.rightArmPitchDeg = -18f + breath * 1.2f
             out.rightArmRollDeg = -10f
         }
+
+        /**
+         * Dedicated Watchtower Security Guard manning the parapet-mounted anti-vehicle heavy machine gun:
+         * Wide braced combat stance behind the tripod pedestal, both hands firmly holding the twin spade grips,
+         * subtle periodic horizontal perimeter surveillance scanning and steady breathing.
+         */
+        fun setMountedMachineGunGuard(out: HumanoidPose, time: Float, phaseOffset: Float) {
+            val scan = sin(time * 0.65f + phaseOffset)
+            val breath = sin(time * 2.1f + phaseOffset * 0.7f)
+            out.bodyLayPitchDeg = 0f
+            out.pelvisOffsetY = -0.05f + breath * 0.006f
+            out.torsoPitchDeg = 9.5f + breath * 1.0f
+            out.headYawDeg = scan * 16.0f
+            out.headPitchDeg = 3.5f + sin(time * 0.45f + phaseOffset) * 2.5f
+            out.leftLegPitchDeg = -11f
+            out.rightLegPitchDeg = 13f
+            out.leftArmPitchDeg = -76f + breath * 1.2f
+            out.leftArmRollDeg = 14f
+            out.rightArmPitchDeg = -76f + breath * 1.2f
+            out.rightArmRollDeg = -14f
+        }
     }
 }
 

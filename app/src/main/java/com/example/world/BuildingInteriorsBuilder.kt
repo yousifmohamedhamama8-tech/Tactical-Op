@@ -56,7 +56,8 @@ data class EnterableFloorZone(
     val frontRampHalfWidth: Float = 3.1f,
     val hasSideRamps: Boolean = false,
     val sideRampDepth: Float = 2.0f,
-    val isOutdoorPlatform: Boolean = false
+    val isOutdoorPlatform: Boolean = false,
+    val rampStartY: Float = 0f
 ) {
     /**
      * Returns elevated floor Y if (px, pz) is inside the building/platform or smoothly ascending its entrance/flank steps.
@@ -75,9 +76,9 @@ data class EnterableFloorZone(
             return floorY
         }
         // Entrance stair ramp zone in front of door (+halfD .. +halfD + rampDepth)
-        if (kotlin.math.abs(lx) <= frontRampHalfWidth && lz > halfD && lz <= halfD + rampDepth) {
+        if (rampDepth > 0.01f && kotlin.math.abs(lx) <= frontRampHalfWidth && lz > halfD && lz <= halfD + rampDepth) {
             val t = 1f - ((lz - halfD) / rampDepth).coerceIn(0f, 1f)
-            return floorY * t
+            return rampStartY + (floorY - rampStartY) * t
         }
         // Optional left/right flank stair ramps (used by Central Parade Reviewing Stand!)
         if (hasSideRamps && kotlin.math.abs(lz) <= halfD - 0.15f) {

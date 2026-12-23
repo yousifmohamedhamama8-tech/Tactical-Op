@@ -250,17 +250,17 @@ class Update16SimulationTest {
                 SequentialFormationState.FORMATION_COMPLETE -> {
                     if (!sawFormationComplete) {
                         sawFormationComplete = true
-                        // Check 17: Validate EVERY single one of the 10 units on the parade ground!
-                        for (unit in BaseUnitId.entries) {
+                        // Check 17: Validate EVERY single one of the 8 military parade units on the parade ground!
+                        for (unit in UnitBarracksRegistry.eightUnitParadeOrder()) {
                             val validation = formation.validateUnitOnParade(unit, mgr.soldiers)
                             assertTrue(
                                 "Unit $unit failed parade validation: $validation",
                                 validation.isValid
                             )
                         }
-                        // Check 18: Zero cross-unit mixing & zero overlap across ALL 160 characters on parade!
+                        // Check 18: Zero cross-unit mixing & zero overlap across ALL 138 military parade personnel!
                         val onParade = mgr.soldiers.filter { it.formationState == NpcFormationState.STANDING_FORMATION }
-                        assertEquals("All 160 characters must stand in morning formation", 160, onParade.size)
+                        assertEquals("All 138 military parade personnel must stand in morning formation", 138, onParade.size)
                         for (i in onParade.indices) {
                             for (j in i + 1 until onParade.size) {
                                 val d = hypot(onParade[i].x - onParade[j].x, onParade[i].z - onParade[j].z)
@@ -297,9 +297,9 @@ class Update16SimulationTest {
         assertFalse("Zero outdoor formation soldiers may float or sink", anyFloating)
         assertFalse("Zero firearms may be carried during morning formation", anyWeaponInParade)
 
-        // Check 19-20: Exact arrival order 1..10 AND exact departure order 1..10!
-        assertEquals("Arrival order MUST be exact 1..10", UnitBarracksRegistry.orderedUnits(), formation.getArrivalOrderHistory())
-        assertEquals("Departure order MUST be exact 1..10", UnitBarracksRegistry.orderedUnits(), formation.getDepartureOrderHistory())
+        // Check 19-20: Exact arrival order 1..8 AND exact departure order 1..8 for the 8 military parade squads!
+        assertEquals("Arrival order MUST be exact 1..8", UnitBarracksRegistry.eightUnitParadeOrder(), formation.getArrivalOrderHistory())
+        assertEquals("Departure order MUST be exact 1..8", UnitBarracksRegistry.eightUnitParadeOrder(), formation.getDepartureOrderHistory())
     }
 
     // =========================================================================
@@ -446,7 +446,7 @@ class Update16SimulationTest {
         )
 
         val sleepingParticipants = mgr.soldiers.filter { night.isRoutineParticipant(it) }
-        assertEquals("145 routine participants must sleep in their own barracks", 145, sleepingParticipants.size)
+        assertEquals("149 routine participants (all non-Night-Security units) must sleep in their own barracks", 149, sleepingParticipants.size)
         for (s in sleepingParticipants) {
             assertNotNull("${s.id} must have an assigned bed", s.assignedBed)
             assertEquals("${s.id} must sleep strictly inside OWN barracks", s.assignedBarracksId, s.assignedBed!!.barracksId)

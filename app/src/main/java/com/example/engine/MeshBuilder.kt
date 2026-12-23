@@ -69,6 +69,8 @@ class FloatArrayList(initialCapacity: Int = 1024) {
         data[size++] = v
     }
 
+    operator fun get(index: Int): Float = data[index]
+
     fun toFloatBuffer(): FloatBuffer {
         val bb = ByteBuffer.allocateDirect(size * 4).order(ByteOrder.nativeOrder())
         val fb = bb.asFloatBuffer()
@@ -694,6 +696,29 @@ class MeshBuilder(val chunkName: String) {
                 yawDeg = yawDeg, uvMeters = 2f, lod = lod
             )
         }
+    }
+
+    internal fun countDownwardFacingVertices(
+        minX: Float, maxX: Float,
+        minY: Float, maxY: Float,
+        minZ: Float, maxZ: Float
+    ): Int {
+        var count = 0
+        for (acc in batches.values) {
+            val v = acc.vertices
+            var i = 0
+            while (i + VERTEX_FLOATS <= v.size) {
+                val px = v[i]
+                val py = v[i + 1]
+                val pz = v[i + 2]
+                val ny = v[i + 4]
+                if (ny < -0.9f && px in minX..maxX && py in minY..maxY && pz in minZ..maxZ) {
+                    count++
+                }
+                i += VERTEX_FLOATS
+            }
+        }
+        return count
     }
 
     fun buildAndUpload(): SectorRenderChunk {

@@ -317,13 +317,8 @@ class Phase06SimulationTest {
             assertTrue("Kitchen NPC ${staff.id} must return to own barracks bed at night", npcManager.nightlyRoutine.isRoutineParticipant(staff))
         }
         assertEquals(
-            "Medical Unit must keep 4 indoor 24/7 night-watch staff inside Military Hospital",
-            4,
-            hospitalStaff.count { npcManager.nightlyRoutine.isIndoorNightFacilityStaff(it) }
-        )
-        assertEquals(
-            "Off-shift Medical Unit personnel (7) must return to Barracks 7 at night",
-            7,
+            "All 11 Medical Unit personnel must return to Barracks 7 beds at evening",
+            11,
             hospitalStaff.count { npcManager.nightlyRoutine.isRoutineParticipant(it) }
         )
     }

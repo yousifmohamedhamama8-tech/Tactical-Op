@@ -718,7 +718,8 @@ class TpsController {
             activeStation = null
             playerX = pose[0].coerceIn(com.example.world.WorldExpansionTownsBuilder.WORLD_MIN_X, com.example.world.WorldExpansionTownsBuilder.WORLD_MAX_X)
             playerZ = pose[2].coerceIn(com.example.world.WorldExpansionTownsBuilder.WORLD_MIN_Z, com.example.world.WorldExpansionTownsBuilder.WORLD_MAX_Z)
-            playerY = sampleFloorY(playerX, playerZ, floorZones).coerceAtLeast(pose[1].coerceIn(0f, 12f))
+            val targetY = pose[1].coerceIn(0f, 12f)
+            playerY = sampleFloorY(playerX, playerZ, floorZones, targetY).coerceAtLeast(targetY)
             playerYawDeg = pose[3]
             cameraYawDeg = pose[3]
             cameraPitchDeg = 13.5f
@@ -821,7 +822,7 @@ class TpsController {
             isReloading = false
             playerX = sec.spawnX
             playerZ = sec.spawnZ
-            playerY = sampleFloorY(playerX, playerZ, floorZones)
+            playerY = sampleFloorY(playerX, playerZ, floorZones, 0f)
             verticalVelocity = 0f
             isGrounded = true
             posture = PlayerPosture.STANDING
@@ -1609,6 +1610,7 @@ class TpsController {
                 for (box in staticColliders) {
                     if (box.maxY < 0.35f) continue
                     if (playerY > box.maxY - 0.12f) continue
+                    if (playerY + 1.75f < box.minY) continue
                     if (box.pushOutCircleXZ(nextX, nextZ, playerRadius, pushScratch)) {
                         nextX = pushScratch[0]
                         nextZ = pushScratch[1]
@@ -1698,7 +1700,7 @@ class TpsController {
         lastTurnRateDeg += (instantTurnRate - lastTurnRateDeg) * (1f - exp(-10f * dt))
 
         // 3. Floor / Interior Stair / Parade Platform Elevation & Vertical Jump Physics
-        val groundY = sampleFloorY(playerX, playerZ, floorZones)
+        val groundY = sampleFloorY(playerX, playerZ, floorZones, playerY)
         val groundDelta = groundY - prevGroundY
         if (isGrounded && currentSpeedNorm > 0.08f && abs(groundDelta) > 0.008f) {
             stairClimbHoldTimer = 0.22f
@@ -2039,11 +2041,17 @@ class TpsController {
         }
     }
 
-    private fun sampleFloorY(px: Float, pz: Float, floorZones: List<EnterableFloorZone>): Float {
+    private fun sampleFloorY(
+        px: Float,
+        pz: Float,
+        floorZones: List<EnterableFloorZone>,
+        currentY: Float = 0f
+    ): Float {
         var best = 0f
+        val maxStepUpY = currentY + 1.15f
         for (zone in floorZones) {
             val y = zone.sampleGroundY(px, pz)
-            if (y > best) best = y
+            if (y > best && y <= maxStepUpY) best = y
         }
         return best
     }
@@ -2060,7 +2068,9 @@ class TpsController {
 
     private fun isStandingOnParadePlatform(px: Float, pz: Float, floorZones: List<EnterableFloorZone>): Boolean {
         for (zone in floorZones) {
-            if (zone.isOutdoorPlatform && zone.sampleGroundY(px, pz) >= zone.floorY - 0.08f) {
+            if (zone.isOutdoorPlatform && zone.buildingName == "PARADE PLATFORM" &&
+                zone.sampleGroundY(px, pz) >= zone.floorY - 0.08f
+            ) {
                 return true
             }
         }

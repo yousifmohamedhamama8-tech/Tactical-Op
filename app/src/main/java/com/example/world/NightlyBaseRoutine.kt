@@ -109,16 +109,14 @@ class NightlyBaseRoutineCoordinator {
     private val nightSecurityRouteTarget = HashMap<String, Pair<Float, Float>>()
 
     /**
-     * Update 16: Returns true if the NPC remains on active night watch instead of sleeping in barracks:
-     * - Unit 9 (NIGHT_SECURITY — all 11 members): rests at Barracks 9 during daytime and deploys at night
-     *   to watchtowers, Main Gate, entrances, and perimeter flashlight patrols.
-     * - 4 indoor 24/7 Medical night-watch staff inside the Military Hospital.
-     * ALL other 145 personnel (all 5 Primary Teams + Maintenance + Kitchen + Ballistic + off-shift Medical)
-     * return strictly to their OWN dedicated unit barracks to sleep overnight!
+     * Night Duty Guard Check (Parts 5, 6, 7):
+     * - Unit 9 (NIGHT_SECURITY — all 11 members): waits in Barracks 9 until all other units sleep,
+     *   then deploys to security posts, watchtowers, Main Gate, and perimeter flashlight patrols.
+     * - ALL other 149 personnel (all 5 Primary Teams + Maintenance + Ballistic + ALL 11 Kitchen staff +
+     *   ALL 11 Hospital staff) return strictly to their OWN dedicated unit barracks beds at evening!
      */
     fun isNightDutyGuard(npc: NpcSoldier): Boolean {
-        if (npc.unitId == BaseUnitId.NIGHT_SECURITY) return true
-        return isIndoorNightFacilityStaff(npc)
+        return npc.unitId == BaseUnitId.NIGHT_SECURITY
     }
 
     /**
@@ -312,6 +310,12 @@ class NightlyBaseRoutineCoordinator {
                             npc.y = DailyLunchRoutineCoordinator.CANTEEN_FLOOR_Y
                             BaseNavigationGraph.ensureDoorOpenForPassage(
                                 npc, DailyLunchRoutineCoordinator.CANTEEN_DOOR_ID, doors, triggerRadius = 24f
+                            )
+                        }
+                        val insideHospital = npc.x in 51.5f..76.5f && npc.z in 58.0f..75.5f
+                        if (insideHospital) {
+                            BaseNavigationGraph.ensureDoorOpenForPassage(
+                                npc, "medical_clinic", doors, triggerRadius = 20f
                             )
                         }
                         val arrived = BaseNavigationGraph.followRouteWithFullCollision(

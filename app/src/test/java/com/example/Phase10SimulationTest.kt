@@ -28,6 +28,7 @@ import com.example.world.MorningFormationCoordinator
 import com.example.world.NightRoutinePhase
 import com.example.world.NightSecuritySystem
 import com.example.world.NpcRole
+import com.example.world.UnitBarracksRegistry
 import com.example.world.NpcSoldierManager
 import com.example.world.StationType
 import com.example.world.TroopTransportCoordinator
@@ -341,15 +342,15 @@ class Phase10SimulationTest {
             vehicles = fleet.vehicles
         )
         val slots = formation.getAssignedSlotsSnapshot()
-        assertEquals("Formation must assign all 160 organized characters", 160, slots.size)
+        assertEquals("Formation must assign all 138 personnel across the 8 military parade squads", 138, slots.size)
         for (i in slots.indices) {
             for (j in i + 1 until slots.size) {
                 val dist = hypot(slots[i].x - slots[j].x, slots[i].z - slots[j].z)
                 assertTrue("Formation slots must never overlap (dist=$dist)", dist >= 1.40f)
             }
         }
-        // Verify contiguous gap-free rows inside each of the 10 Update 16 unit blocks (10 cols for primary, 5 cols for support)
-        for (unit in BaseUnitId.entries) {
+        // Verify contiguous gap-free rows inside each of the 8 military parade unit blocks (10 cols for primary, 5 cols for support)
+        for (unit in UnitBarracksRegistry.eightUnitParadeOrder()) {
             val troops = slots.filter { !it.isLeaderSlot && it.unitId == unit }
             val byRowZ = troops.groupBy { Math.round(it.z * 10f) }.toSortedMap()
             val expectedPerRow = if (unit.isPrimaryTeam) 10 else 5
@@ -382,7 +383,7 @@ class Phase10SimulationTest {
         )
         assertTrue(
             "Night duty guards + security patrols must stay active at night",
-            npcManager.nightlyRoutine.onDutyGuardCount >= 14
+            npcManager.nightlyRoutine.onDutyGuardCount >= 11
         )
         assertTrue(
             "Off-duty soldiers must cleanly route through barracks doorways to beds",
