@@ -401,6 +401,9 @@ object BaseNavigationGraph {
         val goalInHospital = toX in 52.2f..75.8f && toZ in 59.6f..74.4f
         if (startInHospital && !goalInHospital) {
             val exitWaypoints = ArrayList<Pair<Float, Float>>(6)
+            if (fromZ > 64.4f) {
+                exitWaypoints.add(64.0f to 66.2f)
+            }
             exitWaypoints.add(64.0f to 62.2f)
             exitWaypoints.add(64.0f to 57.6f)
             exitWaypoints.addAll(computePedestrianRoute(64.0f, 57.6f, toX, toZ, colliders))
@@ -410,6 +413,10 @@ object BaseNavigationGraph {
             val enterWaypoints = ArrayList<Pair<Float, Float>>(6)
             enterWaypoints.addAll(computePedestrianRoute(fromX, fromZ, 64.0f, 57.6f, colliders))
             enterWaypoints.add(64.0f to 61.8f)
+            if (toZ > 64.4f) {
+                // Open central clinic corridor clears Reception Desk (X:58.7..62.1, Z:63.1..64.2)
+                enterWaypoints.add(64.0f to 66.2f)
+            }
             enterWaypoints.add(toX to toZ)
             return enterWaypoints
         }

@@ -126,7 +126,8 @@ class DailyLunchRoutineCoordinator {
 
     fun occupiedSeatCount(): Int = seatSlots.count { it.occupantNpcId != null }
 
-    fun isLunchParticipant(npc: NpcSoldier): Boolean = true
+    fun isLunchParticipant(npc: NpcSoldier): Boolean =
+        !synchronizedPrimaryDiningMode || (npc.unitId.isPrimaryTeam && npc.unitId != BaseUnitId.KITCHEN && npc.unitId != BaseUnitId.MEDICAL)
 
     /**
      * Part 7 Entry Point: Dispatches ALL FIVE primary military squads (105 personnel including all 5 commanders)

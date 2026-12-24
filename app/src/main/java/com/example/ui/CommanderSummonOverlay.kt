@@ -53,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.engine.SimulationSnapshot
+import com.example.world.UnitBarracksRegistry
 import com.example.ui.theme.DesertGold
 import com.example.ui.theme.TacticalBorder
 import com.example.ui.theme.TacticalCyan
@@ -142,7 +143,7 @@ fun CommanderSummonPanel(
         snapshot.unitSummonSummaries.associateBy { it.unit }
     }
     val orderedSummaries = remember(summaryMap) {
-        BaseUnitId.entries.map { unit ->
+        UnitBarracksRegistry.eightUnitParadeOrder().map { unit ->
             summaryMap[unit] ?: UnitSummonSummary(unit, UnitSummonStatus.IDLE, 0, 0)
         }
     }

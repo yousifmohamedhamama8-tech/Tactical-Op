@@ -474,7 +474,11 @@ class NightlyBaseRoutineCoordinator {
                             storedWeaponCount = (storedWeaponCount - 1).coerceAtLeast(0)
                         }
                         npc.routeQueue.clear()
-                        if (npc.unitId.isPrimaryTeam || npc.formationState != NpcFormationState.NORMAL_DUTY) {
+                        if (npc.unitId.isPrimaryTeam ||
+                            npc.unitId == BaseUnitId.KITCHEN ||
+                            npc.unitId == BaseUnitId.MEDICAL ||
+                            npc.formationState != NpcFormationState.NORMAL_DUTY
+                        ) {
                             npc.nightState = NpcNightState.DAYTIME_NORMAL
                         } else {
                             npc.nightState = NpcNightState.RETURNING_TO_DAY_POST
@@ -486,7 +490,10 @@ class NightlyBaseRoutineCoordinator {
                     }
                 }
                 NpcNightState.RETURNING_TO_DAY_POST -> {
-                    if (npc.formationState != NpcFormationState.NORMAL_DUTY) {
+                    if (npc.formationState != NpcFormationState.NORMAL_DUTY ||
+                        npc.unitId == BaseUnitId.KITCHEN ||
+                        npc.unitId == BaseUnitId.MEDICAL
+                    ) {
                         npc.nightState = NpcNightState.DAYTIME_NORMAL
                         npc.pose.bodyLayPitchDeg = 0f
                         continue

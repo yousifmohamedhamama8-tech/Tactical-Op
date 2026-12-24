@@ -2,6 +2,7 @@ package com.example.world
 
 import com.example.engine.AABB
 import com.example.engine.WorldTimeController
+import kotlin.math.hypot
 
 /**
  * Authoritative 17-state Daily Military Life Cycle Finite State Machine (Part 12).
@@ -72,6 +73,12 @@ class DailyMilitaryLifecycleCoordinator {
         private set
     @Volatile var eveningReturnTriggeredAtSecondsRemaining: Float = -1f
         private set
+    @Volatile var arrivedTrainingUnitsCount: Int = 0
+        private set
+    @Volatile var arrivedTrainingSoldiersCount: Int = 0
+        private set
+    @Volatile var totalTrainingSoldiersExpected: Int = EXPECTED_PRIMARY_PERSONNEL
+        private set
 
     var eveningReturnLeadSeconds: Float = WorldTimeController.EVENING_RETURN_LEAD_SECONDS
 
@@ -79,6 +86,8 @@ class DailyMilitaryLifecycleCoordinator {
     private var trainingSyncHoldSec: Float = 0f
     private var hasStartedDayOnce: Boolean = false
     private var lastObservedWorldHour: Float = -1f
+    private var summonStartedBeforeMidday: Boolean = false
+    private var wasSummonActiveLastFrame: Boolean = false
 
     fun visitedStatesSnapshot(): List<DailyMilitaryLifecycleState> = visitedStatesHistory.toList()
 
@@ -108,10 +117,74 @@ class DailyMilitaryLifecycleCoordinator {
         stateElapsedSec = 0f
         trainingSyncHoldSec = 0f
         eveningReturnTriggeredAtSecondsRemaining = -1f
+        arrivedTrainingUnitsCount = 0
+        arrivedTrainingSoldiersCount = 0
+        totalTrainingSoldiersExpected = EXPECTED_PRIMARY_PERSONNEL
         hasStartedDayOnce = false
         lastObservedWorldHour = -1f
+        summonStartedBeforeMidday = false
+        wasSummonActiveLastFrame = false
         visitedStatesHistory.clear()
         state = DailyMilitaryLifecycleState.NextDay
+    }
+
+    /**
+     * Real per-soldier training arrival check across ALL 5 military training squads
+     * (Infantry, Combat Divers, Shooting, Special Forces, Endurance = 105 personnel):
+     * - Updates [arrivedTrainingUnitsCount], [arrivedTrainingSoldiersCount], and [totalTrainingSoldiersExpected].
+     * - Returns `true` ONLY when EVERY soldier (and commander) in ALL FIVE training squads
+     *   has completed post-parade movement (`NORMAL_DUTY`) AND is physically located within
+     *   their own assigned training facility's arrival zone (zero teleportation, zero early start!).
+     */
+    fun areAllFiveTrainingSquadsArrived(
+        soldiers: List<NpcSoldier>,
+        morningFormation: MorningFormationCoordinator
+    ): Boolean {
+        var totalExpected = 0
+        var totalArrived = 0
+        var unitsArrived = 0
+
+        for (unit in PRIMARY_SQUAD_ORDER) {
+            val members = soldiers.filter {
+                it.unitId == unit && it.transportState == PassengerTransportState.NONE
+            }
+            if (members.isEmpty()) {
+                arrivedTrainingUnitsCount = 0
+                arrivedTrainingSoldiersCount = 0
+                totalTrainingSoldiersExpected = EXPECTED_PRIMARY_PERSONNEL
+                return false
+            }
+            totalExpected += members.size
+            val assign = UnitBarracksRegistry.assignmentFor(unit)
+            val group = DailySoldierLifeCoordinator.trainingGroupForUnit(unit)
+            var unitArrivedCount = 0
+            for (s in members) {
+                val leftParade = s.formationState == NpcFormationState.NORMAL_DUTY
+                val distToDuty = hypot(s.x - assign.dutyDestX, s.z - assign.dutyDestZ)
+                val distToStation = if (group != null) {
+                    hypot(s.x - group.stationX, s.z - group.stationZ)
+                } else {
+                    distToDuty
+                }
+                val physicallyAtTrainingFacility = distToDuty <= 15.0f || distToStation <= 24.0f
+                if (leftParade && physicallyAtTrainingFacility) {
+                    unitArrivedCount++
+                }
+            }
+            totalArrived += unitArrivedCount
+            if (unitArrivedCount >= members.size) {
+                unitsArrived++
+            }
+        }
+
+        totalTrainingSoldiersExpected = totalExpected
+        arrivedTrainingSoldiersCount = totalArrived
+        arrivedTrainingUnitsCount = unitsArrived
+        val formationValidatedAllFive = morningFormation.isAllPrimarySquadsArrivedAtTraining() ||
+            morningFormation.phase == FormationPhase.INACTIVE
+        return unitsArrived == PRIMARY_SQUAD_ORDER.size &&
+            totalArrived >= totalExpected &&
+            formationValidatedAllFive
     }
 
     private fun transitionTo(next: DailyMilitaryLifecycleState) {
@@ -141,11 +214,6 @@ class DailyMilitaryLifecycleCoordinator {
         val stepDt = dt.coerceIn(0f, 0.25f)
         stateElapsedSec += stepDt
 
-        // Preserve manual Player Commander Summon override completely!
-        if (morningFormation.isCommanderSummonActive) {
-            return
-        }
-
         // Keep strict synchronized modes enabled across subsystems
         morningFormation.holdAtParadeUntilExternalRelease = true
         lunchRoutine.synchronizedPrimaryDiningMode = true
@@ -170,6 +238,30 @@ class DailyMilitaryLifecycleCoordinator {
             leadSeconds = WorldTimeController.MORNING_BUGLE_LEAD_SECONDS
         )
         val isMorningOrDaytime = !withinEveningLead && h >= WorldTimeController.DAY_START_HOUR
+
+        // Track when a manual Commander Summon begins:
+        // - If summoned during Morning (< 11:30) and clock crosses or is manually changed to Noon (>= 11:30),
+        //   automatically clear the morning summon lock so scheduled Noon dismissal NEVER gets stuck!
+        // - If manually summoned AFTER Noon (>= 11:30) for an ad-hoc inspection, preserve the manual summon override.
+        if (morningFormation.isCommanderSummonActive) {
+            if (!wasSummonActiveLastFrame) {
+                summonStartedBeforeMidday = h < WorldTimeController.MIDDAY_DEPARTURE_HOUR
+            }
+            wasSummonActiveLastFrame = true
+            val morningSummonReachedNoon = summonStartedBeforeMidday &&
+                isMorningOrDaytime &&
+                h >= WorldTimeController.MIDDAY_DEPARTURE_HOUR
+            if (morningSummonReachedNoon || withinEveningLead) {
+                morningFormation.clearSummonForScheduledMidday()
+                summonStartedBeforeMidday = false
+                wasSummonActiveLastFrame = false
+            } else {
+                return
+            }
+        } else {
+            wasSummonActiveLastFrame = false
+            summonStartedBeforeMidday = false
+        }
 
         // === PART 10: EXACT 10-SECONDS-BEFORE-EVENING RETURN TRIGGER ===
         // Interrupts ANY active daytime, training, parade, or dining phase immediately!
@@ -217,10 +309,27 @@ class DailyMilitaryLifecycleCoordinator {
         if (isMorningOrDaytime && h >= WorldTimeController.MIDDAY_DEPARTURE_HOUR && isPreDepartureMorningState) {
             hasStartedDayOnce = true
             trainingSyncHoldSec = 0f
+            arrivedTrainingUnitsCount = 0
+            arrivedTrainingSoldiersCount = 0
             if (nightlyRoutine.phase != NightRoutinePhase.DAYTIME) {
                 nightlyRoutine.triggerMorningWakeUp(soldiers, colliders)
             }
             morningFormation.releaseMiddayDeparture(soldiers, colliders, forceFromAnyPhase = true)
+            dailyLife?.externalTrainingActiveOverride = true
+            dailyLife?.trainingStartAuthorized = false
+            dailyLife?.suppressAutonomousPrimaryActivities = false
+            transitionTo(DailyMilitaryLifecycleState.MovingToTraining)
+            return
+        }
+
+        // Reconcile cleanly if player manually dismissed parade units prior to Noon so they still
+        // progress through MovingToTraining -> WaitingForAllTrainingArrivals -> TrainingActive!
+        if (isMorningOrDaytime &&
+            isPreDepartureMorningState &&
+            state != DailyMilitaryLifecycleState.NextDay &&
+            morningFormation.phase == FormationPhase.DISPERSING
+        ) {
+            trainingSyncHoldSec = 0f
             dailyLife?.externalTrainingActiveOverride = true
             dailyLife?.trainingStartAuthorized = false
             dailyLife?.suppressAutonomousPrimaryActivities = false
@@ -313,29 +422,35 @@ class DailyMilitaryLifecycleCoordinator {
             }
 
             DailyMilitaryLifecycleState.MovingToTraining -> {
-                // Part 2 & Part 3: Sequential 1-by-1 departure for all 8 units (1..8) to assigned facilities;
-                // arrived squads hold stationary until all units finish arriving!
+                // Sequential 1-by-1 departure to assigned facilities; track real per-soldier arrival
+                // across ALL 5 military training squads (105/105). Hold training strictly OFF until
+                // EVERY soldier in ALL FIVE training squads has physically arrived at their facility!
+                // Non-training Support Units 6..8 continue departing cleanly without blocking training start.
                 dailyLife?.externalTrainingActiveOverride = true
                 dailyLife?.trainingStartAuthorized = false
                 dailyLife?.suppressAutonomousPrimaryActivities = false
-                val allEightArrived = morningFormation.isAllEightUnitsArrivedAtDestination() ||
-                    (morningFormation.phase == FormationPhase.INACTIVE &&
-                        primarySoldiers.all { it.formationState == NpcFormationState.NORMAL_DUTY })
-                if (allEightArrived) {
+                val allFiveTrainingArrived = areAllFiveTrainingSquadsArrived(soldiers, morningFormation)
+                if (allFiveTrainingArrived) {
                     trainingSyncHoldSec = 0f
                     transitionTo(DailyMilitaryLifecycleState.WaitingForAllTrainingArrivals)
                 }
             }
 
             DailyMilitaryLifecycleState.WaitingForAllTrainingArrivals -> {
-                // Verify all 5 squads (105/105) are stationary and ready at their assigned facilities, then start simultaneously!
+                // Re-verify ALL 5 training squads (105/105) are present & ready at their facilities,
+                // then automatically activate visible specialized training simultaneously!
                 dailyLife?.externalTrainingActiveOverride = true
                 dailyLife?.trainingStartAuthorized = false
                 dailyLife?.suppressAutonomousPrimaryActivities = false
-                trainingSyncHoldSec += stepDt
-                if (trainingSyncHoldSec >= TRAINING_READY_SYNC_HOLD_SEC) {
-                    dailyLife?.trainingStartAuthorized = true
-                    transitionTo(DailyMilitaryLifecycleState.TrainingActive)
+                if (!areAllFiveTrainingSquadsArrived(soldiers, morningFormation)) {
+                    trainingSyncHoldSec = 0f
+                    transitionTo(DailyMilitaryLifecycleState.MovingToTraining)
+                } else {
+                    trainingSyncHoldSec += stepDt
+                    if (trainingSyncHoldSec >= TRAINING_READY_SYNC_HOLD_SEC) {
+                        dailyLife?.trainingStartAuthorized = true
+                        transitionTo(DailyMilitaryLifecycleState.TrainingActive)
+                    }
                 }
             }
 
@@ -344,13 +459,13 @@ class DailyMilitaryLifecycleCoordinator {
                 dailyLife?.trainingStartAuthorized = true
                 dailyLife?.suppressAutonomousPrimaryActivities = false
                 // Part 7: At scheduled afternoon dining transition (14:15), immediately stop training & move all 105 to restaurant!
+                // Note: Do NOT abort MorningFormationCoordinator here if Support Units 6..8 are still finishing
+                // their sequential post-parade departure — Primary Squads 1..5 are already in NORMAL_DUTY and
+                // march straight to the Canteen while Support Units 6..8 finish arriving at their posts undisturbed.
                 if (h >= WorldTimeController.AFTERNOON_DINING_START_HOUR) {
                     dailyLife?.trainingStartAuthorized = false
                     dailyLife?.externalTrainingActiveOverride = false
                     dailyLife?.suppressAutonomousPrimaryActivities = true
-                    if (morningFormation.phase != FormationPhase.INACTIVE) {
-                        morningFormation.abortForEveningReturn(soldiers)
-                    }
                     lunchRoutine.beginSynchronizedAllSquadsDining(soldiers, colliders)
                     transitionTo(DailyMilitaryLifecycleState.MovingToRestaurant)
                 }

@@ -255,7 +255,9 @@ class MajorBugFixVerificationTest {
                     departureArrivedOrder.add(unit)
                 }
             }
-            if (lifecycle.state == DailyMilitaryLifecycleState.TrainingActive) break
+            if (lifecycle.state == DailyMilitaryLifecycleState.TrainingActive &&
+                mgr.morningFormation.isAllEightUnitsArrivedAtDestination()
+            ) break
         }
 
         assertTrue("Midday dismissal must trigger automatically without manual button", sawAutoMovingToTraining)

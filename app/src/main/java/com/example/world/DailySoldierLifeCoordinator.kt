@@ -461,11 +461,46 @@ class DailySoldierLifeCoordinator {
                 }
             } else if (dist > 0.48f) {
                 s.hasActiveWeapon = false
-                walkWithPedestrianRouteAndCollision(
-                    s = s, targetX = targetX, targetZ = targetZ, moveSpeed = 2.45f, dt = stepDt,
-                    soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
-                    allowSwimmingPool = (group == TrainingGroupType.SWIMMING_POOL)
-                )
+                // Weightlifting Gymnasium: North barbell racks sit along Z = 61.04..61.56 at X = -100..-72 (5.6m pitch).
+                // When entering from the north gym approach (Z < 61.2) toward a central aisle lifting spot (Z > 61.6),
+                // step cleanly through the nearest open 3.9m gap between racks instead of colliding head-on with a rack!
+                val needsGymRackGap = group == TrainingGroupType.WEIGHTLIFTING &&
+                    s.z < 61.2f && targetZ > 61.6f &&
+                    s.x in -106.0f..-66.0f &&
+                    BaseNavigationGraph.isSegmentBlockedBySolidObstacle(s.x, s.z, targetX, targetZ, staticColliders)
+                if (needsGymRackGap) {
+                    val rackGaps = floatArrayOf(-103.0f, -97.2f, -91.6f, -86.0f, -80.4f, -74.8f, -69.0f)
+                    val bestGapX = rackGaps.minByOrNull { kotlin.math.abs(it - targetX) + kotlin.math.abs(it - s.x) * 0.35f } ?: -86.0f
+                    val stepX = bestGapX
+                    val stepZ = if (kotlin.math.abs(s.x - bestGapX) > 0.75f) 59.6f else 62.95f
+                    s.routeQueue.clear()
+                    BaseNavigationGraph.moveNpcWithFullCollision(
+                        npc = s, tx = stepX, tz = stepZ, dt = stepDt, speed = 2.65f,
+                        soldiers = soldiers, colliders = staticColliders, doors = doors, vehicles = vehicles,
+                        arrivalRadius = 0.45f, doorwayFunnelMode = true, allowPoolWater = false
+                    )
+                    s.state = NpcState.WALKING
+                } else {
+                    val clearLocalWalk = dist <= 22.0f &&
+                        group != TrainingGroupType.SWIMMING_POOL &&
+                        !BaseNavigationGraph.isSegmentBlockedBySolidObstacle(s.x, s.z, targetX, targetZ, staticColliders)
+                    if (clearLocalWalk) {
+                        s.routeQueue.clear()
+                        BaseNavigationGraph.moveNpcWithFullCollision(
+                            npc = s, tx = targetX, tz = targetZ, dt = stepDt, speed = 2.60f,
+                            soldiers = soldiers, colliders = staticColliders, doors = doors, vehicles = vehicles,
+                            arrivalRadius = 0.42f, doorwayFunnelMode = true, allowPoolWater = false
+                        )
+                        s.state = NpcState.WALKING
+                    } else {
+                        walkWithPedestrianRouteAndCollision(
+                            s = s, targetX = targetX, targetZ = targetZ, moveSpeed = 2.45f, dt = stepDt,
+                            soldiers = soldiers, staticColliders = staticColliders, doors = doors, vehicles = vehicles,
+                            allowSwimmingPool = (group == TrainingGroupType.SWIMMING_POOL),
+                            doorwayFunnelMode = dist < 12.0f
+                        )
+                    }
+                }
             } else {
                 s.x = targetX
                 s.z = targetZ

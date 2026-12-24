@@ -759,14 +759,14 @@ class NpcSoldierManager {
             Triple(64.0f, 64.2f, 180f),
             Triple(60.5f, 65.5f, 90f),
             Triple(67.5f, 65.5f, -90f),
-            Triple(61.0f, 68.5f, 0f),
-            Triple(64.0f, 68.5f, 0f),
-            Triple(67.0f, 68.5f, 0f),
-            Triple(60.5f, 71.2f, 90f),
-            Triple(63.8f, 71.2f, 180f),
-            Triple(67.2f, 71.2f, -90f),
-            Triple(62.2f, 62.6f, 0f),
-            Triple(65.8f, 62.6f, 0f)
+            Triple(61.0f, 68.2f, 0f),
+            Triple(64.0f, 68.2f, 0f),
+            Triple(67.0f, 68.2f, 0f),
+            Triple(62.8f, 70.4f, -90f),
+            Triple(67.0f, 70.4f, -90f),
+            Triple(71.0f, 70.4f, -90f),
+            Triple(62.8f, 62.5f, 0f),
+            Triple(65.8f, 62.5f, 0f)
         )
         addOrganizedSupportUnit(
             unit = BaseUnitId.MEDICAL,

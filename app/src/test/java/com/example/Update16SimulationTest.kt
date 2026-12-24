@@ -478,7 +478,13 @@ class Update16SimulationTest {
         assertEquals(setOf(BaseUnitId.FROGMEN, BaseUnitId.BALLISTIC), formation.getActiveSummonedUnits())
 
         formation.summonAllUnits(mgr.soldiers)
-        assertEquals("Summon All must cover all 10 units", 10, formation.getActiveSummonedUnits().size)
+        assertEquals(
+            "Summon All must cover all 8 military parade units (Kitchen & Medical work independently)",
+            UnitBarracksRegistry.eightUnitParadeOrder().size,
+            formation.getActiveSummonedUnits().size
+        )
+        assertFalse("Kitchen staff must NEVER be summoned to morning parade", BaseUnitId.KITCHEN in formation.getActiveSummonedUnits())
+        assertFalse("Medical staff must NEVER be summoned to morning parade", BaseUnitId.MEDICAL in formation.getActiveSummonedUnits())
         assertEquals("Summon All must still have EXACTLY 160 characters", 160, mgr.soldiers.size)
         formation.dismissAllUnits(mgr.soldiers)
 
